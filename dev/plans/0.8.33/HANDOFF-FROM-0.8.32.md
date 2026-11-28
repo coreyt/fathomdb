@@ -8,7 +8,8 @@ date: 2026-11-28
 # FathomDB `0.8.33` Handoff (from `0.8.32`)
 
 Read [AGENTS.md](../../../AGENTS.md), [dev/agent-memory/README.md](../../agent-memory/README.md),
-and [dev/plans/0.8.33/scope.md](./scope.md) before starting Slice 0.
+[dev/plans/0.8.33/scope.md](./scope.md), and [dev/plans/0.8.33/plan.md](./plan.md)
+before starting Slice 0.
 
 ## Handoff checklist (`HANDOFF-01` – `HANDOFF-08`)
 
@@ -21,4 +22,4 @@ and [dev/plans/0.8.33/scope.md](./scope.md) before starting Slice 0.
 | `HANDOFF-05` | New-package pre-flight & Windows artifact globs | Before tagging any release that introduces a new crate/wheel/npm package, verify crates.io crate existence (`0.0.0-reserve` + yank if brand-new) + OIDC binding to `release.yml`, PyPI Pending Publisher (`release.yml`, `pypi`), and workspace-relative forward-slash paths in `upload-artifact-retry`. | **Yes** *(if new package)* |
 | `HANDOFF-06` | Tegra Pages publication timing & SHA deduplication guard | Gate `jetson-tegra-cuda-evidence.yml` `publish_to_pages=true` on green `ci.yml` + `release.yml` `all-builds-passed` (use `publish_to_pages=false` if running Jetson early). Never deploy `docs-pages.yml` and `jetson-tegra-cuda-evidence.yml` from the same `GITHUB_SHA`; `scripts/release/check-tegra-pages-route.sh <ver> fathomadb/fathomdb <sha>` now fails closed on already-deployed `github-pages` SHAs. | No |
 | `HANDOFF-07` | CI baseline materialization & worktree hygiene | `.github/workflows/ci.yml` now invokes `scripts/materialize-release-baseline.sh`, which materializes `active_ref` (`refs/heads/dev/<ver>` or `refs/heads/release/<ver>`) from `origin/` so `test_preflight_release_state.py` stays green on pre-tag `main` pushes. Keep `/mnt/data/worktrees/release-0.8.33` isolated with its own `.venv` and never mutate `/home/coreyt/projects/fathomdb`. | No |
-| `HANDOFF-08` | Deferred `0.8.33` scope items | Rust `1.95.0 -> 1.100.0` MSRV/toolchain upgrade (isolated early slice) and reviewing/relaxing `0.8.32`'s single-agent-per-database default guidance alongside `0.8.33`'s public OSS hygiene, auto-docs, architecture diagrams, and runnable recipes (`dev/plans/0.8.33/scope.md`). | **Yes** *(Slice 9 Gate 1)* |
+| `HANDOFF-08` | `0.8.33` internal-only hygiene focus & rolled-forward public OSS scope | `0.8.33` is scoped strictly as an **internal-only, non-deployed** repo and workstation hygiene release ([scope.md](./scope.md), [plan.md](./plan.md); zero `v0.8.33` tag or external publish). Rust `1.95.0 -> 1.100.0`, public OSS docs/auto-docs/diagrams/recipes, single-agent default guidance review, and `HANDOFF-03`'s npm Trusted Publisher check roll forward cleanly to the next public release ([rolled-forward-public-oss-scope.md](./rolled-forward-public-oss-scope.md)). | **Yes** *(Slice 9 Gate 1)* |
