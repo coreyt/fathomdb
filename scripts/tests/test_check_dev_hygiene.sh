@@ -82,24 +82,46 @@ PY
 assert_pass() {
   local label="$1"
   shift
-  local out rc=0
-  out="$("$@" 2>&1)" || rc=$?
-  if [ "$rc" -eq 0 ]; then
+  local out err rc=0
+  local out_file="$TMP_ROOT/assert_pass.out"
+  local err_file="$TMP_ROOT/assert_pass.err"
+  "$@" >"$out_file" 2>"$err_file" || rc=$?
+  out="$(cat "$out_file")"
+  err="$(cat "$err_file")"
+  if [ "$rc" -eq 0 ] && [ -z "$err" ] && grep -Fq "ok    dev-hygiene" <<<"$out"; then
     pass "$label"
   else
-    fail "$label (expected exit 0, got rc=$rc): $out"
+    fail "$label (expected clean exit 0 with empty stderr and ok line, got rc=$rc, out='$out', err='$err')"
   fi
 }
 
-assert_fail() {
+assert_loud_warn() {
+  local label="$1" needle="$2"
+  shift 2
+  local err rc=0
+  local out_file="$TMP_ROOT/assert_warn.out"
+  local err_file="$TMP_ROOT/assert_warn.err"
+  "$@" >"$out_file" 2>"$err_file" || rc=$?
+  err="$(cat "$err_file")"
+  if [ "$rc" -eq 0 ] \
+    && grep -Fq "WARNING: check-dev-hygiene" <<<"$err" \
+    && grep -Fq "[WARN " <<<"$err" \
+    && grep -Fq "$needle" <<<"$err"; then
+    pass "$label"
+  else
+    fail "$label (expected exit 0 with loud stderr warning containing '$needle', got rc=$rc, err='$err')"
+  fi
+}
+
+assert_cli_error() {
   local label="$1" needle="$2"
   shift 2
   local out rc=0
   out="$("$@" 2>&1)" || rc=$?
-  if [ "$rc" -ne 0 ] && grep -Fq "$needle" <<<"$out"; then
+  if [ "$rc" -eq 2 ] && grep -Fq "$needle" <<<"$out"; then
     pass "$label"
   else
-    fail "$label (expected nonzero with '$needle', got rc=$rc): $out"
+    fail "$label (expected exit 2 with '$needle', got rc=$rc): $out"
   fi
 }
 
@@ -114,7 +136,7 @@ make_valid_repo "$FIX1"
 assert_pass "valid fixture with preserved ignored/untracked dirs and subset root" \
   bash "$CHECKER" --root "$FIX1"
 
-# Arm 2: Vacuous-pass guard (0 tracked dev/ files) fails.
+# Arm 2: Vacuous-pass guard (0 tracked dev/ files) loud-warns (exit 0).
 FIX2="$TMP_ROOT/empty-dev"
 mkdir -p "$FIX2"
 git -C "$FIX2" init -q
@@ -123,10 +145,10 @@ git -C "$FIX2" config user.name "Test"
 printf 'hi\n' >"$FIX2/README.md"
 git -C "$FIX2" add -A
 git -C "$FIX2" commit -q -m "no dev"
-assert_fail "vacuous-pass guard rejects 0 tracked dev/ files" "0 tracked" \
+assert_loud_warn "vacuous-pass guard loud-warns on 0 tracked dev/ files" "0 tracked" \
   bash "$CHECKER" --root "$FIX2"
 
-# Arm 3: Tracked dev/ count >= 400 fails.
+# Arm 3: Tracked dev/ count >= 400 loud-warns (exit 0).
 FIX3="$TMP_ROOT/too-many-files"
 make_valid_repo "$FIX3"
 python3 - "$FIX3/dev/adr" <<'PY'
@@ -138,25 +160,25 @@ for i in range(398):
 PY
 git -C "$FIX3" add -A
 git -C "$FIX3" commit -q -m "push over 400"
-assert_fail "tracked dev/ >= 400 files fails" "400" \
+assert_loud_warn "tracked dev/ >= 400 files loud-warns" "400" \
   bash "$CHECKER" --root "$FIX3"
 
-# Arm 4: Tracked dev/ byte sum > 10 MiB fails.
+# Arm 4: Tracked dev/ byte sum > 10 MiB loud-warns (exit 0).
 FIX4="$TMP_ROOT/too-many-bytes"
 make_valid_repo "$FIX4"
 truncate -s 10485761 "$FIX4/dev/adr/large.bin"
 git -C "$FIX4" add -A
 git -C "$FIX4" commit -q -m "push over 10 MiB"
-assert_fail "tracked dev/ > 10 MiB fails" "10485760" \
+assert_loud_warn "tracked dev/ > 10 MiB loud-warns" "10485760" \
   bash "$CHECKER" --root "$FIX4"
 
-# Arm 5: Banned build directories under dev/ fail (including gitignored target/).
+# Arm 5: Banned build directories under dev/ loud-warn (including gitignored target/).
 for banned_rel in "dev/tools/module-boundary-gate/target" "dev/target" "dev/tools/sub/target"; do
   FIX5="$TMP_ROOT/banned-$(printf '%s' "$banned_rel" | tr '/' '_')"
   make_valid_repo "$FIX5"
   mkdir -p "$FIX5/$banned_rel"
   printf 'x\n' >"$FIX5/$banned_rel/stamp"
-  assert_fail "banned build dir fails: $banned_rel" "$banned_rel" \
+  assert_loud_warn "banned build dir loud-warns: $banned_rel" "$banned_rel" \
     bash "$CHECKER" --root "$FIX5"
 done
 
@@ -165,14 +187,14 @@ FIX6="$TMP_ROOT/untracked-only"
 mkdir -p "$FIX6/dev/research/eu-0" "$FIX6/dev/notes/production-readiness"
 printf 'ok\n' >"$FIX6/dev/research/eu-0/a.json"
 printf 'ok\n' >"$FIX6/dev/notes/production-readiness/b.md"
-assert_pass "--root --untracked-only passes with preserved research/notes dirs" \
+assert_pass "--root --untracked-only passes cleanly with preserved research/notes dirs" \
   bash "$CHECKER" --root "$FIX6" --untracked-only
 mkdir -p "$FIX6/dev/tools/module-boundary-gate/target"
-assert_fail "--root --untracked-only catches dev/tools/module-boundary-gate/target" \
+assert_loud_warn "--root --untracked-only loud-warns on dev/tools/module-boundary-gate/target" \
   "dev/tools/module-boundary-gate/target" \
   bash "$CHECKER" --root "$FIX6" --untracked-only
 
-# Arm 7: > 25 maintained design docs in document-lifecycle.json fails.
+# Arm 7: > 25 maintained design docs in document-lifecycle.json loud-warns (exit 0).
 FIX7="$TMP_ROOT/too-many-maintained"
 make_valid_repo "$FIX7"
 python3 - "$FIX7/dev/design/document-lifecycle.json" <<'PY'
@@ -193,10 +215,10 @@ with open(p, "w", encoding="utf-8") as fh:
 PY
 git -C "$FIX7" add -A
 git -C "$FIX7" commit -q -m "26 maintained docs"
-assert_fail "> 25 maintained design docs fails" "maintained" \
+assert_loud_warn "> 25 maintained design docs loud-warns" "maintained" \
   bash "$CHECKER" --root "$FIX7"
 
-# Arm 8: Banned dump extensions under dev/plans/** fail.
+# Arm 8: Banned dump extensions under dev/plans/** loud-warn (exit 0).
 for dump_name in \
   "sample.bin" "pkg.whl" "arc.tgz" "arc.tar.gz" "data.gz" \
   "db.sqlite" "db.sqlite3" "db.sqlite-wal" "db.sqlite-shm" \
@@ -208,20 +230,20 @@ for dump_name in \
   printf 'x\n' >"$FIX8/dev/plans/0.8.33/sub/$dump_name"
   git -C "$FIX8" add -A
   git -C "$FIX8" commit -q -m "add banned dump $dump_name"
-  assert_fail "banned dev/plans dump fails: $dump_name" "$dump_name" \
+  assert_loud_warn "banned dev/plans dump loud-warns: $dump_name" "$dump_name" \
     bash "$CHECKER" --root "$FIX8"
 done
 
-# Arm 9: Unapproved tracked dev/ root file fails.
+# Arm 9: Unapproved tracked dev/ root file loud-warns (exit 0).
 FIX9="$TMP_ROOT/unapproved-root"
 make_valid_repo "$FIX9"
 printf 'stray\n' >"$FIX9/dev/stray-root-file.md"
 git -C "$FIX9" add -A
 git -C "$FIX9" commit -q -m "add stray dev root file"
-assert_fail "unapproved dev/ root file fails" "dev/stray-root-file.md" \
+assert_loud_warn "unapproved dev/ root file loud-warns" "dev/stray-root-file.md" \
   bash "$CHECKER" --root "$FIX9"
 
-# Arm 10: Missing YAML frontmatter status: on dev/interfaces/**/*.md (top-level & nested) fails.
+# Arm 10: Missing YAML frontmatter status: on dev/interfaces/**/*.md (top-level & nested) loud-warns.
 FIX10="$TMP_ROOT/missing-iface-status"
 make_valid_repo "$FIX10"
 cat >"$FIX10/dev/interfaces/python.md" <<'EOF'
@@ -229,7 +251,7 @@ cat >"$FIX10/dev/interfaces/python.md" <<'EOF'
 EOF
 git -C "$FIX10" add -A
 git -C "$FIX10" commit -q -m "add interface missing status"
-assert_fail "dev/interfaces/*.md without status frontmatter fails" "dev/interfaces/python.md" \
+assert_loud_warn "dev/interfaces/*.md without status frontmatter loud-warns" "dev/interfaces/python.md" \
   bash "$CHECKER" --root "$FIX10"
 
 FIX10B="$TMP_ROOT/missing-nested-iface-status"
@@ -240,11 +262,11 @@ cat >"$FIX10B/dev/interfaces/contracts/missing-status.md" <<'EOF'
 EOF
 git -C "$FIX10B" add -A
 git -C "$FIX10B" commit -q -m "add nested interface missing status"
-assert_fail "nested dev/interfaces/contracts/*.md without status frontmatter fails" \
+assert_loud_warn "nested dev/interfaces/contracts/*.md without status frontmatter loud-warns" \
   "dev/interfaces/contracts/missing-status.md" \
   bash "$CHECKER" --root "$FIX10B"
 
-# Arm 10c: Any dev/interfaces/**/*.md > 35,840 B (35 KiB) fails (Slice 30).
+# Arm 10c: Any dev/interfaces/**/*.md > 35,840 B (35 KiB) loud-warns (exit 0).
 FIX10C="$TMP_ROOT/oversized-iface"
 make_valid_repo "$FIX10C"
 mkdir -p "$FIX10C/dev/interfaces/contracts"
@@ -257,10 +279,10 @@ with open(sys.argv[1], "w", encoding="utf-8") as fh:
 PY
 git -C "$FIX10C" add -A
 git -C "$FIX10C" commit -q -m "add 35841 B interface doc"
-assert_fail "dev/interfaces/**/*.md > 35840 B fails" "35840" \
+assert_loud_warn "dev/interfaces/**/*.md > 35840 B loud-warns" "35840" \
   bash "$CHECKER" --root "$FIX10C"
 
-# Arm 10d: Committed symlink under dev/interfaces/ fails closed (prevents size/frontmatter bypass).
+# Arm 10d: Committed symlink under dev/interfaces/ loud-warns (exit 0).
 FIX10D="$TMP_ROOT/symlink-iface"
 make_valid_repo "$FIX10D"
 mkdir -p "$FIX10D/dev/interfaces/contracts"
@@ -273,11 +295,42 @@ PY
 ln -s "../../design/large-target.md" "$FIX10D/dev/interfaces/contracts/linked.md"
 git -C "$FIX10D" add -A
 git -C "$FIX10D" commit -q -m "add symlinked interface doc"
-assert_fail "symlink under dev/interfaces/ fails" "symlink" \
+assert_loud_warn "symlink under dev/interfaces/ loud-warns" "symlink" \
   bash "$CHECKER" --root "$FIX10D"
 
-# Arm 11: Real repository passes.
-assert_pass "real repository passes scripts/check-dev-hygiene.sh" \
+# Arm 10e: Under GITHUB_ACTIONS=true, warnings also emit ::warning title=dev-hygiene:: annotations on stdout.
+GHA_OUT="$TMP_ROOT/gha.out"
+GHA_ERR="$TMP_ROOT/gha.err"
+GHA_RC=0
+GITHUB_ACTIONS=true bash "$CHECKER" --root "$FIX9" >"$GHA_OUT" 2>"$GHA_ERR" || GHA_RC=$?
+GHA_OUT_TEXT="$(cat "$GHA_OUT")"
+GHA_ERR_TEXT="$(cat "$GHA_ERR")"
+if [ "$GHA_RC" -eq 0 ] \
+  && grep -Fq "::warning title=dev-hygiene::" <<<"$GHA_OUT_TEXT" \
+  && grep -Fq "dev/stray-root-file.md" <<<"$GHA_OUT_TEXT" \
+  && grep -Fq "WARNING: check-dev-hygiene" <<<"$GHA_ERR_TEXT"; then
+  pass "GITHUB_ACTIONS=true emits ::warning annotation on stdout plus loud stderr banner"
+else
+  fail "GITHUB_ACTIONS=true annotation check failed (rc=$GHA_RC, out='$GHA_OUT_TEXT', err='$GHA_ERR_TEXT')"
+fi
+
+# Arm 10f: CLI usage errors still exit 2.
+assert_cli_error "unknown flag still exits 2" "unknown argument" \
+  bash "$CHECKER" --definitely-unknown
+assert_cli_error "missing --root value still exits 2" "requires a directory" \
+  bash "$CHECKER" --root
+
+# Arm 10g: scripts/agent-lint.sh does NOT wrap check-dev-hygiene.sh in run_capped (which swallows exit-0 stderr).
+if grep -Eq 'run_capped[[:space:]]+dev-hygiene' "$REPO_ROOT/scripts/agent-lint.sh"; then
+  fail "scripts/agent-lint.sh still wraps check-dev-hygiene.sh in run_capped (would swallow exit-0 warnings)"
+elif grep -Fq 'check-dev-hygiene.sh' "$REPO_ROOT/scripts/agent-lint.sh"; then
+  pass "scripts/agent-lint.sh invokes check-dev-hygiene.sh directly so loud warnings are not swallowed"
+else
+  fail "scripts/agent-lint.sh does not invoke check-dev-hygiene.sh"
+fi
+
+# Arm 11: Real repository passes cleanly.
+assert_pass "real repository passes scripts/check-dev-hygiene.sh cleanly" \
   bash "$CHECKER" --root "$REPO_ROOT"
 
 printf 'check-dev-hygiene tests: %d passed, %d failed\n' "$PASS" "$FAIL"

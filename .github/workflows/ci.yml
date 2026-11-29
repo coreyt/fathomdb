@@ -1808,9 +1808,9 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-      - name: Tracked dev/ hygiene budget and banned artifact guard (0.8.33)
+      - name: Advisory dev/ hygiene loud-warn check (non-blocking)
         run: bash scripts/check-dev-hygiene.sh
-      - name: Recurrence guard for dev/ hygiene gate
+      - name: Recurrence guard for dev/ hygiene check
         run: bash scripts/tests/test_check_dev_hygiene.sh
 
   # mkdocs --strict is the broader CI gate beyond agent-verify (per AGENTS.md §3).

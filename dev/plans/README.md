@@ -37,8 +37,8 @@ not a live release until it is explicitly commissioned.
 
 ## Hygiene and retention policy (`0.8.33+`)
 
-As of `0.8.33`, `dev/` is bounded by `scripts/check-dev-hygiene.sh` (enforced
-in `scripts/agent-lint.sh` and CI):
+As of `0.8.33`, `dev/` hygiene is monitored by `scripts/check-dev-hygiene.sh`
+(non-blocking loud warnings in `scripts/agent-lint.sh` and CI):
 
 - Completed releases retain their release `plan.md`, `release-state-<version>.json`,
   `runs/STATUS-<version>.md`, and `CLOSEOUT.md` (where present).

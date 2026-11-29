@@ -185,7 +185,8 @@ scripts, `AGENTS.md`, `dev/interfaces/**/*.md`, or `dev/design/**/*.md`:
    `bash scripts/lint-design-status.sh`, and
    `python3 scripts/check-architecture-authority.py`.
 3. Keep every `dev/interfaces/**/*.md` file `<= 35,840 B` with YAML `status:`
-   frontmatter (`bash scripts/check-dev-hygiene.sh`).
+   frontmatter (monitored with advisory loud warnings by
+   `bash scripts/check-dev-hygiene.sh`).
 4. When editing `AGENTS.md`, keep it `<= 300` lines and verify every cited path
    resolves via `python3 scripts/check-agents-md-paths.py --root .`.
 
