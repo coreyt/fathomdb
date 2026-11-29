@@ -1,41 +1,46 @@
 ---
+title: Interface Contracts Index
+date: 2026-11-29
+target_release: 0.8.32
+desc: Routing index for FathomDB shared capability contracts, language deltas, CLI, wire, and MCP interfaces
 status: ACTIVE
 ---
 
 # Interface Contracts
 
-## Purpose
+Canonical internal contracts for FathomDB `0.8.32` (Schema `39`, `58` live
+governed SDK operations, `49` shared error classes = `1` base + `48` leaf).
+Shared semantics live once under [`contracts/`](contracts/open-config.md);
+language files carry only per-language spelling, type mapping, and runtime
+deltas. Exhaustive operation signatures and parity bindings live in
+[`src/conformance/governed-operation-parity.json`](../../src/conformance/governed-operation-parity.json)
+and [`docs/generated/sdk-operation-map.md`](../../docs/generated/sdk-operation-map.md).
 
-Internal interface contracts for Rust, Python, TypeScript, CLI, MCP, and
-wire-level surfaces.
+Every file under `dev/interfaces/**/*.md` carries YAML `status:` frontmatter
+and stays strictly `<= 35,840 B` (`35 KiB`), enforced by
+`scripts/check-dev-hygiene.sh`.
 
-## Keep here
+## Shared capability contracts (`contracts/`)
 
-- per-surface contract docs
-- internal naming and shape commitments
-- binding contract notes that inform implementation
+| Contract | Owned capability | Primary design / ADR owners |
+| --- | --- | --- |
+| [`contracts/open-config.md`](contracts/open-config.md) | Schema 39 open boundary, `create_if_missing`, `EngineConfig`, `ScopePolicy`, `SyncMode`, built-in embedder/CUDA admission, `OpenReport`, `release_models`, `visibility_state` | [`engine.md`](../design/engine.md), [`embedder.md`](../design/embedder.md), [`ADR-0.8.32 #101`](../adr/ADR-0.8.32-durability-sync-mode-and-power-loss-oracle.md) |
+| [`contracts/write-actuate.md`](contracts/write-actuate.md) | `PreparedWrite`, `write_with_options` bulk mode, `actuate`, `put_latest_state`, inline properties, validity windows, provenance, dependencies, closure, extractor/consolidator | [`actuation.md`](../design/actuation.md), [`op-store.md`](../design/op-store.md), [`ADR-0.8.32 #100`](../adr/ADR-0.8.32-caller-scope-isolation.md) |
+| [`contracts/projections.md`](contracts/projections.md) | `ProjectionSpec`, `ProjectionRole`, `ProjectionDelta`, `configure_projections`, nested-source projections, `DenseReadiness`, generation/status reads, `search_projected_text` | [`projections.md`](../design/projections.md), [`recovery-0.8.25.md`](../design/recovery-0.8.25.md) |
+| [`contracts/search-filter.md`](contracts/search-filter.md) | `search`, `search_text_only`, `Filter`/`Predicate`, `read.*`, `ReadView`, `1..=100` limits, `SearchResult`, EP-17 snippets, stop words, `pack_context`, stored-head coverage, `SearchHints` | [`retrieval.md`](../design/retrieval.md), [`vector.md`](../design/vector.md) |
+| [`contracts/graph-evidence.md`](contracts/graph-evidence.md) | `graph.{expand,neighbors,search_expand}`, strict endpoint integrity, traversal predicates, fused seeding, `as_of` graph reconstruction, `freeze_read_context`, `search_frozen`, additive stability, evidence resolution, `GraphArm` | [`retrieval.md`](../design/retrieval.md), [`ADR-0.8.32 #103`](../adr/ADR-0.8.32-frozen-read-additive-stability-and-evidence-eligibility.md) |
+| [`contracts/erasure-maintenance.md`](contracts/erasure-maintenance.md) | Public recovery-name-free posture, `purge`, `erase_source`, purge lineage, `queue_physical_erasure`, `physical_erasure_{policy,status}`, `withdraw_queued_erasure`, `begin_erasure_maintenance` | [`explicit-maintenance-erasure/contract.md`](../design/explicit-maintenance-erasure/contract.md), [`lifecycle.md`](../design/lifecycle.md) |
+| [`contracts/errors.md`](contracts/errors.md) | `49` shared error classes (`1` base + `48` leaf), `EngineOpenError`/`EngineError` categories, SDK `ErrorKind`, vector/scope/endpoint/maintenance mappings | [`errors.md`](../design/errors.md), [`ADR-0.6.0-error-taxonomy.md`](../adr/ADR-0.6.0-error-taxonomy.md) |
 
-## Do not keep here
+## Language deltas & protocol surfaces
 
-- generated API reference
-- public tutorials
-- implementation details better owned by `dev/design/`
-
-## Canonicality
-
-Canonical for internal interface intent until replaced by shipped public docs.
-
-The dedicated Rust SDK (`fathomdb-sdk`, 0.8.32) has its own contract in
-[`rust-sdk.md`](rust-sdk.md); [`rust.md`](rust.md) covers the lower-level
-`fathomdb` facade, and [`mcp.md`](mcp.md) covers the `fathomdb-mcp` stdio
-server.
-
-The Rust, Python, TypeScript, CLI, MCP, and wire records are maintained for the
-current 0.8.32 source. Historical wire draft sections retain their local status. Section-local status remains controlling: implemented,
-accepted, proposed, and unsigned sections can coexist, and this index does not
-promote proposed material. The active architecture is
-[`fathomdb-data-plane-architecture-v2.md`](../design/fathomdb-data-plane-architecture-v2.md).
-
-## Lifecycle
-
-Revise when binding or API contracts change.
+| Surface | File | Role |
+| --- | --- | --- |
+| Rust facade (`fathomdb`) | [`rust.md`](rust.md) | Governed allowlist (`45` types), `operator` feature (`20` types), `#[non_exhaustive]`, CUDA/open error shapes |
+| Rust SDK (`fathomdb-sdk`) | [`rust-sdk.md`](rust-sdk.md) | `ADR-0.8.27` peer SDK boundary, `snake_case`/sync/`Default` options, `read`/`graph`/`admin` modules, features |
+| Python SDK (`fathomdb`) | [`python.md`](python.md) | GIL/blocking rules, `TypedDict`/`@dataclass`, `.pyi` stub, `default-embedder` & `test-hooks` boundary |
+| TypeScript SDK (`fathomdb`) | [`typescript.md`](typescript.md) | Async Promise API, `camelCase`, `FathomDbError.code`, `bigint` 64-bit integers, `default-embedder` & `test-hooks` |
+| Operator CLI (`fathomdb`) | [`cli.md`](cli.md) | `doctor` (`17` verbs + 12-row `doctor gpu` matrix), `recover`, `migrate`, exit codes, JSON wrapping |
+| On-disk wire format | [`wire.md`](wire.md) | `SCHEMA_VERSION = 39`, `TABLE_MANIFEST` (`36` tables), `0x53 0x39` frozen trailers, token grammars |
+| MCP server (`fathomdb-mcp`) | [`mcp.md`](mcp.md) | Launch, JSON config, `SC-01`–`SC-10` startup matrix, continuations, errors, embedded Rust `Adapter` API |
+| MCP tools & envelope | [`mcp-tools.md`](mcp-tools.md) | Common args, compact text grammar, field census, hints vocabulary, `7` read + `2` opt-in write tools |

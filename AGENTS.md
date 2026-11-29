@@ -7,12 +7,20 @@ Bullet form, prescriptive, ≤300 lines. Link out, do not inline.
 ## 0. System layers — where each rule fits
 
 - **Invariants layer** — this file (front-loaded, cached, ≤300, bullets).
-- **Index layer** — `dev/adr/ADR-0.6.0-decision-index.md`, `dev/interfaces/*.md`, `dev/design/README.md`, `dev/design/cross-cutting-change-checklist.md`. Linked, never inlined.
+- **Index layer** — `dev/adr/ADR-0.6.0-decision-index.md`, `dev/interfaces/README.md`, `dev/design/README.md`, `dev/design/cross-cutting-change-checklist.md`. Linked, never inlined.
 - **Retrieval layer** — grep / glob / read / LSP / tree-sitter map on demand. No local vector index.
 - **Execution layer** — typed dev-loop verbs under `scripts/agent-*.sh` emit structured JSON. Tests are oracle.
 - **Persistence layer** — the per-release board `dev/plans/runs/STATUS-<version>.md`, its single writer `dev/plans/release-state-<version>.json`, durable operational memory under `dev/agent-memory/`, the append-only JSONL ledgers, and ADR supersession. Compaction-safe. Concrete files: § 9.
 - **Permission layer** — conduct tiers (§ 11; harness config is local, not tracked) + worktree-per-task + egress limits.
 - **Topology layer** — main thread coordinates; specialist implementer (isolated worktree) + independent adversarial reviewer fan out at clean seams; single-agent for shared-state edits; **one writer per checkout** — concurrent file-mutating sessions/agents each get their own worktree, or are serialized.
+
+### Cold-Start Task Router
+
+| Task Type | First Stop | Contracts & Language Deltas | Primary Verification |
+| --- | --- | --- | --- |
+| Schema / table / migration | `dev/design/cross-cutting-change-checklist.md` (§1) | `dev/interfaces/wire.md`, `dev/design/migrations.md` | `cargo test -p fathomdb-schema` |
+| Governed SDK op / option / error | `dev/design/cross-cutting-change-checklist.md` (§2) | `dev/interfaces/README.md` -> `dev/interfaces/contracts/` -> delta (`dev/interfaces/{rust,rust-sdk,python,typescript}.md`) | `scripts/check-sdk-surface-parity.py`, `scripts/check-governed-surface-pin.sh` |
+| CLI / MCP / boundaries / release | `dev/design/cross-cutting-change-checklist.md` (§3–§7) | `dev/interfaces/{cli,mcp,mcp-tools}.md`, `dev/interfaces/README.md` | `scripts/agent-lint.sh`, `scripts/check-public-doc-truth.py` |
 
 ---
 
@@ -133,7 +141,7 @@ Do not paraphrase, summarize, or shorten compiler diagnostics — pass them thro
 
 - **Decisions:** `dev/adr/ADR-0.6.0-decision-index.md`
 - **Design owners & checklist:** `dev/design/README.md` · `dev/design/cross-cutting-change-checklist.md`
-- **Interfaces:** `dev/interfaces/{rust,rust-sdk,python,typescript,cli,wire,mcp}.md`
+- **Interfaces:** `dev/interfaces/README.md` · `dev/interfaces/contracts/` · `dev/interfaces/{rust,rust-sdk,python,typescript,cli,wire,mcp,mcp-tools}.md`
 - **Release & slice planning template (canonical):** `dev/plans/prompts/RELEASE-AND-SLICE-PLANNING-TEMPLATE.md` (cross-harness release scaffolding, prework, slice planning, and Slices 20+ execution; supersedes deprecated `PLAN-TEMPLATE.md` and `0.8.0-SLICE-TEMPLATE.md`)
 - **Preflight gate:** `scripts/preflight.sh` (run before every worktree spawn — stale-base + dep-CLOSED + disk)
 - **Plans:** `dev/plans/`

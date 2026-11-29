@@ -56,55 +56,12 @@ same-tip/ancestor redundancy with one explicitly retained local ref, or an
 exact matching remote-tracking ref. The verified recovery bundle remains the
 preservation guarantee, and no remote ref is modified.
 
-## Optional semantic triage in Codex
+## Owner-map triage
 
-When many worktrees remain, use `scripts/worktree-semantic-triage.py` before
-creating the owner map. It collects metadata only, packages bounded tasks for
-Codex, and validates structured model suggestions into a **review-only** owner
-map draft. It does not call a model, read an API key, inspect source-file or
-untracked-file contents, create an attestation, or run Git cleanup.
-
-```bash
-scripts/worktree-semantic-triage.py collect \
-  --repo /repo/main --baseline origin/main \
-  > /secure/fathomdb-wtc/evidence/semantic-casebook.json
-
-install -d -m 700 /secure/fathomdb-wtc/semantic-packets
-scripts/worktree-semantic-triage.py packets \
-  --runner codex \
-  --casebook /secure/fathomdb-wtc/evidence/semantic-casebook.json \
-  --output-dir /secure/fathomdb-wtc/semantic-packets --batch-size 8
-```
-
-Give each packet to Codex using the internal
-`dev/design/worktree-semantic-triage-codex-prompt.md` prompt. Codex returns
-one canonical scoped response per packet. Store those responses in a separate
-owner-private empty directory, then merge them mechanically before validation:
-
-```bash
-install -d -m 700 /secure/fathomdb-wtc/semantic-responses
-
-scripts/worktree-semantic-triage.py merge-decisions \
-  --casebook /secure/fathomdb-wtc/evidence/semantic-casebook.json \
-  --packets-dir /secure/fathomdb-wtc/semantic-packets \
-  --input-dir /secure/fathomdb-wtc/semantic-responses \
-  --output /secure/fathomdb-wtc/evidence/semantic-decisions.json
-```
-
-Validate the merged document before an operator reviews it:
-
-```bash
-scripts/worktree-semantic-triage.py validate \
-  --casebook /secure/fathomdb-wtc/evidence/semantic-casebook.json \
-  --decisions /secure/fathomdb-wtc/evidence/semantic-decisions.json \
-  --owner-map-output /secure/fathomdb-wtc/evidence/owner-map-draft.json \
-  --report-output /secure/fathomdb-wtc/evidence/semantic-report.json
-```
-
-The report is intentionally labeled `review_required`. Review the proposed
-owners/dispositions and create a normal owner-map review attestation for the
-accepted map; only then begin this guide's `audit → manifest → dryrun →
-consolidate` pipeline. A model's suggestion is never deletion authority.
+Prepare and review the owner map manually before running the `audit → manifest →
+dryrun → consolidate` pipeline. Every worktree and branch disposition must be
+backed by an operator-signed owner-map review attestation; unreviewed or
+automated suggestions are never deletion authority.
 
 ## Before starting
 

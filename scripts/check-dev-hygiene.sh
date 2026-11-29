@@ -48,6 +48,7 @@ untracked_only = sys.argv[2] == "1"
 MAX_TRACKED_FILES = 399
 MAX_TRACKED_BYTES = 10_485_760  # 10 MiB
 MAX_MAINTAINED_DESIGNS = 25
+MAX_INTERFACE_FILE_BYTES = 35_840  # 35 KiB per dev/interfaces/**/*.md (Slice 30)
 
 ALLOWED_DEV_ROOT_FILES = frozenset({
     "README.md",
@@ -227,11 +228,22 @@ if lc_path.is_file():
 else:
     failures.append("missing dev/design/document-lifecycle.json")
 
-# 7. YAML frontmatter status: required on every tracked dev/interfaces/**/*.md
-#    (<= 35_840 B per-file cap activates in Slice 30).
+# 7. YAML frontmatter status:, no symlinks, and <= 35,840 B per-file cap on every tracked dev/interfaces/**.
 for rel in tracked:
-    if rel.startswith("dev/interfaces/") and rel.endswith(".md"):
+    if not rel.startswith("dev/interfaces/"):
+        continue
+    p = root / rel
+    if p.is_symlink():
+        failures.append(f"{rel}: symlinks are forbidden under dev/interfaces/")
+        continue
+    if rel.lower().endswith(".md"):
         check_interface_frontmatter(rel)
+        if p.is_file():
+            size = p.stat().st_size
+            if size > MAX_INTERFACE_FILE_BYTES:
+                failures.append(
+                    f"{rel}: size is {size} bytes (max {MAX_INTERFACE_FILE_BYTES} bytes / 35 KiB)"
+                )
 
 if failures:
     for msg in failures:

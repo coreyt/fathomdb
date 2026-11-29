@@ -6,32 +6,53 @@ status: ACTIVE
 
 Operational checklist for changes that span multiple crates, language bindings,
 conformance manifests, or repository gates. Pair this with the subsystem owner
-map in [`README.md`](README.md) and the governing decisions in
-[`../adr/ADR-0.6.0-decision-index.md`](../adr/ADR-0.6.0-decision-index.md).
+map in [`README.md`](README.md), the capability contracts in
+[`../interfaces/README.md`](../interfaces/README.md), and the governing
+decisions in [`../adr/ADR-0.6.0-decision-index.md`](../adr/ADR-0.6.0-decision-index.md).
+
+## Shared interface contracts (`dev/interfaces/contracts/`)
+
+Every shared cross-language contract lives under `dev/interfaces/contracts/`
+(each `<= 35,840 B`), paired with thin language deltas in
+`dev/interfaces/{rust,rust-sdk,python,typescript}.md`:
+
+| Capability | Shared contract | Protocol / language companion |
+| --- | --- | --- |
+| Open, config, scope, sync, CUDA | [`../interfaces/contracts/open-config.md`](../interfaces/contracts/open-config.md) | `dev/interfaces/{rust,rust-sdk,python,typescript,cli}.md` |
+| Write, bulk, actuate, deps | [`../interfaces/contracts/write-actuate.md`](../interfaces/contracts/write-actuate.md) | `dev/interfaces/{rust,rust-sdk,python,typescript,mcp-tools}.md` |
+| Projections & readiness | [`../interfaces/contracts/projections.md`](../interfaces/contracts/projections.md) | `dev/interfaces/{rust,rust-sdk,python,typescript}.md` |
+| Search, filters, `read.*`, hints | [`../interfaces/contracts/search-filter.md`](../interfaces/contracts/search-filter.md) | `dev/interfaces/{rust,rust-sdk,python,typescript,mcp-tools}.md` |
+| Graph, frozen reads, evidence | [`../interfaces/contracts/graph-evidence.md`](../interfaces/contracts/graph-evidence.md) | `dev/interfaces/{wire,rust-sdk,python,typescript,mcp-tools}.md` |
+| Purge, erasure, maintenance | [`../interfaces/contracts/erasure-maintenance.md`](../interfaces/contracts/erasure-maintenance.md) | `dev/interfaces/{cli,rust-sdk,python,typescript}.md` |
+| Shared error taxonomy (`49`) | [`../interfaces/contracts/errors.md`](../interfaces/contracts/errors.md) | `dev/design/errors.md`, `dev/interfaces/{cli,mcp}.md` |
 
 ## 1. Schema and table additions (`TABLE_MANIFEST` & `ExportClass`)
 
 Whenever adding, renaming, or retiring a SQLite table, virtual table, trigger,
 or schema version:
 
-1. Update the schema DDL, `SCHEMA_VERSION` contract, and single-source
+1. Update the schema DDL, `SCHEMA_VERSION` (`39`), `MIGRATIONS`,
+   `FTS5_VIRTUAL_TABLES`, `BUILTIN_NON_VISIBILITY_TRIGGERS`, and single-source
    `TABLE_MANIFEST` (`36` tables: `31` regular + `5` virtual; `20`
    visibility-trigger tables / `60` triggers) in
    `src/rust/crates/fathomdb-schema/src/lib.rs` (additive-only when staying on
    the same schema version; never write `INSERT...SELECT` data migrations in
-   managed-vec releases — enforced by `scripts/agent-lint-migrations.sh`).
+   managed-vec releases — enforced by `scripts/agent-lint-migrations.sh`). Keep
+   `src/rust/crates/fathomdb-schema/tests/step39_scope_schema.rs`,
+   `src/rust/crates/fathomdb-schema/README.md`, and `dev/design/migrations.md`
+   synchronized.
 2. Keep `ExportClass` (`src/rust/crates/fathomdb-engine/src/export_manifest.rs`,
-   which inherits the table inventory directly from `fathomdb_schema::TABLE_MANIFEST`)
-   and internal `fathomdb.logical-export/v1`
-   (`src/rust/crates/fathomdb-engine/src/logical_export.rs`, strictly gated
-   behind `#[cfg(any(test, feature = "test-hooks", feature = "operator"))]`)
+   which inherits the table inventory directly from `fathomdb_schema::TABLE_MANIFEST`),
+   `src/rust/crates/fathomdb-engine/src/projection_registry.rs`, and internal
+   `fathomdb.logical-export/v1` (`src/rust/crates/fathomdb-engine/src/logical_export.rs`,
+   strictly gated behind `#[cfg(any(test, feature = "test-hooks", feature = "operator"))]`)
    synchronized so erasure completeness, logical export/restore
    (`src/rust/crates/fathomdb-engine/tests/slice50_logical_export_and_rebuild.rs`),
    and `sqlite_master` audit tests
    (`src/rust/crates/fathomdb-engine/tests/slice38_erasure_and_audit.rs`) cover
    every object with zero uncategorized tables.
-3. Keep Schema 39 / `ADR #103` visibility and admission touchpoints
-   synchronized across crates:
+3. Keep Schema 39 / `ADR #103` visibility, CLI migration, and Inspector
+   admission touchpoints synchronized across crates:
    - `_fathomdb_scope_visibility_watermarks` (`WITHOUT ROWID`) and
      `_fathomdb_read_visibility_state.{global_struct_gen, global_struct_nonce}`;
    - the 20-table / 60-trigger classification (`8` scope-bearing, `5`
@@ -42,44 +63,81 @@ or schema version:
    - `ReadSurface` and `validate_on_open` in
      `src/rust/crates/fathomdb-engine/src/frozen_read.rs`;
    - `projection_generation.rs::bootstrap_is_fresh`;
-   - `src/inspector/src/admission.rs`.
+   - `src/rust/crates/fathomdb-cli/src/lib.rs` (`migrate` and `doctor`);
+   - `src/inspector/src/admission.rs` and
+     `src/inspector/tests/integration/{admission,scope}.rs`.
 4. Update `dev/interfaces/wire.md` and `docs/compatibility/index.md` if the
    format boundary or migration note changes.
 5. Keep `scripts/check-public-doc-truth.py` `RELEASE_SCHEMAS` untouched until
    the target release locks its `SCHEMA_VERSION` and publication truth flips.
 
-## 2. Governed SDK operation parity and surface pin
+## 2. Governed SDK operation parity, surface pins & 7-layer errors
 
 Whenever adding, renaming, or changing a governed SDK operation, option, or
 error type across Rust, Python, and TypeScript:
 
-1. Update all three binding implementations in lockstep (`fathomdb-sdk`,
-   `fathomdb-py` + `src/python/fathomdb/`, `fathomdb-napi` + `src/ts/src/`),
-   including `EngineConfig` knobs (such as `scope_policy`/`scopePolicy` and
-   `sync_mode`/`syncMode`) and `fathomdb-mcp` store config parity
-   (`SC-03`/`SC-05`/`SC-06`/`SC-10`).
-2. Update `src/conformance/governed-operation-parity.json` and
-   `src/conformance/governed-surface-allowlist.json`.
-3. Only update `scripts/governed-surface-pin.json` after explicit HITL
-   pre-authorization for the exact surface delta (`58` live governed ops / `97`
-   allowlist members, `runtime_controls = 2`, `49` shared error classes = `1`
-   base + `48` leaf; `core = 5` and `recovery_denylist = 5` stay invariant).
-4. Update `dev/interfaces/{rust,rust-sdk,python,typescript}.md` and
-   `docs/reference/{rust-sdk,rust-api,python-api,typescript-api,errors}.md`.
-5. Run `python3 scripts/check-sdk-surface-parity.py` and
-   `bash scripts/check-governed-surface-pin.sh`.
+1. **Core, facade & three SDK implementations in lockstep:**
+   - Core & facade: `src/rust/crates/fathomdb-engine/`, `src/rust/crates/fathomdb/src/lib.rs`,
+     and facade pins `src/rust/crates/fathomdb/tests/{governed_surface.rs,reexports.rs,no_recovery_surface.rs}`
+     (`GOVERNED_SURFACE_ALLOWLIST` `45` types).
+   - Rust SDK: `src/rust/crates/fathomdb-sdk/` and compile-time surface pin
+     `src/rust/crates/fathomdb-sdk/tests/surface.rs` (`SHARED_ERROR_CLASSES: [&str; 49]`).
+   - Python SDK: `src/rust/crates/fathomdb-py/`, `src/python/fathomdb/`,
+     `src/python/fathomdb/_fathomdb.pyi`, `src/python/tests/python_surface_additions.json`
+     (`native_stub_sha256`), and boundary/parity tests
+     `src/python/tests/{test_slice130_package_boundary.py,test_sdk_surface_parity_oracle.py,test_surface.py}`.
+   - TypeScript SDK: `src/rust/crates/fathomdb-napi/`, `src/ts/src/`, and parity
+     tests `src/ts/tests/sdk-surface-parity.test.ts` (`ENGINE_NON_COMMAND`,
+     `PACKAGE_NON_COMMAND`, `58/58` assertion) and `src/ts/tests/surface.test.ts`.
+   - Include `EngineConfig` knobs (`scope_policy`/`scopePolicy`,
+     `sync_mode`/`syncMode`, etc.) and `fathomdb-mcp` store config parity
+     (`SC-03`/`SC-05`/`SC-06`/`SC-10`).
+2. **Conformance manifests & HITL surface pin:**
+   - Update `src/conformance/governed-operation-parity.json` and
+     `src/conformance/governed-surface-allowlist.json`.
+   - Only update `scripts/governed-surface-pin.json` after explicit HITL
+     pre-authorization for the exact surface delta (`58` live governed ops / `97`
+     allowlist members, `runtime_controls = 2`, `49` shared error classes = `1`
+     base + `48` leaf; `core = 5` and `recovery_denylist = 5` stay invariant).
+   - Sync scripted parity exclusions and pin recurrence tests when surface sets
+     change: `scripts/check-sdk-surface-parity.py` (`RUST_NON_COMMAND`,
+     `RUST_QUALIFICATION_DIAGNOSTICS`, `RUST_ENGINE_TRAITS`,
+     `RUST_NAMESPACE_FILES`), `scripts/tests/test_check_governed_surface_pin.sh`
+     (`97`/`5`/`5`/`2`), and `scripts/tests/test_check_sdk_surface_parity.py`
+     (`97`/`58`).
+3. **Full 7-layer typed error taxonomy chain (whenever adding/changing an error):**
+   1. `dev/design/errors.md` (`49` classes = `1` base + `48` leaf)
+   2. `src/rust/crates/fathomdb-engine/src/errors.rs` + `src/rust/crates/fathomdb-engine/tests/error_taxonomy.rs`
+   3. `src/rust/crates/fathomdb-sdk/src/error.rs` (`ErrorKind`) + `src/rust/crates/fathomdb-sdk/tests/surface.rs`
+   4. `src/rust/crates/fathomdb-py/src/errors.rs` + `src/python/fathomdb/{errors.py,__init__.py}`
+   5. `src/rust/crates/fathomdb-napi/src/errors.rs` + `src/ts/src/{errors.ts,index.ts}`
+   6. `src/rust/crates/fathomdb-cli/src/lib.rs` (`dev/interfaces/cli.md`)
+   7. `src/rust/crates/fathomdb-mcp/src/error.rs` (`dev/interfaces/mcp.md`)
+   - Update `dev/interfaces/contracts/errors.md` and `docs/reference/errors.md`.
+4. **Interface & public docs:**
+   - Update the matching shared contract in `dev/interfaces/contracts/*.md`,
+     any affected language delta in `dev/interfaces/{rust,rust-sdk,python,typescript}.md`,
+     `docs/reference/{rust-sdk,rust-api,python-api,typescript-api,errors}.md`,
+     and regenerate `docs/generated/sdk-operation-map.md` via
+     `python3 scripts/generate-public-docs.py --write`.
+5. **Verify:** Run `python3 scripts/check-sdk-surface-parity.py`,
+   `bash scripts/check-governed-surface-pin.sh`, and
+   `python3 scripts/generate-public-docs.py --check`.
 
 ## 3. `fathomdb-mcp` configuration, tools, and packaging
 
 Whenever modifying MCP configuration, startup validation, tool contracts, or
 distribution posture:
 
-1. Update `src/rust/crates/fathomdb-mcp/src/config.rs` and the runtime tool
-   handlers with fail-fast startup conflict validation before opening engines
-   or serving `tools/list`.
-2. Keep `dev/interfaces/mcp.md` synchronized with every config field, refusal
-   code, and tool schema, and ensure no recovery-denylist or bulk escape hatches
-   are exposed.
+1. Update `src/rust/crates/fathomdb-mcp/src/config.rs`,
+   `src/rust/crates/fathomdb-mcp/src/error.rs`, and the runtime tool handlers
+   with fail-fast startup conflict validation (`SC-01`–`SC-10`) before opening
+   engines or serving `tools/list`.
+2. Keep `dev/interfaces/mcp.md` (launch, config, `SC-01`–`SC-10`, continuations,
+   errors, embedded `Adapter` API) and `dev/interfaces/mcp-tools.md` (envelope,
+   compact grammar, field census in `tests/field_census.rs`, hints, `7` read +
+   `2` write tools) synchronized, with zero recovery-denylist or bulk escape
+   hatches exposed.
 3. Keep `src/rust/crates/fathomdb-mcp/Cargo.toml`, its `LICENSE` copy (required
    by `scripts/check-license-consistency.sh` since `publish = true`), and
    `AGENTS.md` / public docs aligned with actual publish posture.
@@ -114,7 +172,7 @@ support matrices, or native artifact glibc floors:
 ## 6. Generated public docs and design-doc lifecycle
 
 Whenever changing workspace manifests, governed parity files, typed developer
-scripts, `AGENTS.md`, or `dev/design/**/*.md`:
+scripts, `AGENTS.md`, `dev/interfaces/**/*.md`, or `dev/design/**/*.md`:
 
 1. Regenerate tracked generated pages with a Python `>= 3.11` interpreter:
    `python3 scripts/generate-public-docs.py --write`, then confirm
@@ -126,7 +184,9 @@ scripts, `AGENTS.md`, or `dev/design/**/*.md`:
    verify `python3 scripts/check-design-lifecycle.py`,
    `bash scripts/lint-design-status.sh`, and
    `python3 scripts/check-architecture-authority.py`.
-3. When editing `AGENTS.md`, keep it `<= 300` lines and verify every cited path
+3. Keep every `dev/interfaces/**/*.md` file `<= 35,840 B` with YAML `status:`
+   frontmatter (`bash scripts/check-dev-hygiene.sh`).
+4. When editing `AGENTS.md`, keep it `<= 300` lines and verify every cited path
    resolves via `python3 scripts/check-agents-md-paths.py --root .`.
 
 ## 7. Standalone `fuzz/` workspace and durability harnesses (`ADR #101`)

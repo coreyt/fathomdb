@@ -177,7 +177,7 @@ async fn every_serialized_field_has_an_explicit_presentation_contract() {
         assert_eq!(
             actual,
             expected(&tool.name),
-            "{} serialized paths need an explicit kept/presentation/omission decision in dev/interfaces/mcp.md",
+            "{} serialized paths need an explicit kept/presentation/omission decision in dev/interfaces/mcp-tools.md",
             tool.name
         );
         let omitted = actual

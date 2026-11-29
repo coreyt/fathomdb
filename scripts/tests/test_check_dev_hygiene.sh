@@ -221,7 +221,7 @@ git -C "$FIX9" commit -q -m "add stray dev root file"
 assert_fail "unapproved dev/ root file fails" "dev/stray-root-file.md" \
   bash "$CHECKER" --root "$FIX9"
 
-# Arm 10: Missing YAML frontmatter status: on dev/interfaces/**/*.md fails.
+# Arm 10: Missing YAML frontmatter status: on dev/interfaces/**/*.md (top-level & nested) fails.
 FIX10="$TMP_ROOT/missing-iface-status"
 make_valid_repo "$FIX10"
 cat >"$FIX10/dev/interfaces/python.md" <<'EOF'
@@ -231,6 +231,50 @@ git -C "$FIX10" add -A
 git -C "$FIX10" commit -q -m "add interface missing status"
 assert_fail "dev/interfaces/*.md without status frontmatter fails" "dev/interfaces/python.md" \
   bash "$CHECKER" --root "$FIX10"
+
+FIX10B="$TMP_ROOT/missing-nested-iface-status"
+make_valid_repo "$FIX10B"
+mkdir -p "$FIX10B/dev/interfaces/contracts"
+cat >"$FIX10B/dev/interfaces/contracts/missing-status.md" <<'EOF'
+# Nested contract without frontmatter
+EOF
+git -C "$FIX10B" add -A
+git -C "$FIX10B" commit -q -m "add nested interface missing status"
+assert_fail "nested dev/interfaces/contracts/*.md without status frontmatter fails" \
+  "dev/interfaces/contracts/missing-status.md" \
+  bash "$CHECKER" --root "$FIX10B"
+
+# Arm 10c: Any dev/interfaces/**/*.md > 35,840 B (35 KiB) fails (Slice 30).
+FIX10C="$TMP_ROOT/oversized-iface"
+make_valid_repo "$FIX10C"
+mkdir -p "$FIX10C/dev/interfaces/contracts"
+python3 - "$FIX10C/dev/interfaces/contracts/oversized.md" <<'PY'
+import sys
+header = "---\nstatus: locked\n---\n\n# Oversized\n\n"
+pad = "a" * (35841 - len(header))
+with open(sys.argv[1], "w", encoding="utf-8") as fh:
+    fh.write(header + pad)
+PY
+git -C "$FIX10C" add -A
+git -C "$FIX10C" commit -q -m "add 35841 B interface doc"
+assert_fail "dev/interfaces/**/*.md > 35840 B fails" "35840" \
+  bash "$CHECKER" --root "$FIX10C"
+
+# Arm 10d: Committed symlink under dev/interfaces/ fails closed (prevents size/frontmatter bypass).
+FIX10D="$TMP_ROOT/symlink-iface"
+make_valid_repo "$FIX10D"
+mkdir -p "$FIX10D/dev/interfaces/contracts"
+python3 - "$FIX10D/dev/design/large-target.md" <<'PY'
+import sys
+header = "---\nstatus: ACTIVE\n---\n\n# Large target\n\n"
+with open(sys.argv[1], "w", encoding="utf-8") as fh:
+    fh.write(header + ("x" * (40000 - len(header))))
+PY
+ln -s "../../design/large-target.md" "$FIX10D/dev/interfaces/contracts/linked.md"
+git -C "$FIX10D" add -A
+git -C "$FIX10D" commit -q -m "add symlinked interface doc"
+assert_fail "symlink under dev/interfaces/ fails" "symlink" \
+  bash "$CHECKER" --root "$FIX10D"
 
 # Arm 11: Real repository passes.
 assert_pass "real repository passes scripts/check-dev-hygiene.sh" \

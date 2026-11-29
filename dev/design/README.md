@@ -18,8 +18,11 @@ The active architecture profile is
 For changes spanning multiple crates, language bindings, conformance manifests,
 or repository gates, start with
 [`cross-cutting-change-checklist.md`](cross-cutting-change-checklist.md).
-Public contracts remain owned by `dev/interfaces/` and accepted decisions by
-`dev/adr/`; those authorities override explanatory design prose.
+Public contracts remain owned by [`../interfaces/README.md`](../interfaces/README.md)
+(shared capability contracts under `dev/interfaces/contracts/` plus thin
+language/surface deltas) and accepted decisions by
+[`../adr/ADR-0.6.0-decision-index.md`](../adr/ADR-0.6.0-decision-index.md);
+those authorities override explanatory design prose.
 
 ## Live subsystem owner map (`"class": "maintained"`)
 

@@ -14,12 +14,17 @@ status: locked
 The stable 0.6 rewrite identifiers below are retained traceability, not permission
 for public migration or superseded identity/provider behavior. Current contracts
 are owned by accepted [ADRs](adr/ADR-0.6.0-decision-index.md), maintained
-[interfaces](interfaces/rust.md) and the [active architecture](design/fathomdb-data-plane-architecture-v2.md).
-The current integrated tree admits fresh/current format37 only, with logical_id-alone active identity,
-built-in-provider-or-none admission and explicit maintenance as documented there.
-Current release-local needs/requirements and accepted measurement replacements
-are in the [release plan](plans/plan-0.8.29.md). Historical migration fixtures do
-not establish a public upgrade path; global acceptance IDs/thresholds are unchanged.
+[interfaces](interfaces/README.md) (shared capability contracts under
+`interfaces/contracts/` and thin deltas including [rust.md](interfaces/rust.md)),
+and the [active architecture](design/fathomdb-data-plane-architecture-v2.md).
+Published `0.8.32` admits Schema `39` (with offline `fathomdb migrate` for
+explicitly supported prior versions), `logical_id`-alone active identity,
+engine-enforced caller `scope`, built-in-provider-or-none admission, and
+explicit maintenance as documented there. Current release-local needs and
+requirements live in the [0.8.32 release plan](plans/0.8.32/plan.md) (and
+internal-only `0.8.33` hygiene scope in [0.8.33/plan.md](plans/0.8.33/plan.md)).
+Historical migration fixtures do not establish a general public upgrade path;
+global acceptance IDs and thresholds are unchanged.
 
 This file binds every `acceptance.md` criterion to an executable test identity,
 layer, owner, fixture family, and scaffold location.
