@@ -372,8 +372,7 @@ run_tier_suite fast test-perf-harness-guards bash scripts/lib/run-script-batch.s
   scripts/tests/test_scale_ac013_fixn3.sh \
   scripts/tests/test_scale_ac013_fixn4.sh \
   scripts/tests/test_slice80_ac072_campaign_stop.sh \
-  scripts/tests/test_slice80_ac072_competitor_census.sh \
-  scripts/tests/test_slice80_ac072_prebuilt_runner.sh
+  scripts/tests/test_slice80_ac072_competitor_census.sh
 
 # Resolve checkout Python interpreter for pytest-based suites.
 python_bin=""

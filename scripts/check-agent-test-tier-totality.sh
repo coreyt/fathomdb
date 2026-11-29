@@ -144,6 +144,10 @@ LOCAL_ONLY_ALLOWLIST = {
     # CPU governor, and an idle host with zero concurrent cargo/rustc; cannot
     # pass on 4-vCPU CI runners or inside a parallel test pool).
     "scripts/tests/test_slice80_collector_readiness.sh",
+    # Bare-metal AMD k10temp:Tctl perf-host runner contract (invokes
+    # run-slice80-ac072-cell.sh, whose snapshot() fails closed without an AMD
+    # /sys/class/hwmon/.../Tctl sensor; absent on virtualized CI runners).
+    "scripts/tests/test_slice80_ac072_prebuilt_runner.sh",
 }
 
 proc = subprocess.run(
