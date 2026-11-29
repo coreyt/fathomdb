@@ -1,6 +1,6 @@
 ---
 title: FathomDB 0.8.33 Slice 60 Plan — Internal Qualification & Closeout
-status: ACTIVE
+status: COMPLETE
 target_release: 0.8.33
 slice: 60
 date: 2026-11-29

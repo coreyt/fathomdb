@@ -24,7 +24,19 @@ corruption during FathomDB releases.
   `release.yml`'s `promote-npm-latest` failed with `E403` (`46080698565`),
   while `promote-npm-release.yml` (`46088912921`) promoted `fathomdb@0.8.32`
   to `latest` via OIDC cleanly. Audit `https://www.npmjs.com/package/fathomdb/access`
-  in `0.8.33` Slice 0 so `release.yml` finishes 53/53 on the first attempt.
+  in the next public release's Slice 0 (rolled forward from internal-only
+  `0.8.33`) so `release.yml` finishes 53/53 on the first attempt.
+- **Internal-only / nonpublishing merges to `main` can still trigger
+  `docs-pages.yml`:** `.github/workflows/docs-pages.yml` triggers on `push` to
+  `main` for `docs/**` and `scripts/agent-*.sh`, and when `release-current.py`
+  is empty it falls back to the latest published release's
+  `pages_publication_authorized: true` (deploying live Pages). Follow
+  `dev/design/release.md` § "Nonpublishing qualification while Pages is held":
+  carry literal `[skip ci]` on the reviewed final commit (with normal hooks),
+  qualify that exact 40-hex SHA on `release/<ver>` via manual `gh workflow run
+  ci.yml --ref release/<ver> -f candidate_sha=<sha>`, fast-forward push it to
+  `main`, and verify zero runs across `release.yml`, `docs-pages.yml`,
+  `promote-npm-release.yml`, and `jetson-tegra-cuda-evidence.yml`.
 - **No "green CI = done."** After publication, directly verify live registry
   metadata (`crates.io`, `PyPI`, `npm` `dist-tags`), run clean-venv
   registry-installed consumer smokes (`smoke-pypi-wheel.sh`,

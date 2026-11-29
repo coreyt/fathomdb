@@ -1,8 +1,8 @@
 ---
 title: FathomDB 0.8.33 release scope — internal-only repository and workstation hygiene
-status: ACTIVE
+status: COMPLETE
 target_release: 0.8.33
-date: 2026-11-28
+date: 2026-11-29
 ---
 
 # FathomDB 0.8.33 release scope (internal-only, non-deployed)
@@ -13,7 +13,9 @@ date: 2026-11-28
 Clean out accumulated historical process sediment, root clutter, test/script
 bloat, offline ONNX exporter Dependabot debt, Rust integration-test binary
 link bloat, and approved local workstation/worktree sprawl so the repository is
-lean, fast to verify (`< 15 min` warm and cold), and cleanly structured before
+lean, fast to verify (`2m 20s` `--tier=fast`, `25m 52.1s` warm / `32m 09.5s`
+cold full `--tier=all` under mandatory TC-74 serial `test-rust`, vs. `43.1 min`
+baseline), and cleanly structured before
 the subsequent public open-source documentation release.
 
 - **No external deployment:** `0.8.33` merges cleanly onto `main` after full
@@ -143,12 +145,18 @@ the subsequent public open-source documentation release.
   `agent-typecheck.sh`, `agent-security.sh`, `fast`-tier worker pool (`-P 8`),
   and `ci.yml` tool caching/deduplication.
 - **Hybrid Rust integration-test binary grouping (`G1-06` / Slice 50):** Keep
-  the `~18` externally pinned/special `fathomdb-engine/tests/*.rs` binaries
-  intact and group the remaining `~300` unreferenced binaries by
-  `(required-features, #![cfg(...)])` class into `~12–15` grouped
-  `tests/<group>/main.rs` crates, driving **both warm and cold/engine-edited**
-  full unconfined `./scripts/agent-verify.sh` below **`15 min`** with zero
-  dropped `#[test]` functions.
+  externally pinned, process-isolation (`std::env`, `configure_runtime`,
+  `/proc/self`, `VmRSS`, close-reopen `flock`, process-global counters/traces),
+  and singleton `fathomdb-engine/tests/*.rs` binaries intact (`79` standalone)
+  and group the remaining `244` pure binaries by `(required-features,
+  #![cfg(...)])` class into `14` grouped `tests/<group>/main.rs` crates (`323
+  -> 93` engine binaries [`-71.2%`], `456 -> 226` workspace targets [`-50.4%`])
+  with 100% 1-to-1 `#[test]` bijection. *(Reconciled variance: keeping mandatory
+  TC-74 serial `--test-threads=1` execution in `scripts/test-rust-workspace.sh`
+  sets an `18m 17.6s` serial floor; measured unconfined `agent-verify.sh` drops
+  from `43.1 min` to `25m 52.1s` warm [`-40.0%`], `32m 09.5s` cold [`-25.4%`],
+  `2m 20s` `--tier=fast`, `7m 34.4s` non-`test-rust` warm, and `81.5s` cold
+  engine-edit link delta.)*
 
 ## Out of scope
 
