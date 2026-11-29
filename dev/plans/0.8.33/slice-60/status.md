@@ -42,7 +42,7 @@ date: 2026-11-29
 | Tracked `dev/` files / MiB (`git ls-files dev/`) | `11,521` / `408.21 MB` | `377` / `7.44 MiB` | **`-96.7%`** files / **`-98.2%`** bytes |
 | Maintained `dev/design/` docs | `29` (+ `213` historical) | `25` (`<= 25` enforced) | **`-89.7%`** total `dev/design/` files |
 | `dev/interfaces/` total / max file size | `8` files / `599 KB` (`234 KB` max) | `16` files / `120 KB` (`13.8 KB` max, `<= 35 KiB` enforced) | **`-80.0%`** bytes / **`-94.1%`** max file |
-| Tracked `scripts/` files / `agent-test.sh` suites | `1,134` / `252` | `841` / `64` (`50` fast, `14` heavy; `188/191` directly reachable, `3` bare-metal/local-only) | **`-25.8%`** files / **`-74.6%`** suites |
+| Tracked `scripts/` files / `agent-test.sh` suites | `1,134` / `252` | `841` / `64` (`54` fast, `10` heavy; `188/191` directly reachable, `3` bare-metal/local-only) | **`-25.8%`** files / **`-74.6%`** suites |
 | `fathomdb-engine/tests/` binaries (workspace targets) | `323` (`456` workspace) | `93` (`226` workspace; `79` standalone + `14` grouped covering `244` modules; `100%` 1-to-1 bijection) | **`-71.2%`** engine / **`-50.4%`** workspace |
 | Workstation disk freed (`Slice 10` + `22` Codex stubs removed) | `/` `90G` (`90%`) / `/mnt/data` `658G` (`30%`) | `/` `96G` avail (`+9 GiB` `df -h` reclaimed in Slice 10); `/mnt/data` `+3 GiB` in Slice 10 (+ active worktree `target/` reclaimed on Phase D removal) | **`+12 GiB`** stale workstation cruft reclaimed (`70` `.wake` files archived with SHA-256) |
 

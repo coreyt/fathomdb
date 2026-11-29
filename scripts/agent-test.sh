@@ -374,6 +374,21 @@ run_tier_suite fast test-perf-harness-guards bash scripts/lib/run-script-batch.s
   scripts/tests/test_slice80_ac072_campaign_stop.sh \
   scripts/tests/test_slice80_ac072_competitor_census.sh
 
+# Isolated compile-surface & native MCP boundary suites (each owns its own
+# CARGO_TARGET_DIR; placed in fast tier so CI `verify` keeps >=8m headroom
+# under its 60-minute budget while `verify-fast` stays well under 45m).
+run_tier_suite fast test-slice140-test-seam-boundary python3 scripts/tests/test_slice140_test_seam_boundary.py
+run_tier_suite fast test-module-boundary-gate-qualification bash scripts/tests/test_module_boundary_gate_qualification.sh
+slice30_m_platform_reason=""
+slice30_m_host_os="$(uname -s)"
+if [ "$slice30_m_host_os" != "Linux" ]; then
+  slice30_m_platform_reason="Slice30 M private-helper source tests require Linux"
+fi
+run_tier_maybe_suite fast test-slice30-m-cli "$slice30_m_platform_reason" \
+  bash scripts/test-slice30-m-cli.sh
+run_tier_suite fast test-slice30-g-feature-boundary \
+  python3 scripts/tests/test_slice30_g_feature_boundary.py
+
 # Resolve checkout Python interpreter for pytest-based suites.
 python_bin=""
 if [ -x .venv/bin/python ]; then
@@ -389,8 +404,6 @@ fi
 # Rust workspace serial gate (canonical runner; TC-20 invariant holds).
 run_tier_suite heavy test-rust bash scripts/test-rust-workspace.sh --serial
 run_tier_suite heavy test-check-low-core-concurrency bash scripts/tests/test_check_low_core_concurrency.sh
-run_tier_suite heavy test-slice140-test-seam-boundary python3 scripts/tests/test_slice140_test_seam_boundary.py
-run_tier_suite heavy test-module-boundary-gate-qualification bash scripts/tests/test_module_boundary_gate_qualification.sh
 
 # Heavy release-profile engine/SDK measurement & observation suites (parallel
 # --no-run precompile followed by serial --jobs 1 -- --test-threads=1 execution).
@@ -422,15 +435,6 @@ if [ "$slice30_g_host_os" != "Linux" ]; then
 fi
 run_tier_maybe_suite heavy test-slice30-g-cli "$slice30_g_platform_reason" \
   bash scripts/test-slice30-g-cli.sh
-
-slice30_m_platform_reason=""
-if [ "$slice30_g_host_os" != "Linux" ]; then
-  slice30_m_platform_reason="Slice30 M private-helper source tests require Linux"
-fi
-run_tier_maybe_suite heavy test-slice30-m-cli "$slice30_m_platform_reason" \
-  bash scripts/test-slice30-m-cli.sh
-run_tier_suite heavy test-slice30-g-feature-boundary \
-  python3 scripts/tests/test_slice30_g_feature_boundary.py
 
 # Python
 python_suite_skip_reason=""
