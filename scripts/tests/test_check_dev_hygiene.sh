@@ -148,28 +148,50 @@ git -C "$FIX2" commit -q -m "no dev"
 assert_loud_warn "vacuous-pass guard loud-warns on 0 tracked dev/ files" "0 tracked" \
   bash "$CHECKER" --root "$FIX2"
 
-# Arm 3: Tracked dev/ count >= 400 loud-warns (exit 0).
+# Arm 3: Tracked dev/ count <= 750 passes cleanly; > 750 loud-warns (exit 0).
+FIX3_OK="$TMP_ROOT/files-within-budget"
+make_valid_repo "$FIX3_OK"
+python3 - "$FIX3_OK/dev/adr" <<'PY'
+from pathlib import Path
+import sys
+base = Path(sys.argv[1])
+for i in range(405):
+    (base / f"ADR-{i:04d}.md").write_text("# adr\n", encoding="utf-8")
+PY
+git -C "$FIX3_OK" add -A
+git -C "$FIX3_OK" commit -q -m "410 files well within 750 advisory threshold"
+assert_pass "tracked dev/ of 410 files passes cleanly under 750 threshold" \
+  bash "$CHECKER" --root "$FIX3_OK"
+
 FIX3="$TMP_ROOT/too-many-files"
 make_valid_repo "$FIX3"
 python3 - "$FIX3/dev/adr" <<'PY'
 from pathlib import Path
 import sys
 base = Path(sys.argv[1])
-for i in range(398):
+for i in range(748):
     (base / f"ADR-{i:04d}.md").write_text("# adr\n", encoding="utf-8")
 PY
 git -C "$FIX3" add -A
-git -C "$FIX3" commit -q -m "push over 400"
-assert_loud_warn "tracked dev/ >= 400 files loud-warns" "400" \
+git -C "$FIX3" commit -q -m "push over 750"
+assert_loud_warn "tracked dev/ > 750 files loud-warns" "750" \
   bash "$CHECKER" --root "$FIX3"
 
-# Arm 4: Tracked dev/ byte sum > 10 MiB loud-warns (exit 0).
+# Arm 4: Tracked dev/ byte sum <= 25 MiB passes cleanly; > 25 MiB loud-warns (exit 0).
+FIX4_OK="$TMP_ROOT/bytes-within-budget"
+make_valid_repo "$FIX4_OK"
+truncate -s 11534336 "$FIX4_OK/dev/adr/ok-11mib.dat"
+git -C "$FIX4_OK" add -A
+git -C "$FIX4_OK" commit -q -m "11 MiB within 25 MiB threshold"
+assert_pass "tracked dev/ of 11 MiB passes cleanly under 25 MiB threshold" \
+  bash "$CHECKER" --root "$FIX4_OK"
+
 FIX4="$TMP_ROOT/too-many-bytes"
 make_valid_repo "$FIX4"
-truncate -s 10485761 "$FIX4/dev/adr/large.bin"
+truncate -s 26214401 "$FIX4/dev/adr/large.bin"
 git -C "$FIX4" add -A
-git -C "$FIX4" commit -q -m "push over 10 MiB"
-assert_loud_warn "tracked dev/ > 10 MiB loud-warns" "10485760" \
+git -C "$FIX4" commit -q -m "push over 25 MiB"
+assert_loud_warn "tracked dev/ > 25 MiB loud-warns" "26214400" \
   bash "$CHECKER" --root "$FIX4"
 
 # Arm 5: Banned build directories under dev/ loud-warn (including gitignored target/).
@@ -194,8 +216,8 @@ assert_loud_warn "--root --untracked-only loud-warns on dev/tools/module-boundar
   "dev/tools/module-boundary-gate/target" \
   bash "$CHECKER" --root "$FIX6" --untracked-only
 
-# Arm 7: > 25 maintained design docs in document-lifecycle.json loud-warns (exit 0).
-FIX7="$TMP_ROOT/too-many-maintained"
+# Arm 7: Arbitrary > 25 maintained design doc count NO LONGER triggers false warnings.
+FIX7="$TMP_ROOT/twenty-six-maintained"
 make_valid_repo "$FIX7"
 python3 - "$FIX7/dev/design/document-lifecycle.json" <<'PY'
 import json, sys
@@ -215,7 +237,7 @@ with open(p, "w", encoding="utf-8") as fh:
 PY
 git -C "$FIX7" add -A
 git -C "$FIX7" commit -q -m "26 maintained docs"
-assert_loud_warn "> 25 maintained design docs loud-warns" "maintained" \
+assert_pass "26 maintained design docs passes cleanly (arbitrary 25-doc cap removed)" \
   bash "$CHECKER" --root "$FIX7"
 
 # Arm 8: Banned dump extensions under dev/plans/** loud-warn (exit 0).
@@ -234,13 +256,13 @@ for dump_name in \
     bash "$CHECKER" --root "$FIX8"
 done
 
-# Arm 9: Unapproved tracked dev/ root file loud-warns (exit 0).
-FIX9="$TMP_ROOT/unapproved-root"
+# Arm 9: Legitimate new tracked dev/ root file passes cleanly (rigid root allowlist removed).
+FIX9="$TMP_ROOT/new-root-doc"
 make_valid_repo "$FIX9"
-printf 'stray\n' >"$FIX9/dev/stray-root-file.md"
+printf '# New internal doc\n' >"$FIX9/dev/new-internal-doc.md"
 git -C "$FIX9" add -A
-git -C "$FIX9" commit -q -m "add stray dev root file"
-assert_loud_warn "unapproved dev/ root file loud-warns" "dev/stray-root-file.md" \
+git -C "$FIX9" commit -q -m "add legitimate dev root doc"
+assert_pass "new tracked dev/ root file passes cleanly (rigid allowlist removed)" \
   bash "$CHECKER" --root "$FIX9"
 
 # Arm 10: Missing YAML frontmatter status: on dev/interfaces/**/*.md (top-level & nested) loud-warns.
@@ -266,20 +288,35 @@ assert_loud_warn "nested dev/interfaces/contracts/*.md without status frontmatte
   "dev/interfaces/contracts/missing-status.md" \
   bash "$CHECKER" --root "$FIX10B"
 
-# Arm 10c: Any dev/interfaces/**/*.md > 35,840 B (35 KiB) loud-warns (exit 0).
+# Arm 10c: dev/interfaces/**/*.md <= 50 KiB passes cleanly; > 51,200 B (50 KiB) loud-warns (exit 0).
+FIX10C_OK="$TMP_ROOT/iface-40kib"
+make_valid_repo "$FIX10C_OK"
+mkdir -p "$FIX10C_OK/dev/interfaces/contracts"
+python3 - "$FIX10C_OK/dev/interfaces/contracts/medium.md" <<'PY'
+import sys
+header = "---\nstatus: locked\n---\n\n# Medium\n\n"
+pad = "a" * (40960 - len(header))
+with open(sys.argv[1], "w", encoding="utf-8") as fh:
+    fh.write(header + pad)
+PY
+git -C "$FIX10C_OK" add -A
+git -C "$FIX10C_OK" commit -q -m "add 40 KiB interface doc"
+assert_pass "dev/interfaces/**/*.md of 40 KiB passes cleanly under 50 KiB threshold" \
+  bash "$CHECKER" --root "$FIX10C_OK"
+
 FIX10C="$TMP_ROOT/oversized-iface"
 make_valid_repo "$FIX10C"
 mkdir -p "$FIX10C/dev/interfaces/contracts"
 python3 - "$FIX10C/dev/interfaces/contracts/oversized.md" <<'PY'
 import sys
 header = "---\nstatus: locked\n---\n\n# Oversized\n\n"
-pad = "a" * (35841 - len(header))
+pad = "a" * (51201 - len(header))
 with open(sys.argv[1], "w", encoding="utf-8") as fh:
     fh.write(header + pad)
 PY
 git -C "$FIX10C" add -A
-git -C "$FIX10C" commit -q -m "add 35841 B interface doc"
-assert_loud_warn "dev/interfaces/**/*.md > 35840 B loud-warns" "35840" \
+git -C "$FIX10C" commit -q -m "add 51201 B interface doc"
+assert_loud_warn "dev/interfaces/**/*.md > 51200 B loud-warns" "51200" \
   bash "$CHECKER" --root "$FIX10C"
 
 # Arm 10d: Committed symlink under dev/interfaces/ loud-warns (exit 0).
@@ -290,7 +327,7 @@ python3 - "$FIX10D/dev/design/large-target.md" <<'PY'
 import sys
 header = "---\nstatus: ACTIVE\n---\n\n# Large target\n\n"
 with open(sys.argv[1], "w", encoding="utf-8") as fh:
-    fh.write(header + ("x" * (40000 - len(header))))
+    fh.write(header + ("x" * (60000 - len(header))))
 PY
 ln -s "../../design/large-target.md" "$FIX10D/dev/interfaces/contracts/linked.md"
 git -C "$FIX10D" add -A
@@ -302,12 +339,12 @@ assert_loud_warn "symlink under dev/interfaces/ loud-warns" "symlink" \
 GHA_OUT="$TMP_ROOT/gha.out"
 GHA_ERR="$TMP_ROOT/gha.err"
 GHA_RC=0
-GITHUB_ACTIONS=true bash "$CHECKER" --root "$FIX9" >"$GHA_OUT" 2>"$GHA_ERR" || GHA_RC=$?
+GITHUB_ACTIONS=true bash "$CHECKER" --root "$FIX10" >"$GHA_OUT" 2>"$GHA_ERR" || GHA_RC=$?
 GHA_OUT_TEXT="$(cat "$GHA_OUT")"
 GHA_ERR_TEXT="$(cat "$GHA_ERR")"
 if [ "$GHA_RC" -eq 0 ] \
   && grep -Fq "::warning title=dev-hygiene::" <<<"$GHA_OUT_TEXT" \
-  && grep -Fq "dev/stray-root-file.md" <<<"$GHA_OUT_TEXT" \
+  && grep -Fq "dev/interfaces/python.md" <<<"$GHA_OUT_TEXT" \
   && grep -Fq "WARNING: check-dev-hygiene" <<<"$GHA_ERR_TEXT"; then
   pass "GITHUB_ACTIONS=true emits ::warning annotation on stdout plus loud stderr banner"
 else

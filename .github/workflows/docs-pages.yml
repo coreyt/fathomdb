@@ -15,15 +15,6 @@ on:
       - .github/workflows/docs-pages.yml
       - docs/**
       - mkdocs.yml
-      - scripts/generate-public-docs.py
-      - src/conformance/governed-operation-parity.json
-      - Cargo.toml
-      - src/rust/crates/**/Cargo.toml
-      - src/python/pyproject.toml
-      - src/python-cli/pyproject.toml
-      - src/python-mcp/pyproject.toml
-      - src/ts/package.json
-      - scripts/agent-*.sh
       - scripts/release/check-pages-source.py
       - scripts/release/build-pages-site.sh
       - scripts/release/build-tegra-pages-index.sh
@@ -61,11 +52,13 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json
+          import os
           from pathlib import Path
           import runpy
           import subprocess
           import sys
 
+          event_name = os.environ.get("GITHUB_EVENT_NAME", "")
           selected = subprocess.run(
               [sys.executable, "scripts/release-current.py"],
               check=True, stdout=subprocess.PIPE, text=True,
@@ -73,10 +66,18 @@ jobs:
           if selected:
               release, board, state = selected.split("\t")
               data = json.loads(Path(state).read_text())
-          else:
+              authorized = data.get("release_readiness", {}).get("pages_publication_authorized") is True
+          elif event_name == "workflow_dispatch":
+              # Between releases, only explicit workflow_dispatch (post-release
+              # doc hotfixes or Tegra withdrawals) may fall back to the newest
+              # published release state.
               truth = runpy.run_path("scripts/check-public-doc-truth.py")
               data = truth["current_published_state"](Path.cwd())
-          authorized = data.get("release_readiness", {}).get("pages_publication_authorized") is True
+              authorized = data.get("release_readiness", {}).get("pages_publication_authorized") is True
+          else:
+              # Fail closed for push, unset, or any other non-dispatch event
+              # when no active release is commissioned.
+              authorized = False
           print(f"authorized={str(authorized).lower()}")
           PY
 

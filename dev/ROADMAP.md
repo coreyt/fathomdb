@@ -30,13 +30,15 @@ decision.
   `dm-flakey` durability + fuzzing. See [0.8.32 plan](plans/0.8.32/plan.md),
   [state](plans/release-state-0.8.32.json), and
   [board](plans/runs/STATUS-0.8.32.md).
-- **Active internal release (`dev/0.8.33`):** **`0.8.33`** is an internal-only,
-  non-deployed repository and workstation hygiene release (workstation cleanup,
-  `dev/` sediment detox + `scripts/check-dev-hygiene.sh`, `dev/interfaces/`
-  capability-contract refactor, `scripts/` consolidation & `< 15 min` verify
-  optimization, and Rust integration-test binary grouping). It merges cleanly
-  to `main` with zero Axis-W bump, zero `v0.8.33` tag, and zero publication.
-  See [0.8.33 plan](plans/0.8.33/plan.md) and [scope](plans/0.8.33/scope.md).
+- **Latest internal hygiene release (`0.8.33`, complete):** **`0.8.33`** was an
+  internal-only, non-deployed repository and workstation hygiene release
+  (workstation cleanup, `dev/` sediment detox + advisory loud-warn
+  `scripts/check-dev-hygiene.sh`, `dev/interfaces/` capability-contract
+  refactor, `scripts/` consolidation & verify optimization, and Rust
+  integration-test binary grouping). It merged cleanly to `main` with zero
+  Axis-W bump, zero `v0.8.33` tag, and zero publication. See
+  [0.8.33 closeout](plans/0.8.33/CLOSEOUT.md), [plan](plans/0.8.33/plan.md),
+  and [scope](plans/0.8.33/scope.md).
 - **Rolled-forward public OSS scope:** The public OSS documentation overhaul,
   automated docs/recipes, and Rust MSRV evaluation (`1.95 -> 1.100`) are
   preserved verbatim for the next public release in
@@ -60,10 +62,11 @@ decision.
 | Release | Status | Theme |
 | --- | --- | --- |
 | **`0.8.27`–`0.8.32`** | **Published** | Correction-safe erasure (`0.8.27`), Tegra CUDA pool + explicit maintenance (`0.8.28`–`0.8.29`), model release (`0.8.30`), property graph core + offline `37 -> 38` migrate + Inspector `0.3.0` (`0.8.31`), caller `scope` + production `fathomdb-mcp` + bulk writes + `sync_mode` (`0.8.32`, Schema `39`; [plan](plans/0.8.32/plan.md)). |
-| **`0.8.33`** | **Active internal-only (`dev/0.8.33`)** | Repository & workstation hygiene, `dev/` detox, `dev/interfaces/` capability contracts (`<= 35 KiB`/file), `scripts/` & verify-runtime optimization (`< 15 min`), Rust test-binary grouping; non-deployed ([plan](plans/0.8.33/plan.md)). |
+| **`0.8.33`** | **Complete (internal-only)** | Repository & workstation hygiene, `dev/` detox, `dev/interfaces/` capability contracts, `scripts/` & verify-runtime optimization, Rust test-binary grouping; merged to `main` non-deployed ([closeout](plans/0.8.33/CLOSEOUT.md), [plan](plans/0.8.33/plan.md)). |
 | **Next public OSS release** | **Rolled forward** | Public OSS readiness, MkDocs overhaul, architecture guides, CI-tested recipes, and MSRV evaluation ([rolled-forward scope](plans/0.8.33/rolled-forward-public-oss-scope.md)). |
 | **`0.8.34`** | **Planned** | Full crash-resilient multi-version `fathomdb migrate` (`0.8.30+`) and local personal-agent enablement ([plan](plans/0.8.34/plan.md)). |
 | **`0.8.35`** | **Planned** | Publishable scale/latency benchmarking and competitive evaluations ([plan](plans/0.8.35/plan.md)). |
+| **`0.8.36`** | **Proposed** | `cargo-nextest` evaluation for per-test OS process isolation in `fathomdb-engine/tests/` and retiring the `TC-74` serial `--test-threads=1` floor ([scope](plans/0.8.36/scope.md)). |
 | **`0.9.0`** | **Planning only** | Post-`0.8.x` product identity and next major release; Vercel UI SDK research and agent data interfaces preserved in [0.9.0 backlog](plans/0.9.0/backlog.md) (`seq-404`). |
 | **Post-1.0, pre-2.1** | **Backlog** | ANN indexing (`HNSW`/`IVF`/`DiskANN`) for 100k/1M vector-latency tiers. |
 

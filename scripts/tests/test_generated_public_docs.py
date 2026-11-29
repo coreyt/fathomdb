@@ -174,8 +174,13 @@ runpy.run_path(sys.argv[0], run_name='__main__')
         self.assertIn('docs/contributing/index.md', readme)
         self.assertIn('docs/generated/sdk-operation-map.md', readme)
         docs_workflow = (REPO / '.github/workflows/docs-pages.yml').read_text()
-        for source in ('scripts/generate-public-docs.py', 'src/conformance/governed-operation-parity.json', 'Cargo.toml', 'src/rust/crates/**/Cargo.toml', 'scripts/agent-*.sh', 'src/python/pyproject.toml', 'src/python-cli/pyproject.toml', 'src/python-mcp/pyproject.toml', 'src/ts/package.json'):
-            self.assertIn(f'- {source}', docs_workflow)
+        for doc_source in ('docs/**', 'mkdocs.yml', '.github/workflows/docs-pages.yml'):
+            self.assertIn(f'- {doc_source}', docs_workflow)
+        # Non-doc maintenance scripts and package manifests must NOT trigger
+        # push-to-main Pages deployments (ci.yml already enforces
+        # generate-public-docs.py --check, and regenerated outputs live in docs/**).
+        for non_doc in ('scripts/agent-*.sh', 'Cargo.toml', 'src/rust/crates/**/Cargo.toml', 'src/python/pyproject.toml', 'src/python-cli/pyproject.toml', 'src/python-mcp/pyproject.toml', 'src/ts/package.json'):
+            self.assertNotIn(f'- {non_doc}', docs_workflow)
         for workflow, prepare, deploy in (
             ('docs-pages.yml', 'prepare-pages', 'deploy-pages'),
             ('jetson-tegra-cuda-evidence.yml', 'prepare-tegra-pages', 'deploy-tegra-pages'),

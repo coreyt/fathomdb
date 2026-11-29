@@ -13,8 +13,8 @@ status boards, and canonical release-planning prompts.
   current program schedule of record (`0.8.6-0.8.16-PROGRAM-SEQUENCING.md` is
   retained historical sequencing evidence).
 - `<version>/` — per-release directory (`0.8.30/`, `0.8.31/`, `0.8.32/`,
-  `0.8.33/`, `0.8.34/`, `0.8.35/`, `0.9.0/`) holding the release `plan.md`,
-  `scope.md`, slice plans, and closeout summary.
+  `0.8.33/`, `0.8.34/`, `0.8.35/`, `0.8.36/`, `0.9.0/`) holding the release
+  `plan.md`, `scope.md`, slice plans, and closeout summary.
 - `release-state-<version>.json` — single-writer machine state per release;
   enforced against generated Markdown regions by
   `scripts/check-release-state-views.sh`.
@@ -38,8 +38,18 @@ not a live release until it is explicitly commissioned.
 ## Hygiene and retention policy (`0.8.33+`)
 
 As of `0.8.33`, `dev/` hygiene is monitored by `scripts/check-dev-hygiene.sh`
-(non-blocking loud warnings in `scripts/agent-lint.sh` and CI):
+(non-blocking loud warnings in `scripts/agent-lint.sh` and CI, tuned with
+multi-release headroom so warnings fire on genuine sediment spikes rather than
+normal release work — see inline threshold rationales in
+`scripts/check-dev-hygiene.sh`):
 
+- Advisory ceilings: `<= 750` tracked files under `dev/` (~2× post-`0.8.33`
+  baseline), `<= 25 MiB` total tracked `dev/` size (>3× baseline), and
+  `<= 50 KiB` per `dev/interfaces/**/*.md` file (~3.6× baseline).
+- High-signal structural warnings: banned raw dump suffixes under `dev/plans/`
+  (`.bin`, `.whl`, `.sqlite*`, `.jsonl`, `.log`, `.csv`, `.html`, `Cargo.lock`,
+  etc.), untracked `dev/**/target` Cargo build directories, and symlinks or
+  missing YAML `status:` frontmatter under `dev/interfaces/`.
 - Completed releases retain their release `plan.md`, `release-state-<version>.json`,
   `runs/STATUS-<version>.md`, and `CLOSEOUT.md` (where present).
 - Transient scratch logs, raw agent review dumps, per-run JSON outputs, and
@@ -59,5 +69,5 @@ As of `0.8.33`, `dev/` hygiene is monitored by `scripts/check-dev-hygiene.sh`
 | `0.6.0`–`0.8.19` | Shipped / retired | Git history + [`../experiments-ledger.md`](../experiments-ledger.md) |
 | `0.8.20`–`0.8.29` | Shipped / closed | `plan-0.8.<N>.md`, `release-state-0.8.<N>.json`, `runs/STATUS-0.8.<N>.md` |
 | `0.8.30`–`0.8.32` | Shipped / published | `<version>/plan.md`, `release-state-<version>.json`, `runs/STATUS-<version>.md` |
-| `0.8.33` | Internal-only hygiene (in progress) | [`0.8.33/plan.md`](0.8.33/plan.md), [`0.8.33/scope.md`](0.8.33/scope.md) (no tag or publish) |
-| `0.8.34`–`0.8.35`, `0.9.0` | Planned / backlog | [`0.8.34/plan.md`](0.8.34/plan.md), [`0.8.35/plan.md`](0.8.35/plan.md), [`0.9.0/backlog.md`](0.9.0/backlog.md) |
+| `0.8.33` | Internal-only hygiene (complete) | [`0.8.33/CLOSEOUT.md`](0.8.33/CLOSEOUT.md), [`0.8.33/plan.md`](0.8.33/plan.md), [`0.8.33/scope.md`](0.8.33/scope.md) (no tag or publish) |
+| `0.8.34`–`0.8.36`, `0.9.0` | Planned / proposed / backlog | [`0.8.34/plan.md`](0.8.34/plan.md), [`0.8.35/plan.md`](0.8.35/plan.md), [`0.8.36/scope.md`](0.8.36/scope.md), [`0.9.0/backlog.md`](0.9.0/backlog.md) |

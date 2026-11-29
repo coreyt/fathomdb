@@ -3,7 +3,7 @@
 This file parks future runtime and read-performance candidates; entries do not
 commission implementation or change the release plan of record. For the active
 release schedule (`0.8.32` published `2026-11-28`; `0.8.33` internal-only
-hygiene on `dev/0.8.33`), see [`dev/ROADMAP.md`](dev/ROADMAP.md).
+hygiene completed `2026-11-29`), see [`dev/ROADMAP.md`](dev/ROADMAP.md).
 
 ## Deferred additions to admin.configure_runtime
 

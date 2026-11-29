@@ -7,7 +7,7 @@ date: 2026-11-29
 
 # FathomDB 0.8.33 release plan (internal-only, non-deployed)
 
-> **Status: COMPLETE (all slices `10–60` executed, verified, and reviewed on `dev/0.8.33` at `/mnt/data/worktrees/release-0.8.33`, base `origin/main` `aa16bb6b0`; see [CLOSEOUT.md](./CLOSEOUT.md) and [slice-60/status.md](./slice-60/status.md)).**
+> **Status: COMPLETE (all slices `10–60` executed, verified, and reviewed on `dev/0.8.33`, base `origin/main` `aa16bb6b0`; see [CLOSEOUT.md](./CLOSEOUT.md). Per-slice plans/statuses and prework audits are archived in Git history at `470f3a2d4`).**
 > Follow [RELEASE-AND-SLICE-PLANNING-TEMPLATE.md](../prompts/RELEASE-AND-SLICE-PLANNING-TEMPLATE.md)
 > for Slice 10 plan review, Phase B Critical Release-Plan Review, Phase C per-slice
 > draft plans (`Slices 20–60`), and Slices `10–60` execution.
@@ -33,7 +33,7 @@ FathomDB worktrees/caches (`~9.10 GiB` net on `90%`-full `/` + `~2.45 GiB` on
 `/mnt/data`), and installs permanent anti-regrowth CI guards.
 
 Full scope boundaries live in [scope.md](./scope.md) and approved owner rulings
-(`G1-01`–`G1-06`) live in [slice-9-triage.md](./prework/slice-9-triage.md). The
+(`G1-01`–`G1-06`) live in `prework/slice-9-triage.md` (archived in Git history at `470f3a2d4`). The
 rolled-forward public open-source documentation & Rust `1.95 -> 1.100` MSRV
 scope remains intact in
 [rolled-forward-public-oss-scope.md](./rolled-forward-public-oss-scope.md).
@@ -75,7 +75,7 @@ scope remains intact in
 
 ### Phase A · Prework Audits & Triage (Slices `0–9` — COMPLETE)
 
-All prework audits ([slice-0.md](./prework/slice-0.md) – [slice-7.md](./prework/slice-7.md)) and consolidated triage + owner rulings ([slice-9-triage.md](./prework/slice-9-triage.md)) are complete.
+All prework audits (`prework/slice-0.md` – `prework/slice-7.md`) and consolidated triage + owner rulings (`prework/slice-9-triage.md`) were completed and are archived in Git history at `470f3a2d4`.
 
 ### Phase B & C · Execution Slice Ladder (Slices `10–60`, Internal-Only)
 

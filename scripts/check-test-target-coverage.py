@@ -31,6 +31,7 @@ def main() -> int:
             test_targets.load_allowlist(test_targets.ALLOWLIST_PATH),
             host,
         )
+        failures.extend(test_targets.check_grouped_test_isolation(root))
     except test_targets.TestTargetsError as exc:
         print(f"FAIL check-test-target-coverage: {exc}", file=sys.stderr)
         return 1

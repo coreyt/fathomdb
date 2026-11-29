@@ -31,7 +31,7 @@ the subsequent public open-source documentation release.
   [rolled-forward-public-oss-scope.md](./rolled-forward-public-oss-scope.md)
   for the next public release.
 - **Gate 1 owner rulings recorded:** All scope refinements (`G1-01`–`G1-06`)
-  are durably recorded in [slice-9-triage.md](./prework/slice-9-triage.md).
+  are durably recorded in `prework/slice-9-triage.md` (archived in Git history at `470f3a2d4`).
 
 ## Baseline Problem Statement (Verified at Slice 0 on `aa16bb6b0` / `f38f33493`)
 

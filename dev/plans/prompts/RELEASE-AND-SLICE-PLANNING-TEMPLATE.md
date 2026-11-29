@@ -10,6 +10,27 @@
 - **Development worktree:** `<dev-worktree-path>`
 - **Durable plan directory:** `<plan-dir>` (e.g., `dev/plans/<x.y.z>/`)
 - **Active harness + model pairing:** `<Antigravity+Gemini | Claude Code+Anthropic | OpenAI Codex+OpenAI>`
+- **Ceremony profile:** `<Light | Standard | Full>` *(select before starting; do not default to `Full` for hygiene or routine changes)*
+
+---
+
+## Ceremony Profiles (Match Process Weight to Risk)
+
+Select the lightest profile that matches the blast radius. Running the `Full`
+ceremony on a hygiene or routine tooling change burns disproportionate wall-clock
+time, tokens, and temporary build disk without adding safety.
+
+| Profile | Use for | Planning & Prework | Review Gates | Verification Cadence |
+| --- | --- | --- | --- | --- |
+| **Light (`Hygiene / Tooling / Chore`)** | Internal-only cleanup, scripts/CI fixes, doc refreshes, small isolated refactors (no public API/schema/packaging risk) | Skip Slices `0–9` and Phase C entirely. Use a single concise scope/checklist and 1 HITL gate only if destructive or ambiguous. No per-slice `plan.md`/`status.md` files. | **1** adversarial diff review before merge (skip per-slice plan and design review loops). | Targeted lint/tests per commit; **1** full `agent-verify.sh` / CI run at merge if executable scripts/code changed (scoped checks only for doc/plan-only edits). |
+| **Standard (`Feature / Minor Release`)** | Normal SDK/engine/CLI/MCP feature releases without schema migrations or durability/security invariant rewrites | Run only the `2–3` prework audits relevant to the scope (not all `7`). Combine Phase B + Phase C into one concise slice ladder. | **1** combined release plan+design review + **1** adversarial diff review per slice (skip redundant per-slice plan/design re-reviews). | `--tier=fast` + affected crate tests per slice; run full `agent-verify.sh` and hosted CI **once** on the release candidate. |
+| **Full (`Schema / Durability / Security`)** | Schema migrations, WAL/recovery/erasure/security invariants, multi-platform ABI/CUDA/packaging changes | Full Phase A (Slices `0–9`) + HITL Gates `1–2`, Phase B, and Phase C below. | Full plan + design + adversarial diff + final release reviews (`TIER_DEEP`). | Full qualification matrix + VM/low-core/hardware gates. |
+
+### Universal Cost-Control Rules (All Profiles)
+
+1. **Reserve `TIER_DEEP` for real risk:** Spend top reasoning tiers on code diffs, architecture/invariants, and durability/security reviews — use `TIER_FAST` / `TIER_STANDARD` for inventories, file sweeps, and mechanical doc checks. Never spend `TIER_DEEP` reviewing a checklist for deleting dead files.
+2. **Use `CARGO_PROFILE_DEV_DEBUG=0` for ad-hoc feature-matrix or compile-coverage sweeps:** Avoids `100+ GiB` debuginfo `target/` spikes and speeds up linking.
+3. **Do not stack redundant full-gate runs:** During iteration, run `--tier=fast` and targeted crate/script tests; reserve full `agent-verify.sh` and hosted `ci.yml` for the merge/release candidate.
 
 ---
 

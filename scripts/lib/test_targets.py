@@ -845,6 +845,49 @@ def check_coverage(
     return failures, gate_only
 
 
+_GROUPED_TEST_GLOBAL_MUTATION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("std::env::set_var", re.compile(r"(?<!\.)\b(?:(?:std::)?env::)?set_var\s*\(")),
+    ("std::env::remove_var", re.compile(r"(?<!\.)\b(?:(?:std::)?env::)?remove_var\s*\(")),
+    ("configure_runtime", re.compile(r"\bconfigure_runtime\s*\(")),
+    ("std::env::set_current_dir", re.compile(r"(?<!\.)\b(?:(?:std::)?env::)?set_current_dir\s*\(")),
+)
+_GROUPED_TEST_EXCLUDED_DIRS = frozenset({"support", "fixtures"})
+
+
+def check_grouped_test_isolation(root: Path) -> list[str]:
+    """Reject process-global mutation calls inside grouped engine test crates.
+
+    Grouped crates under `src/rust/crates/fathomdb-engine/tests/<group>/` share
+    one OS process; tests that mutate process-global state must live in a
+    standalone `tests/<name>.rs` binary to prevent cross-test flakiness.
+    """
+    tests_dir = root / "src" / "rust" / "crates" / "fathomdb-engine" / "tests"
+    if not tests_dir.is_dir():
+        return []
+    failures: list[str] = []
+    for group_dir in sorted(p for p in tests_dir.iterdir() if p.is_dir()):
+        if group_dir.name in _GROUPED_TEST_EXCLUDED_DIRS:
+            continue
+        if not (group_dir / "main.rs").is_file():
+            continue
+        for rs_path in sorted(group_dir.rglob("*.rs")):
+            rel = rs_path.relative_to(tests_dir).as_posix()
+            for lineno, line in enumerate(
+                rs_path.read_text(encoding="utf-8", errors="replace").splitlines(),
+                start=1,
+            ):
+                code = line.split("//", 1)[0]
+                if not code.strip():
+                    continue
+                for label, pattern in _GROUPED_TEST_GLOBAL_MUTATION_PATTERNS:
+                    if pattern.search(code):
+                        failures.append(
+                            f"grouped engine test {rel}:{lineno} calls `{label}` "
+                            f"(move to a standalone tests/<name>.rs binary to avoid cross-test races)"
+                        )
+    return failures
+
+
 def host_triple() -> str:
     output = subprocess.run(
         ["rustc", "-vV"], cwd=REPO_ROOT, check=True, capture_output=True, text=True

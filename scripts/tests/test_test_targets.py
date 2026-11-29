@@ -1536,6 +1536,68 @@ def test_repository_wiring(tt: ModuleType) -> None:
     assert not any("calibration_cpu_baseline_components_hold" in e for e in excluded)
 
 
+def test_grouped_engine_tests_forbid_process_global_mutations(tt: ModuleType) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp)
+        tests_dir = repo / "src" / "rust" / "crates" / "fathomdb-engine" / "tests"
+        (tests_dir / "clean_group").mkdir(parents=True)
+        (tests_dir / "clean_group" / "main.rs").write_text("mod ok;\n", encoding="utf-8")
+        (tests_dir / "clean_group" / "ok.rs").write_text(
+            "// std::env::set_var(\"COMMENTED\", \"1\");\n"
+            "#[test]\n"
+            "fn pure_test() {\n"
+            "    let x = 1 + 1; // std::env::set_var(\"INLINE_COMMENT\", \"1\");\n"
+            "    assert_eq!(x, 2);\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        # Standalone binary and support/fixtures helpers are allowed to mutate globals.
+        (tests_dir / "standalone_env.rs").write_text(
+            "#[test]\nfn isolated() { unsafe { std::env::set_var(\"K\", \"V\"); } }\n",
+            encoding="utf-8",
+        )
+        (tests_dir / "support").mkdir(parents=True)
+        (tests_dir / "support" / "helper.rs").write_text(
+            "pub fn helper() { std::env::set_var(\"K\", \"V\"); }\n",
+            encoding="utf-8",
+        )
+        assert tt.check_grouped_test_isolation(repo) == []
+
+        # Adding process-global mutations (qualified or imported unqualified) must fail with file:line + pattern.
+        (tests_dir / "bad_group").mkdir(parents=True)
+        (tests_dir / "bad_group" / "main.rs").write_text("mod leaky;\n", encoding="utf-8")
+        (tests_dir / "bad_group" / "leaky.rs").write_text(
+            "use std::env::set_var;\n"
+            "#[test]\n"
+            "fn leaks_globals() {\n"
+            "    unsafe { std::env::set_var(\"FOO\", \"BAR\"); }\n"
+            "    unsafe { env::remove_var(\"FOO\"); }\n"
+            "    fathomdb_engine::configure_runtime(Default::default());\n"
+            "    let _ = std::env::set_current_dir(\"/tmp\");\n"
+            "    unsafe { set_var(\"IMPORTED\", \"1\"); }\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        hits = tt.check_grouped_test_isolation(repo)
+        assert len(hits) == 5, hits
+        joined = "\n".join(hits)
+        for token in (
+            "bad_group/leaky.rs:4",
+            "set_var",
+            "bad_group/leaky.rs:5",
+            "remove_var",
+            "bad_group/leaky.rs:6",
+            "configure_runtime",
+            "bad_group/leaky.rs:7",
+            "set_current_dir",
+            "bad_group/leaky.rs:8",
+        ):
+            assert token in joined, (token, hits)
+
+    # Real repository grouped crates must be clean.
+    assert tt.check_grouped_test_isolation(ROOT) == []
+
+
 def main() -> None:
     tt = load("test_targets", ROOT / "scripts" / "lib" / "test_targets.py")
     fc = load("feature_complete", ROOT / "scripts" / "lib" / "feature_complete.py")
@@ -1549,6 +1611,7 @@ def main() -> None:
         test_extra_sets,
         test_write_matrix_preserves_extras,
         test_repository_wiring,
+        test_grouped_engine_tests_forbid_process_global_mutations,
     ):
         test(tt)
         print(f"ok    {test.__name__}")

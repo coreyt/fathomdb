@@ -13,7 +13,7 @@ decisions in [`../adr/ADR-0.6.0-decision-index.md`](../adr/ADR-0.6.0-decision-in
 ## Shared interface contracts (`dev/interfaces/contracts/`)
 
 Every shared cross-language contract lives under `dev/interfaces/contracts/`
-(each `<= 35,840 B`), paired with thin language deltas in
+(each `<= 51,200 B`), paired with thin language deltas in
 `dev/interfaces/{rust,rust-sdk,python,typescript}.md`:
 
 | Capability | Shared contract | Protocol / language companion |
@@ -184,8 +184,8 @@ scripts, `AGENTS.md`, `dev/interfaces/**/*.md`, or `dev/design/**/*.md`:
    verify `python3 scripts/check-design-lifecycle.py`,
    `bash scripts/lint-design-status.sh`, and
    `python3 scripts/check-architecture-authority.py`.
-3. Keep every `dev/interfaces/**/*.md` file `<= 35,840 B` with YAML `status:`
-   frontmatter (monitored with advisory loud warnings by
+3. Keep every `dev/interfaces/**/*.md` file `<= 51,200 B` (`50 KiB`) with YAML
+   `status:` frontmatter (monitored with advisory loud warnings by
    `bash scripts/check-dev-hygiene.sh`).
 4. When editing `AGENTS.md`, keep it `<= 300` lines and verify every cited path
    resolves via `python3 scripts/check-agents-md-paths.py --root .`.

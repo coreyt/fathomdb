@@ -40,7 +40,6 @@ done
 exec python3 - "$ROOT" "$UNTRACKED_ONLY" <<'PY'
 from __future__ import annotations
 
-import json
 import os
 import re
 import subprocess
@@ -50,29 +49,44 @@ from pathlib import Path
 root = Path(sys.argv[1]).resolve()
 untracked_only = sys.argv[2] == "1"
 
-MAX_TRACKED_FILES = 399
-MAX_TRACKED_BYTES = 10_485_760  # 10 MiB
-MAX_MAINTAINED_DESIGNS = 25
-MAX_INTERFACE_FILE_BYTES = 35_840  # 35 KiB per dev/interfaces/**/*.md (Slice 30)
+# ---------------------------------------------------------------------------
+# Advisory loud-warn thresholds & rationale
+#
+# All thresholds below are intentionally calibrated to catch genuine sediment
+# spikes (thousands of untracked dumps, multi-megabyte binary commits, or
+# bloated 100+ KiB monolithic specs) while leaving generous multi-release
+# headroom so normal development never triggers alert fatigue.
+#
+# Intentionally NOT checked (removed after 0.8.33):
+# - Maintained design-doc count cap (was 25): design doc governance already
+#   lives in dev/design/document-lifecycle.json + scripts/lint-design-status.sh;
+#   an arbitrary numeric cap fired false alarms whenever a real subsystem landed.
+# - Top-level dev/ filename allowlist: forced script churn whenever a legitimate
+#   internal doc was added at dev/*.md.
+# ---------------------------------------------------------------------------
 
-ALLOWED_DEV_ROOT_FILES = frozenset({
-    "README.md",
-    "ROADMAP.md",
-    "DOC-INDEX.md",
-    "acceptance.md",
-    "architecture.md",
-    "experiments-ledger.md",
-    "hygiene-roadmap.md",
-    "needs.md",
-    "platform-capabilities.json",
-    "requirements.md",
-    "test-plan.md",
-    "traceability.md",
-    "todos-and-considerations-ledger-readme.md",
-    "todos-and-considerations-ledger.jsonl",
-    "todos-and-considerations-ledger.jsonl.seq",
-})
+# Baseline after 0.8.33 detox is ~355 tracked files under dev/.
+# Setting the advisory ceiling to 750 (~2x baseline) leaves ~395 files of
+# headroom across multiple releases while still warning well before dev/
+# drifts back toward the pre-0.8.33 11,500+ file sprawl.
+MAX_TRACKED_FILES = 750
 
+# Baseline after 0.8.33 detox is ~7.4 MiB tracked under dev/.
+# Setting the advisory ceiling to 25 MiB (>3x baseline) accommodates normal
+# Markdown/JSON planning and ADR growth while catching accidental binary,
+# trace, or dataset commits early.
+MAX_TRACKED_BYTES = 25 * 1024 * 1024  # 25 MiB (26,214,400 bytes)
+
+# Baseline after 0.8.33 Option A refactor is 13.8 KiB max per file under
+# dev/interfaces/**/*.md. Setting the advisory ceiling to 50 KiB (~3.6x
+# baseline) leaves ample room for new capability sections while catching drift
+# back toward the pre-0.8.33 150 KiB single-file monoliths that blew agent
+# context budgets.
+MAX_INTERFACE_FILE_BYTES = 50 * 1024  # 50 KiB (51,200 bytes)
+
+# Raw binaries, archives, SQLite databases, logs, coverage dumps, CSV/HTML
+# reports, and scratch Cargo.lock files under dev/plans/** are the #1 source
+# of permanent Git object bloat (pre-0.8.33 dev/plans/ reached 363 MiB).
 BANNED_PLAN_SUFFIXES = (
     ".bin",
     ".whl",
@@ -101,6 +115,8 @@ PRESERVED_UNTRACKED_PREFIXES = (
     ("dev", "notes", "production-readiness"),
 )
 
+# Every tracked dev/interfaces/**/*.md must declare YAML `status:` frontmatter
+# so agents and contributors can distinguish active vs. deprecated contracts.
 STATUS_KEY_RE = re.compile(r"""^(?:status|"status"|'status')\s*:\s*(\S.*)$""")
 
 warnings: list[str] = []
@@ -135,6 +151,11 @@ def is_preserved_subtree(rel_parts: tuple[str, ...]) -> bool:
 
 
 def check_banned_build_dirs() -> None:
+    """Warn on untracked/ignored Cargo `target/` directories under dev/.
+
+    Pre-0.8.33, dev/tools/module-boundary-gate/target accumulated ~230 MiB
+    inside dev/. Build outputs belong under the workspace root target/ dir.
+    """
     dev_dir = root / "dev"
     if not dev_dir.is_dir():
         return
@@ -200,17 +221,18 @@ if proc.returncode != 0:
 
 tracked = [p for p in proc.stdout.split("\0") if p]
 
-# 1. Vacuous-pass guard (TC-37).
+# 1. Vacuous-pass guard (TC-37): catches mispointed --root or broken git index
+#    so a clean exit never masks an empty scan.
 if not tracked:
     warnings.append("0 tracked files found under dev/ (vacuous-pass guard)")
 
-# 2. Tracked dev/ file count cap (< 400).
+# 2. Tracked dev/ file count advisory ceiling (<= 750; ~2x post-0.8.33 baseline).
 if len(tracked) > MAX_TRACKED_FILES:
     warnings.append(
-        f"tracked dev/ file count is {len(tracked)} (target < 400; advisory cap {MAX_TRACKED_FILES})"
+        f"tracked dev/ file count is {len(tracked)} (advisory ceiling {MAX_TRACKED_FILES} files)"
     )
 
-# 3. Tracked dev/ total size cap (<= 10 MiB).
+# 3. Tracked dev/ total size advisory ceiling (<= 25 MiB; >3x post-0.8.33 baseline).
 total_bytes = 0
 for rel in tracked:
     p = root / rel
@@ -218,17 +240,11 @@ for rel in tracked:
         total_bytes += p.stat().st_size
 if total_bytes > MAX_TRACKED_BYTES:
     warnings.append(
-        f"tracked dev/ byte sum is {total_bytes} bytes (advisory cap {MAX_TRACKED_BYTES} bytes / 10 MiB)"
+        f"tracked dev/ byte sum is {total_bytes} bytes (advisory ceiling {MAX_TRACKED_BYTES} bytes / 25 MiB)"
     )
 
-# 4. Tracked dev/ root allowlist (15-file subset; omitting DOC-INDEX.md is permitted).
-for rel in tracked:
-    parts = rel.split("/")
-    if len(parts) == 2 and parts[0] == "dev":
-        if parts[1] not in ALLOWED_DEV_ROOT_FILES:
-            warnings.append(f"unapproved tracked dev/ root file: {rel}")
-
-# 5. Banned dump extensions under dev/plans/**.
+# 4. Banned dump extensions under dev/plans/** (prevents permanent Git object
+#    bloat from raw logs, SQLite files, wheels, coverage dumps, and CSV/HTML reports).
 for rel in tracked:
     if not rel.startswith("dev/plans/"):
         continue
@@ -237,23 +253,9 @@ for rel in tracked:
     if name in BANNED_PLAN_EXACT_NAMES or any(lower.endswith(sfx) for sfx in BANNED_PLAN_SUFFIXES):
         warnings.append(f"banned dump artifact under dev/plans/: {rel}")
 
-# 6. Maintained design doc cap (<= 25 in dev/design/document-lifecycle.json).
-lc_path = root / "dev/design/document-lifecycle.json"
-if lc_path.is_file():
-    try:
-        lc = json.loads(lc_path.read_text(encoding="utf-8"))
-        docs = lc.get("documents", [])
-        maintained = [d for d in docs if isinstance(d, dict) and d.get("class") == "maintained"]
-        if len(maintained) > MAX_MAINTAINED_DESIGNS:
-            warnings.append(
-                f"dev/design/document-lifecycle.json has {len(maintained)} maintained docs (advisory cap {MAX_MAINTAINED_DESIGNS})"
-            )
-    except (OSError, json.JSONDecodeError) as exc:
-        warnings.append(f"cannot parse dev/design/document-lifecycle.json: {exc}")
-else:
-    warnings.append("missing dev/design/document-lifecycle.json")
-
-# 7. YAML frontmatter status:, no symlinks, and <= 35,840 B per-file cap on every tracked dev/interfaces/**.
+# 5. YAML frontmatter status:, no symlinks, and <= 50 KiB per-file advisory ceiling
+#    on every tracked dev/interfaces/** (keeps contracts scannable and avoids
+#    drifting back to 150 KiB monoliths or symlink-hidden size growth).
 for rel in tracked:
     if not rel.startswith("dev/interfaces/"):
         continue
@@ -267,7 +269,7 @@ for rel in tracked:
             size = p.stat().st_size
             if size > MAX_INTERFACE_FILE_BYTES:
                 warnings.append(
-                    f"{rel}: size is {size} bytes (advisory cap {MAX_INTERFACE_FILE_BYTES} bytes / 35 KiB)"
+                    f"{rel}: size is {size} bytes (advisory ceiling {MAX_INTERFACE_FILE_BYTES} bytes / 50 KiB)"
                 )
 
 if warnings:

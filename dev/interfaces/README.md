@@ -17,7 +17,7 @@ deltas. Exhaustive operation signatures and parity bindings live in
 and [`docs/generated/sdk-operation-map.md`](../../docs/generated/sdk-operation-map.md).
 
 Every file under `dev/interfaces/**/*.md` should carry YAML `status:`
-frontmatter and stay `<= 35,840 B` (`35 KiB`), monitored with non-blocking
+frontmatter and stay `<= 51,200 B` (`50 KiB`), monitored with non-blocking
 loud warnings by `scripts/check-dev-hygiene.sh`.
 
 ## Shared capability contracts (`contracts/`)

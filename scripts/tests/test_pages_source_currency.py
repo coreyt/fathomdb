@@ -117,16 +117,54 @@ class PagesAuthorization(unittest.TestCase):
     def git(self, *args):
         return subprocess.check_output(['git', '-C', str(self.repo), *args], stderr=subprocess.DEVNULL, text=True).strip()
 
-    def run_authorization(self, candidate=None):
+    def run_authorization(self, candidate=None, event_name='workflow_dispatch'):
         self.state_path.write_text(json.dumps(self.state))
         self.git('add', '.')
         self.git('commit', '--allow-empty', '-m', 'release fixture')
         output = self.repo / 'github-output'
         output.write_text('')
-        env = dict(os.environ, GITHUB_OUTPUT=str(output), GITHUB_SHA=candidate or self.git('rev-parse', 'HEAD'))
+        env = dict(
+            os.environ,
+            GITHUB_OUTPUT=str(output),
+            GITHUB_SHA=candidate or self.git('rev-parse', 'HEAD'),
+            GITHUB_EVENT_NAME=event_name,
+        )
         result = subprocess.run(['bash', '-c', self.script], cwd=self.repo, env=env, capture_output=True, text=True)
         outputs = dict(line.split('=', 1) for line in output.read_text().splitlines())
         return result, outputs
+
+    def test_push_with_no_active_release_never_falls_back_to_published_state(self):
+        self.state['published'] = self.published_receipt()
+        self.state['release_readiness'] = {'pages_publication_authorized': True}
+        for event in ('push', '', 'schedule', 'merge_group'):
+            with self.subTest(event=event):
+                result, outputs = self.run_authorization(event_name=event)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(outputs.get('authorized'), 'false')
+
+    def test_push_with_active_release_respects_authorization(self):
+        self.state['release_readiness'] = {'pages_publication_authorized': True}
+        result, outputs = self.run_authorization(event_name='push')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(outputs.get('authorized'), 'true')
+        self.state['release_readiness'] = {'pages_publication_authorized': False}
+        result, outputs = self.run_authorization(event_name='push')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(outputs.get('authorized'), 'false')
+
+    def test_push_paths_exclude_non_doc_maintenance_files(self):
+        for non_doc in (
+            '- scripts/agent-*.sh',
+            '- Cargo.toml',
+            '- src/rust/crates/**/Cargo.toml',
+            '- src/python/pyproject.toml',
+            '- src/python-cli/pyproject.toml',
+            '- src/python-mcp/pyproject.toml',
+            '- src/ts/package.json',
+        ):
+            self.assertNotIn(non_doc, self.workflow)
+        for doc_path in ('- docs/**', '- mkdocs.yml', '- .github/workflows/docs-pages.yml'):
+            self.assertIn(doc_path, self.workflow)
 
     def test_only_json_boolean_true_authorizes(self):
         for value in (True, False, 'true', 'false', 1, 0, None, [], {}):
