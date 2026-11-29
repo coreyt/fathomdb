@@ -1,6 +1,6 @@
 ---
 title: FathomDB 0.8.33 Slice 10 Plan — Workstation, Worktree, .wake Archive & Root Cleanup
-status: APPROVED_FOR_GATE_2
+status: COMPLETE
 target_release: 0.8.33
 slice: 10
 date: 2026-11-28

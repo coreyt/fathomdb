@@ -722,7 +722,7 @@ Governed modules:
 
 The recovery contract supersedes the accumulated FIX-1/2/3 gate amendments.
 The engine ownership and AC27-85A/B/F/G obligations remain. Execution is governed
-by the committed [Slice 85 recovery plan](../../plan-slice-85-recovery.md).
+by the committed historical Slice 85 recovery plan (`plan-slice-85-recovery.md`).
 
 - **Discovery and ownership.** Discover all declared inline/out-of-line modules
   from `lib.rs`, including relevant cfg conditions. Every module has exactly

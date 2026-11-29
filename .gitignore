@@ -1,6 +1,7 @@
 .wake/
 !.wake/shared/
 !.wake/shared/**
+.wake-archive/
 
 # Corpus build artifacts — raw upstream downloads and produced JSONL.
 # Acquisition scripts in tests/corpus/scripts/ produce these

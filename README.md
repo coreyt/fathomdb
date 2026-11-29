@@ -157,7 +157,7 @@ matching governed names across the three languages.
   `python3 scripts/release-current.py`.
 - Implementation: 13 Rust workspace members ([core crates](src/rust/crates/) and
   [inspector](src/inspector/)), [Python SDK](src/python/),
-  [TypeScript SDK](src/ts/). [Cross-language fixtures](test/) complement
+  [TypeScript SDK](src/ts/). [Corpus and experiment tests](tests/) complement
   package-local tests.
 
 Each checkout owns its Python environment and npm installs; use

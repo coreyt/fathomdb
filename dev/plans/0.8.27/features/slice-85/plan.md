@@ -10,7 +10,7 @@ recovery_baseline: c64fad7b653d04bcc838d7441a04efc3da809bd2
 
 ## Current authority
 
-The owner authorized the [recovery plan](../../../../../plan-slice-85-recovery.md)
+The owner authorized the historical recovery plan (`plan-slice-85-recovery.md`)
 on 2026-09-29. It supersedes the accumulated gate expansion and the former
 closeout workflow. The [master plan](../../../plan-0.8.27.md) retains engine
 ownership and AC27-85A/B/F/G while replacing C/D/E with the bounded contract.
