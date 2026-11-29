@@ -1,6 +1,6 @@
 ---
 title: FathomDB 0.8.33 release scope — internal-only repository and workstation hygiene
-status: DRAFT
+status: ACTIVE
 target_release: 0.8.33
 date: 2026-11-28
 ---
@@ -11,137 +11,144 @@ date: 2026-11-28
 
 **Internal-only, non-deployed repository and workstation hygiene release.**
 Clean out accumulated historical process sediment, root clutter, test/script
-bloat, and local workstation/worktree sprawl so the repository is lean, fast to
-verify, and ready for the subsequent public open-source documentation release.
+bloat, offline ONNX exporter Dependabot debt, Rust integration-test binary
+link bloat, and approved local workstation/worktree sprawl so the repository is
+lean, fast to verify (`< 15 min` warm and cold), and cleanly structured before
+the subsequent public open-source documentation release.
 
 - **No external deployment:** `0.8.33` merges cleanly onto `main` after full
   local qualification and green hosted `ci.yml`, with **no `v0.8.33` tag**, **no
-  Axis-W version bump** (workspace remains at `0.8.32`, `public_docs_target_release`
-  remains `0.8.32`), **no registry publishing** (crates.io, PyPI, npm, GitHub
-  Releases, Tegra Pages, or Docs Pages), and **no product API, runtime, or
-  Schema 39 behavior changes**.
+  Axis-W version bump** (workspace remains at `0.8.32`,
+  `public_docs_target_release` remains `0.8.32`), **no registry publishing**
+  (crates.io, PyPI, npm, GitHub Releases, Tegra Pages, or Docs Pages), and **no
+  product API, runtime, or Schema 39 behavior changes**.
 - **Prior public-OSS scope preserved:** The previously drafted public
   open-source readiness, auto-documentation, MkDocs theme, architecture
-  diagrams, runnable recipes, and Rust `1.95.0 -> 1.100.0` scope is preserved
-  intact in [rolled-forward-public-oss-scope.md](./rolled-forward-public-oss-scope.md)
+  diagrams, runnable recipes, and Rust `1.95.0 -> 1.100.0` MSRV scope is
+  preserved intact in
+  [rolled-forward-public-oss-scope.md](./rolled-forward-public-oss-scope.md)
   for the next public release.
+- **Gate 1 owner rulings recorded:** All scope refinements (`G1-01`–`G1-06`)
+  are durably recorded in [slice-9-triage.md](./prework/slice-9-triage.md).
 
-## Baseline Problem Statement (Measured at `0.8.32` Close, `aa16bb6b0`)
+## Baseline Problem Statement (Verified at Slice 0 on `aa16bb6b0` / `f38f33493`)
 
-- `dev/` holds **`11,519` tracked files (`621 MB`)** versus **`1,359` tracked
-  files (`116 MB`)** in `src/` (`8.5×` more process/history files than product
-  code): `363 MB` in `dev/plans/`, `230 MB` in `dev/tools/`, `13 MB` in
-  `dev/experiments/`, `4.4 MB` in `dev/design/`.
-- `scripts/` holds **`1,134` tracked files (`15 MB`, `359` files in
-  `scripts/tests/`)**, driving full `./scripts/agent-verify.sh` (`252`
-  registered suites) to **`43.1 minutes`** (`test-rust` `19.4 min`,
-  `test-slice30-m-cli` `3.5 min`, `test-windows-wal-attribution-ci-job`
-  `2.8 min`).
-- Repo root contains stray working files (`0.8.23-release-todo.md`,
+- `dev/` holds **`11,521` tracked files (`408.21 MB`)** versus **`1,359` tracked
+  files (`19.30 MB`)** in `src/` (`8.5×` more process/history files than product
+  code): `385.85 MB` (`9,997` files) in `dev/plans/` (`277.75 MB` / `6,600`
+  files in `0.8.27/features/slice-135` alone), `8.43 MB` in `dev/experiments/`,
+  `3.89 MB` (`243` files) in `dev/design/`, and `0.57 MB` in `dev/interfaces/`.
+  In the primary checkout, untracked build/cache artifacts (`dev/research/eu-0`
+  `4.0 GiB`, `dev/tools/module-boundary-gate/target` `229 MB`) inflated
+  on-disk `dev/` to `4.6 GiB`.
+- `scripts/` holds **`1,134` tracked files (`8.83 MB`, `690` files in
+  `scripts/tests/` including `359` scripts/helpers and `331` fixtures)**,
+  driving full `./scripts/agent-verify.sh` (`252` registered suites) to
+  **`43.1 minutes`** (`test-rust` `19.4 min` across `453` binaries / `323` in
+  `fathomdb-engine/tests/`, `test-slice30-m-cli` `3.5 min`,
+  `test-windows-wal-attribution-ci-job` `2.8–3.1 min`), while **`19` active
+  security/release self-tests** sat unwired.
+- Repo root contains `4` stray working files (`0.8.23-release-todo.md`,
   `CORPUS-01-supersession-questions.txt`, `plan-slice-85-recovery.md`,
-  `plan-slice-85-review.md`) and overlapping top-level directories (`test/` vs.
-  `tests/`, `tools/` vs. `scripts/` vs. `dev/tools/`, `experiments/` vs.
-  `dev/experiments/`).
-- Local workstation holds **~10+ GB** of stale FathomDB directories and legacy
-  worktrees across `/mnt/data/fathomdb/` (`4.3 GB`),
-  `/mnt/data/fathomdb-performance-benchmarking/` (`93 MB`),
-  `/mnt/data/worktrees/fathomdb-0.8.29-*` & `fathomdb-0.8.32-dmflakey-vm`
-  (`~3.4 GB`), `~/projects/fathomdb-worktrees/` (`4.2 GB`, including
-  `release-0.8.27-slice-135` at `3.6 GB` / `851` untracked files), and
-  `~/.codex/worktrees/`.
+  `plan-slice-85-review.md`) and empty top-level `test/` overlapping `tests/`.
+- `44` open Dependabot alerts sit on `main` (`0` shipping: `43` on live offline
+  `dev/tools/onnx/export-requirements.txt`, `1` low dev-only `katex` on root
+  `package-lock.json`).
+- Root SSD `/` is **`90%` full (`90G` free)** with stale FathomDB worktrees
+  and regenerable caches across `~/projects/fathomdb-worktrees/` (`4.24 GiB`),
+  `~/.codex/worktrees/` (`1.52 GiB` FathomDB-owned), `/mnt/data/worktrees/` &
+  `/mnt/data/repos/` (`2.45 GiB` landed `0.8.29`), and primary-repo caches
+  (`4.18 GiB`).
 
 ## In scope
 
-### 1. Local workstation, worktree & `.wake` hygiene
+### 1. Local workstation, worktree & `.wake` hygiene (`R33-01`)
 
-- **Preserve `.wake*` files without data loss:** Scan all FathomDB directories
-  and legacy worktrees for `.wake` / `*.wake*` files and copy them into
-  `/home/coreyt/projects/fathomdb/.wake-archive/` (preserving origin-relative
-  paths and adding `.wake-archive/` to `.gitignore` so it stays local and
-  untracked).
-- **Forensic investigation of `release-0.8.27-slice-135` (`3.6 GB`, `851`
-  untracked files):** Inspect `dev/plans/0.8.27/features/slice-135/results/2026-10-07-*`
-  and determine whether any benchmark findings are unrecorded in tracked docs or
-  safe to archive/delete.
-- **Forensic disposition of remaining dirty/ahead worktrees & data dirs:**
-  Inspect every FathomDB-owned directory under `/mnt/data/fathomdb/`,
-  `/mnt/data/fathomdb-performance-benchmarking/`, `/mnt/data/worktrees/fathomdb-*`,
-  `~/projects/fathomdb-worktrees/`, and `~/.codex/worktrees/` (including
-  `cypher-try-2`, `0.8.27-slice-55-inspection`,
-  `fathomdb-0.8.29-g-integration-20261116` `ahead=1`,
-  `fathomdb-0.8.29-publication-docs-20261117`, `fathomdb-0.8.32-dmflakey-vm`,
-  `qualification-evidence`, `comp-01-fts-adapter` `ahead=10`, and
-  `comp01-release-base-draft`), produce a scored keep/archive/delete manifest at
-  HITL Gate 1, and execute only owner-approved deletions.
-- **Strict preservation boundaries:** Never delete or mutate
-  `fathomdb-0.8.31-golden`, `fathomdb-0.8.32-golden`,
-  `~/projects/fathomdb-forks/` (unless explicitly ruled), `~/projects/fathomdb/dev/notes/production-readiness/`,
-  or any non-FathomDB project directories under `/mnt/data/worktrees/`.
+- **Preserve `.wake*` directories without data loss:** COPY both discovered
+  FathomDB `.wake/` directories (`/home/coreyt/projects/fathomdb/.wake/` `838M`
+  and `go/fathom-integrity/.wake/` `36K`) into
+  `/home/coreyt/projects/fathomdb/.wake-archive/` with `PROVENANCE.json`,
+  `SHA256SUMS`, and SQLite `PRAGMA integrity_check` (preserving live `.wake/`
+  untouched; adding `.wake-archive/` to `.gitignore`).
+- **Execute Gate 1–approved workstation manifest (`W3–W7`, `W9`, `22` empty
+  Codex stubs):** `DELETE` `release-0.8.27-slice-135` (`3.6G`),
+  `qualification-evidence` (`352M`), `0.8.27-slice-55-inspection` (`142M`),
+  stray `fathomdb-worktrees/` clutter, landed `/mnt/data` `0.8.29` worktrees +
+  continuation repo (`2.45G`), regenerable primary-repo caches (`eu-0/{hf_cache,.venv}`
+  `3.95G` keeping `46M` data, `module-boundary-gate/target` `229M`, orphan
+  `go/fathom-integrity/` after `.wake` archive), and `22` verified empty
+  FathomDB Codex stubs; `ARCHIVE-THEN-DELETE` `cypher-try-2` and Codex
+  `comp-01*` into `/mnt/data/fathomdb/archives/`.
+- **Strict preservation boundaries (`W8`, `cudarc-reset`, `W11`):** Keep
+  `/mnt/data/worktrees/fathomdb-0.8.32-dmflakey-vm` (`G1-04`),
+  `/mnt/data/worktrees/fathomdb-0.8.29-cudarc-reset-20261114` (`G1-04`),
+  `fathomdb-0.8.{31,32}-golden`, `~/projects/fathomdb-forks/`,
+  `~/projects/fathomdb/dev/notes/production-readiness/`,
+  `/mnt/data/fathomdb/{0.8.29-S50-data,0.8.29-release-evidence,cleanup-2026-11-17}`,
+  `/mnt/data/fathomdb-performance-benchmarking/scale-02`, primary `data/0.8.26`
+  symlink, and all non-FathomDB directories strictly untouched.
 
-### 2. Repo root & top-level directory cleanup
+### 2. Repo root & top-level directory cleanup (`R33-02`)
 
-- Remove stray working files committed at repo root (`0.8.23-release-todo.md`,
-  `CORPUS-01-supersession-questions.txt`, `plan-slice-85-recovery.md`,
-  `plan-slice-85-review.md`).
-- Audit and reconcile overlapping top-level directories (`test/` vs. `tests/`,
-  `tools/` vs. `scripts/` vs. `dev/tools/`, `experiments/` vs.
-  `dev/experiments/`, `data/0.8.26/`).
-- Audit one-off experiment binaries in workspace crates (such as
-  `src/rust/crates/fathomdb-tc5-benchmark/src/bin/scope_schema_experiment.rs`,
-  `3,989` LOC) and remove/archive any dead scaffolding no longer referenced by
-  active gates.
+- Remove the `4` stray root files and empty top-level `test/` (`5` stub READMEs,
+  updating `README.md:160` and `src/ts/tests/README.md:4`), preserving `tests/`,
+  `data/`, `experiments/`, and `tools/docs/` (with refreshed README).
+- Delete unreferenced `src/rust/crates/fathomdb-tc5-benchmark/src/bin/scope_schema_experiment.rs`
+  (`3,989` LOC) with workspace build/tests green.
 
-### 3. `dev/` sediment detox & permanent CI budget guard
+### 3. `dev/` sediment detox, ONNX pin upgrade & permanent CI guard (`R33-03`, `R33-06`)
 
-- Prune `dev/` from `11,519` tracked files / `621 MB` down to **`< 400` files
-  and `< 10 MB`** while preserving git tag archaeology (`v0.8.26`–`v0.8.32`):
-  - **`dev/plans/`** (`363 MB`): prune closed pre-`0.8.32` slice dumps,
-    intermediate scratch packets, and committed raw evidence/benchmark dumps
-    (including the `284 MB` `dev/plans/0.8.27/features/` subtree and historical
-    `dev/plans/runs/` where superseded, keeping required `release-state-*.json`
-    published receipts intact for `check-public-doc-truth.py` /
-    `check-release-state-views.sh`).
-  - **`dev/tools/`** (`230 MB`): inspect what occupies `230 MB` (build outputs,
-    vendored node/python/rust artifacts, retired tools) and remove all
-    non-essential sediment while keeping live linters (`md_neutrality_guard.py`,
-    `module-boundary-gate`, etc.).
-  - **`dev/design/`** (`4.4 MB`, `~242` files): separate live subsystem owner
-    docs (`≤ 25` active files indexed by `dev/design/README.md`) from dated
-    historical slice designs whose contracts now live in code, tests, and ADRs.
-  - **`dev/experiments/`** (`13 MB`): prune obsolete measurement dumps that are
-    not referenced by active gates.
-- Wire a permanent TDD-tested anti-regrowth guard
-  (`scripts/check-dev-hygiene.sh`) into `scripts/agent-lint.sh` enforcing `dev/`
-  file/size budgets (`< 400` files, `< 10 MB`), `≤ 25` live `dev/design/` docs,
-  `≤ 35 KB` per `dev/interfaces/` file, and rejecting committed raw
-  `.jsonl`/benchmark dumps under `dev/plans/`.
+- Prune tracked `dev/` from `11,521` files / `408.21 MB` down to **`< 400`
+  tracked files and `< 10 MiB` tracked**, relocating
+  `scripts/check-module-boundaries.sh` `TARGET_DIR` to
+  `$REPO_ROOT/target/module-boundary-gate` and relocating active
+  `dev/experiments/` / `dev/plans/` test fixtures out of `dev/`.
+- Consolidate `dev/design/` to `≤ 25` maintained docs (`23`–`25` + `2` catalogs)
+  with lockstep updates to `document-lifecycle.json`,
+  `current-owner-authority.json`, and `lint-design-status.sh` `LEGACY_BUDGET`.
+- **Keep `scripts/check-design-refs.sh` scoped to active releases** (`G1-01`),
+  decoupled from retired `commission-manifest.sh`, while keeping all `12`
+  `release-state-*.json` and `0.8.32` published truth 100% intact.
+- **Upgrade & re-qualify `dev/tools/onnx/export-requirements.txt`** (`G1-05`)
+  to patched CPython 3.12 hash-locked wheels (`torch >= 2.10+cpu`,
+  `transformers >= 5.10`, `filelock >= 4.2.1`, `setuptools >= 84.1`) to
+  genuinely close the `43` ONNX alerts (triage/dismiss `#77` low root `katex`
+  without injecting banned npm `overrides`); retire stale `src/python/uv.lock`.
+- Wire TDD-tested `scripts/check-dev-hygiene.sh` into `scripts/agent-lint.sh`
+  enforcing tracked `dev/` `< 400` files / `< 10 MiB`, banned untracked build
+  dirs (`dev/tools/module-boundary-gate/target`, `dev/target`), `≤ 25`
+  maintained `dev/design/` docs, banned `dev/plans/**` dump extensions, root
+  allowlist, and (from Slice 30) `≤ 35 KiB` per `dev/interfaces/**/*.md` file.
 
-### 4. `dev/interfaces/` & contributor map rationalization
+### 4. `dev/interfaces/` & contributor map rationalization (`R33-04`)
 
-- Refactor append-only chronological slice logs
-  (`dev/interfaces/{rust,rust-sdk,python,typescript}.md`, `488 KB`) into concise,
-  capability-scoped current-state contracts (`≤ 35 KB` each) plus thin
-  language-delta files.
-- Fix `dev/hygeine-roadmap.md` filename typo and staleness; refresh
-  `dev/README.md`, `dev/ROADMAP.md`, `dev/design/README.md`, and
-  `dev/design/cross-cutting-change-checklist.md`.
-- Verify cold-start agent orientation: a fresh read-only agent starting from
-  `AGENTS.md` can enumerate all touchpoints for a schema + SDK change in
-  `≤ 4` file reads with zero missed registries.
+- Refactor `dev/interfaces/` via Option A (`7` shared `contracts/*.md` + thin
+  in-place `{rust,rust-sdk,python,typescript}.md` deltas + slimmed `cli.md` /
+  `wire.md` + `mcp.md` / `mcp-tools.md` + `README.md`, every file `≤ 35 KiB`).
+- Rename `dev/hygeine-roadmap.md` -> `dev/hygiene-roadmap.md`; refresh
+  `dev/README.md`, `dev/ROADMAP.md`, `ROADMAP.md`, `dev/design/README.md`,
+  `dev/design/cross-cutting-change-checklist.md` (closing all `8` omitted
+  registries), `dev/traceability.md`/`dev/test-plan.md` banners, broken
+  `docs/operations/worktree-consolidation.md:80`, and `AGENTS.md` Task Router;
+  pass `≤ 4`-read cold-start proof.
 
-### 5. `scripts/`, `scripts/tests/` & `agent-verify.sh` bloat reduction
+### 5. `scripts/`, `scripts/tests/`, `agent-verify.sh` & Rust test grouping (`R33-05`, `R33-07`)
 
-- Audit all `1,134` tracked files in `scripts/` and `359` files in
-  `scripts/tests/` (`252` suites in `scripts/agent-test.sh`).
-- Retire or consolidate redundant historical slice-contract / string-grep shell
-  tests whose invariants are already enforced by real Rust/Python/TS tests or
-  active linters — without weakening any security (`AC-036`/`037`/`038`/`050a`/`050c`),
-  release-safety, doc-truth, or engine correctness gate.
-- Profile and optimize the slowest serial bottlenecks in `scripts/agent-verify.sh`
-  (targeting **`≤ 15 min`** full wall-clock vs. `43.1 min` baseline, with
-  measured before/after receipts).
-- Triage the `44` open Dependabot alerts on `main` (cleaning up alerts caused by
-  pruned `dev/tools/` lockfiles and documenting any remaining shipping alerts).
+- Retire `67` historical registered suites (`174` `scripts/tests/` files) +
+  `155` dead non-test `scripts/` files, consolidate `69` micro-suites, and wire
+  all **`19` currently-unwired active security/release self-tests**.
+- Optimize `test-rust-workspace.sh` (parallel `--no-run` before `TC-74` serial
+  execution), `test-slice30-m-cli`, `test-windows-wal-attribution-ci-job`
+  (Python rewrite), `agent-lint-shell.sh`, `test-md-generators`,
+  `agent-typecheck.sh`, `agent-security.sh`, `fast`-tier worker pool (`-P 8`),
+  and `ci.yml` tool caching/deduplication.
+- **Hybrid Rust integration-test binary grouping (`G1-06` / Slice 50):** Keep
+  the `~18` externally pinned/special `fathomdb-engine/tests/*.rs` binaries
+  intact and group the remaining `~300` unreferenced binaries by
+  `(required-features, #![cfg(...)])` class into `~12–15` grouped
+  `tests/<group>/main.rs` crates, driving **both warm and cold/engine-edited**
+  full unconfined `./scripts/agent-verify.sh` below **`15 min`** with zero
+  dropped `#[test]` functions.
 
 ## Out of scope
 
@@ -152,9 +159,8 @@ verify, and ready for the subsequent public open-source documentation release.
 - Public documentation overhaul, MkDocs theme upgrade, auto-generated API docs,
   architecture diagrams, runnable `docs/recipes/`, `CONTRIBUTING.md` / OSS
   community files, Rust `1.95.0 -> 1.100.0` MSRV upgrade, and single-agent
-  default guidance review (all preserved in
-  [rolled-forward-public-oss-scope.md](./rolled-forward-public-oss-scope.md)
-  for the next public release).
+  default guidance review (preserved in
+  [rolled-forward-public-oss-scope.md](./rolled-forward-public-oss-scope.md)).
 - Multi-version migration generalization and personal-agent adapters
   ([0.8.34/scope.md](../0.8.34/scope.md)) and publishable competitive benchmarks
   ([0.8.35/scope.md](../0.8.35/scope.md)).
