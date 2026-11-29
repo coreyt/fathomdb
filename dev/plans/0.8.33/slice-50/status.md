@@ -39,10 +39,16 @@ date: 2026-11-29
 | `bash scripts/test-rust-workspace.sh --serial` + targeted parallel stress tests | **PASS** | Full `--serial` pass `0` failures (`1130.73 s` cold compile after `target/debug` clean); `test_hooks_projections` `5/5` parallel passes (`231/231` each, `~12.4 s`), `op_hooks_suite` (`235/235`), all `4` restored standalone binaries `3/3` passes |
 | Independent `ROLE_REVIEWER` (`TIER_DEEP`, `Model: pro`) Plan Review (`11c4477a`) | **`APPROVE`** | `7 P0`, `5 P1` resolved before execution |
 | Independent `ROLE_REVIEWER` (`TIER_DEEP`, `Model: pro`) Diff Review (`9247a14a`) | **`APPROVE`** | `1 P0` (`VmRSS` in `slice60_fix{2,3}_runtime`, `slice60_fix4_rss`) + `1 P1` (`tc68_probe_fingerprint_cache` `flock`/spawn) resolved and independently re-verified |
-| Clean-tree unconfined `AGENT_VERBOSE=1 bash scripts/agent-verify.sh` (cold `lib.rs` touch + warm) | **PENDING CLEAN COMMIT** | Executed immediately after Slice 50 commit (required by `test-python`'s `clean_candidate_sha` gate) and recorded below |
+| Clean-tree unconfined `AGENT_VERBOSE=1 bash scripts/agent-verify.sh` (cold `lib.rs` touch, commit `c877cbe38`) | **PASS** | **`32m 09.5s`** (`1929.5s`, **`-25.4%`** vs `43.1 min` baseline; `registered=64 ran=64 passed=64 failed=0 skipped=0 excluded=0`; `preflight+lint+typecheck+security+50/50 fast`: `2m 54s`; `test-rust`: `19m 39.1s` [`1179.1s`]; `test-module-boundary-gate-qualification`: `2m 30.3s`; `test-heavy-engine-slice-suites`: `1m 50.4s`; `test-python`: `1m 17.5s` + `test-python-native-receipt`: `88ms`; `test-slice30-m-cli`: `67.0s`; `test-ts`: `55.6s`) |
+| Clean-tree unconfined `AGENT_VERBOSE=1 bash scripts/agent-verify.sh` (warm, commit `c877cbe38`) | **PASS** | **`25m 52.1s`** (`1552.1s`, **`-40.0%`** vs `43.1 min` baseline; `registered=64 ran=64 passed=64 failed=0 skipped=0 excluded=0`; `preflight+lint+typecheck+security+50/50 fast`: **`2m 20s`**; `test-rust`: `18m 17.6s` [`1097.6s`]; everything outside TC-74 serial `test-rust`: **`7m 34.4s`**; `test-rust` cold-vs-warm compile/link delta is only **`81.5s`** across `93` engine binaries) |
+
+### Measured Bottleneck Breakdown (`S50-N4`)
+
+- **Engine link bloat eliminated:** Cold `lib.rs` touch adds only **`81.5s`** (`1179.1s - 1097.6s`) to `test-rust` across all `226` workspace targets (`93` engine binaries), `7.6s` to `lint-rust`, and `25.9s` across all `4` `-Dwarnings` `typecheck-rust-*` checks.
+- **Remaining floor (`18m 17.6s` = `70.7%` of warm total):** Pure single-threaded TC-74 serial Rust test execution (`--jobs 1 -- --test-threads=1` in `scripts/test-rust-workspace.sh`, intentionally preserved per Non-Goals). Fast-loop `--tier=fast` runs in **`2m 20s` warm / `2m 54s` cold**, and all `63` non-`test-rust` suites plus lint/typecheck/security complete in **`7m 34.4s` warm**.
 
 ---
 
 ## 3. Next Step
 
-Execute clean-tree unconfined cold + warm `AGENT_VERBOSE=1 bash scripts/agent-verify.sh` (`64/64` suites) on the Slice 50 commit, append exact per-step cold/warm timings above, then proceed to **Slice 60 (`INTERNAL-QUALIFICATION-AND-CLOSEOUT`)**.
+Proceed to **Slice 60 (`INTERNAL-QUALIFICATION-AND-CLOSEOUT`)** per `dev/plans/0.8.33/slice-60/plan.md`.
