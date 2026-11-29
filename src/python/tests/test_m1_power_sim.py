@@ -140,7 +140,7 @@ def test_flat_positive_lift_equals_material_f1_lift_no_drift() -> None:
 
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
-_DESIGN_DOC = _REPO_ROOT / "dev" / "design" / "0.8.2-m1-multihop-harness.md"
+_DESIGN_DOC = Path(__file__).resolve().parent / "fixtures" / "0.8.2-m1-multihop-harness.md"
 
 
 def test_design_mde_power_plan_names_flat_positive_0p04() -> None:

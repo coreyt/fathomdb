@@ -56,7 +56,7 @@ from eval.decision_rule_084 import (
 # tests/ -> src/python -> src -> repo-root
 # --------------------------------------------------------------------------- #
 _REPO_ROOT = Path(__file__).resolve().parents[3]
-_DESIGN_DOC = _REPO_ROOT / "dev" / "design" / "0.8.4-graphrag-sensemaking.md"
+_DESIGN_DOC = Path(__file__).resolve().parent / "fixtures" / "0.8.4-graphrag-sensemaking.md"
 
 
 # --------------------------------------------------------------------------- #
