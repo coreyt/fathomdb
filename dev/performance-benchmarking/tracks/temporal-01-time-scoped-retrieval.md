@@ -19,7 +19,7 @@ evidence?
    committed or shipped.
 2. The official LongMemEval and TimelineQA releases do not provide the needed
    external record-to-evidence validity-window manifest. Record that finding
-   in [the source review](../2026-08-23-temporal-01-source-manifest-review.md).
+   in the source review.
    Do not infer a corpus mapping from timestamps, session ordering, generator
    output, or the paper's gold-evidence description.
 3. Run one synthetic TRACE validity cell first. It uses a fixed, payload-free

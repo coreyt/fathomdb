@@ -7,7 +7,7 @@ import tempfile
 import time
 
 root = Path(sys.argv[1]).resolve()
-gate = root / "dev/tools/module-boundary-gate/target/debug/fathomdb-module-boundary-gate"
+gate = root / "target/module-boundary-gate/debug/fathomdb-module-boundary-gate"
 source = Path("src/rust/crates/fathomdb-engine/src")
 policy = Path("dev/tools/module-boundary-policy.txt")
 features = "test-hooks,operator,tc5-benchmark"

@@ -29,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 STOP_REQUESTED = False
 GROUP_SPEC = importlib.util.spec_from_file_location(
     "cpu_nonuse_owned_group",
-    HERE.parents[1] / "dev/experiments/0.8.29-slice30-measurements/g_attempt.py",
+    HERE.parents[1] / "tests/slice30-measurements/g_attempt.py",
 )
 assert GROUP_SPEC is not None and GROUP_SPEC.loader is not None
 GROUP = importlib.util.module_from_spec(GROUP_SPEC)

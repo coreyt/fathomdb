@@ -1,7 +1,0 @@
-
-running 2 tests
-test direct_text_view_limits_are_prefix_stable_at_a_fixed_validity_time ... ok
-test direct_text_limits_are_prefix_stable_with_duplicate_edge_body ... ok
-
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
-

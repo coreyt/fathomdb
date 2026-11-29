@@ -121,7 +121,7 @@ control and treatment. Effects measured with statistics on may change after
 statistics are disabled. Use a corrected, sufficiently sampled search-only
 profile if profile-based selection is required.
 
-Grounding: [retained research](dev/plans/runs/0.8.25-ac020-research/report.md),
+Grounding: retained research,
 [SQLite allocation architecture](https://www.sqlite.org/malloc.html), and
 [sqlite-vec vector inputs](https://alexgarcia.xyz/sqlite-vec/api-reference.html#vec-f32-vector).
 Validate implementation details against the bundled version before coding.

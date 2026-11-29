@@ -16,7 +16,16 @@ make_fixture() {
   cp "$REPO_ROOT/dev/README.md" "$root/dev/README.md"
   cp "$REPO_ROOT/dev/architecture.md" "$root/dev/architecture.md"
   cp "$REPO_ROOT/dev/design/README.md" "$root/dev/design/README.md"
-  cp "$REPO_ROOT/dev/design/fathomdb-data-plane-architecture-v1.md" "$root/dev/design/"
+  cat >"$root/dev/design/fathomdb-data-plane-architecture-v1.md" <<'EOF'
+---
+title: FathomDB Data-Plane Architecture v1 (Historical Fixture)
+status: SUPERSEDED
+---
+
+# FathomDB Data-Plane Architecture v1
+
+Superseded by [fathomdb-data-plane-architecture-v2.md](fathomdb-data-plane-architecture-v2.md).
+EOF
   cp "$REPO_ROOT/dev/design/fathomdb-data-plane-architecture-v2.md" "$root/dev/design/"
 }
 

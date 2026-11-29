@@ -37,7 +37,7 @@ from _corpus_lib import corpus_data_dir, repo_root  # noqa: E402
 CORPUS_FILE = corpus_data_dir() / "raw" / "musique_dev.jsonl"
 MANIFEST_FILE = Path(__file__).resolve().parent / "manifest.json"
 SCRIPT_FILE = Path(__file__).resolve().parent / "acquire_musique.py"
-M1_MANIFEST_FILE = repo_root() / "dev" / "plans" / "runs" / "0.8.2-m1-corpus-manifest.json"
+M1_MANIFEST_FILE = repo_root() / "tests" / "fixtures" / "0.8.2-m1-corpus-manifest.json"
 
 # ── helpers ──────────────────────────────────────────────────────────────────
 

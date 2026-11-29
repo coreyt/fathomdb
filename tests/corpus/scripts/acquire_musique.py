@@ -77,7 +77,7 @@ PROVENANCE = f"hf:{DATASET_ID}@{DATASET_REVISION[:8]}"
 # ── paths ─────────────────────────────────────────────────────────────────────
 OUT_PATH = corpus_data_dir() / "raw" / "musique_dev.jsonl"
 MANIFEST_PATH = Path(__file__).resolve().parent / "manifest.json"
-M1_MANIFEST_PATH = repo_root() / "dev" / "plans" / "runs" / "0.8.2-m1-corpus-manifest.json"
+M1_MANIFEST_PATH = repo_root() / "tests" / "fixtures" / "0.8.2-m1-corpus-manifest.json"
 
 
 # ── helpers ───────────────────────────────────────────────────────────────────

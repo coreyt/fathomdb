@@ -2,7 +2,7 @@
   "_fixture": "scripts/tests/test_check_design_refs.sh (TC-92). NOT a real release. It is copied into a throwaway git repo as dev/plans/release-state-9.9.9.json so the failing arms never go near dev/plans/release-state-0.8.20.json. Slice 0 is fully covered (non-vacuity), Slice 5 is a LANDED slice with an uncovered token (the synthetic third gap), Slice 10 is covered by a curated design_ref that lives OUTSIDE the scanned roots.",
   "release": "9.9.9",
   "release_kind": "even, publish",
-  "board": "dev/plans/runs/board.md",
+  "board": "dev/plans/runs/STATUS-9.9.9.md",
   "plan": "dev/plans/plan-9.9.9.md",
   "master": "dev/plans/master.md",
   "schema_version": 42,

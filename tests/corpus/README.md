@@ -7,7 +7,7 @@ validation.
 Start here for operation. For source/license details, see
 [`corpus-card.md`](./corpus-card.md). For design rationale and ingest
 semantics, see
-[`dev/corpus-creation/architecture.md`](../../dev/corpus-creation/architecture.md).
+`dev/corpus-creation/architecture.md`.
 
 ## Layout
 
@@ -106,7 +106,7 @@ finish the full corpus build before using the gates.
 
 ## Extend
 
-Use [`dev/corpus-creation/extending.md`](../../dev/corpus-creation/extending.md)
+Use `dev/corpus-creation/extending.md`
 for source additions, chain-shape additions, and validation gates. Keep
 `source_type` within the locked vocabulary:
 

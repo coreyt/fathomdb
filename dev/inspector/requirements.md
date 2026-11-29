@@ -11,14 +11,14 @@ status: ACTIVE
 
 Current delivery scope targets FathomDB `0.8.32` (Schema `39`,
 `TABLE_MANIFEST`-backed admission refusing Schema `38` and older) under
-[Slice 30](../plans/0.8.32/features/slice-30/plan.md) (`R32-06`), building on
-Inspector `0.3.0` ([Slice 60](../plans/0.8.31/features/slice-60/plan.md),
+Slice 30 (`R32-06`), building on
+Inspector `0.3.0` (Slice 60,
 `R31-08` / `AC31-60-01`..`AC31-60-09`) and the completed
-[owner-adopted 0.2.0](plans/0.2.0/scope.md) and `0.2.1` baselines. Functional
+owner-adopted 0.2.0 and `0.2.1` baselines. Functional
 INS/V01/X, T-01–T-05, High investigation goals, `AC31-60-*`, and `R32-06`
 requirements remain required; repo-level `dev/acceptance.md` stays locked. The
 five-person study remains removed by owner decision
-([INS-020-LOCAL-RELEASE](plans/0.2.0/release-decisions.md)); no human sessions
+(INS-020-LOCAL-RELEASE); no human sessions
 occurred or count as passed. Historical `0.2.0` / `0.2.1` source/design
 evidence retains its actual version and execution scope.
 
@@ -128,7 +128,7 @@ operational values.
 ## Inspector v0.2.0 scope commitment
 
 The owner originally placed every Need and Should action from the
-[Astra assessment](reviews/fable-action-assessment.md) in scope on 2026-10-28.
+Astra assessment in scope on 2026-10-28.
 The assessment is historical evidence; this document and the plan own current
 scope. No action below is optional because it was originally called Should.
 The original Inspector views and INS-01 through INS-09 remain required.
@@ -290,8 +290,8 @@ Inspector `0.3.0` (`R31-08`, `AC31-60-01`..`AC31-60-09`) extends the adopted
 - This file owns requirements and v0.2.0 action scope.
 - [Acceptance](acceptance.md) owns INS/V01 acceptance signals and fixtures.
 - [Design](design/high-level-design.md) owns the selected S16 architecture.
-- [Adopted scope](plans/0.2.0/scope.md) owns the release boundary; the
-  [legacy allocation](plans/plan-0.1.md) preserves draft sequencing/history.
+- Adopted scope owns the release boundary; the
+  legacy allocation preserves draft sequencing/history.
 - [ROADMAP](ROADMAP.md) owns work outside v0.2.0.
 
 FathomDB's accepted ADRs and public interfaces remain authoritative for engine
@@ -300,7 +300,7 @@ acceptance register.
 
 ## Inspector-only execution allocation
 
-Current delivery is allocated by [plans/0.2.0/plan.md](plans/0.2.0/plan.md):
+Current delivery is allocated by plans/0.2.0/plan.md:
 20 foundation, 30 lexical, 40 vectors, 50 graph/history, 60 comparison/person
 interaction, 70 installed/integrated qualification. Original 15/16 and 0.1
 statuses remain historical evidence. All feature slices consume the shared
@@ -312,7 +312,7 @@ capabilities must be reported as blockers without silently changing scope.
 
 ## Verification and operating envelope (Slice 15, 2026-10-30)
 
-The [shared verification plan](plans/0.1/verification-plan.md) is the single
+The shared verification plan is the single
 method/fixture/ownership register. Criteria remain in acceptance.md; planned
 verification is not evidence of working software. All required positive
 capabilities must work on their supported fixtures. A missing Engine interface,
@@ -500,7 +500,7 @@ retains its exact frozen cursor scope without logical removal. Legitimately
 retained targets in that scope obey the erasure-content gate and narrow export;
 queuing does not itself make an active record inactive. Inspector neither queues
 requests nor changes persisted policy, activates maintenance, delays deletion or
-reconstructs bytes. See the [0.8.29 qualification scope](plans/0.1/compatibility-0.8.29-port.md).
+reconstructs bytes. See the 0.8.29 qualification scope.
 Pure typed policy/export contract tests exercise supplied content and independent
 intent across all gates; they do not mock a database or fabricate a durable
 Engine state. Real Engine integration verifies atomic deletion, absence, all

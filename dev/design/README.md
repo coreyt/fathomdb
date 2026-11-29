@@ -23,7 +23,7 @@ Public contracts remain owned by `dev/interfaces/` and accepted decisions by
 
 ## Live subsystem owner map (`"class": "maintained"`)
 
-All 29 maintained design documents in [`document-lifecycle.json`](document-lifecycle.json):
+All 25 maintained design documents in [`document-lifecycle.json`](document-lifecycle.json):
 
 | Subsystem / topic | Role | Maintained owner | Scope summary |
 | --- | --- | --- | --- |
@@ -38,10 +38,8 @@ All 29 maintained design documents in [`document-lifecycle.json`](document-lifec
 | Operational store (`op-store`) | `design` | [`op-store.md`](op-store.md) | Same-file operational state collections and mutations |
 | Migrations (`migrations`) | `design` | [`migrations.md`](migrations.md) | Schema versioning and fresh-database boundary policy |
 | Errors (`errors`) | `design` | [`errors.md`](errors.md) | Engine and SDK typed error taxonomy |
-| Retrieval (`retrieval`) | `design` | [`retrieval.md`](retrieval.md) | Eligibility, frozen reads, and ranked retrieval pipeline |
-| Retrieval limits (`retrieval`) | `result-limits` | [`retrieval-result-limits.md`](retrieval-result-limits.md) | Result-limit bounds and truncation contracts |
-| Projections (`projections`) | `design` | [`projections.md`](projections.md) | Eager projection runtime and commit visibility |
-| Nested projections (`nested-source-projections`) | `design` | [`nested-source-projections.md`](nested-source-projections.md) | Declared literal member paths and projected scalar/text search |
+| Retrieval (`retrieval`) | `design` | [`retrieval.md`](retrieval.md) | Eligibility, frozen reads, ranked retrieval pipeline, and result-limit bounds |
+| Projections (`projections`) | `design` | [`projections.md`](projections.md) | Eager projection runtime, commit visibility, and nested-source projections |
 | Scheduler (`scheduler`) | `design` | [`scheduler.md`](scheduler.md) | Engine-owned projection orchestration and scheduling |
 | Vector (`vector`) | `design` | [`vector.md`](vector.md) | Same-file `vec0` storage and vector contracts |
 | Embedder (`embedder`) | `design` | [`embedder.md`](embedder.md) | Embedder protocol, default embedder, and device policy |
@@ -50,12 +48,10 @@ All 29 maintained design documents in [`document-lifecycle.json`](document-lifec
 | Projection rebuild (`recovery`) | `projection-generation` | [`recovery-0.8.25.md`](recovery-0.8.25.md) | Projection generation and rebuild semantics |
 | Erasure contract (`explicit-maintenance-erasure`) | `contract` | [`explicit-maintenance-erasure/contract.md`](explicit-maintenance-erasure/contract.md) | Explicit erasure maintenance behavioral contract |
 | Erasure design (`explicit-maintenance-erasure`) | `production-design` | [`explicit-maintenance-erasure/production-design.md`](explicit-maintenance-erasure/production-design.md) | Erasure queue, exclusive windows, and physical completion design |
-| Performance gates (`performance-gates`) | `design` | [`perf-gates.md`](perf-gates.md) | Retrieval latency and throughput gate design |
-| Performance regression (`performance-regression`) | `design` | [`perf-regression-detection.md`](perf-regression-detection.md) | Regression detection methodology and CLI harness |
+| Performance gates (`performance-gates`) | `design` | [`perf-gates.md`](perf-gates.md) | Retrieval latency/throughput gates and regression detection (`dev/perf-history/`) |
 | GPU evaluation (`gpu-evaluation`) | `policy` | [`gpu-eval-activities-policy.md`](gpu-eval-activities-policy.md) | GPU selection and driverless CUDA verification policy |
-| Release (`release`) | `design` | [`release.md`](release.md) | Multi-registry release packaging, smoke, and publication flow |
+| Release (`release`) | `design` | [`release.md`](release.md) | Multi-registry release packaging, smoke, publication flow, and serial Rust workspace gate |
 | Dependency pin rot (`pinned-override`) | `policy` | [`pinned-override-rot-guard.md`](pinned-override-rot-guard.md) | Guardrail preventing stale workspace/package dependency overrides |
-| Rust workspace gate (`temporary-serial-rust-workspace-release-gate`) | `gate-design` | [`temporary-serial-rust-workspace-release-gate.md`](temporary-serial-rust-workspace-release-gate.md) | Serialized workspace test gate design |
 
 ## Lifecycle rules
 
@@ -65,8 +61,8 @@ All 29 maintained design documents in [`document-lifecycle.json`](document-lifec
   product behavior.
 - `proposal` and `deferred` describe unshipped work; they must not be read as
   current behavior.
-- `historical` records a closed slice or superseded release context (for
-  example, [`orchestration.md`](orchestration.md) for pre-0.8.31 runs).
+- `historical` records a closed slice or superseded release context (retired
+  historical records remain accessible in Git history).
 - `superseded` must name its current successor, which is also its owner.
 
 Adding, removing, moving, or reclassifying a design document requires updating

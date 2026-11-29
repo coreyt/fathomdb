@@ -10,7 +10,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
-    "slice70_orin_tc5", ROOT / "dev/experiments/slice70-qualification/run_orin_tc5.py"
+    "slice70_orin_tc5", ROOT / "tests/experiments/slice70_qualification/run_orin_tc5.py"
 )
 runner = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(runner)

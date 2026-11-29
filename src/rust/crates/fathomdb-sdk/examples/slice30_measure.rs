@@ -1,5 +1,5 @@
-//! Current Slice30 engine/SDK measurement adapter; P remains provider-free. See the committed
-//! dev/experiments/0.8.29-slice30-measurements/README.md for commands and scope.
+//! Current Slice30 engine/SDK measurement adapter; P remains provider-free. See
+//! `tests/slice30-measurements/` for commands and harness scope.
 
 use fathomdb_engine::{EmbedderChoice, Engine as CoreEngine, ReadView, SearchFilter};
 use fathomdb_sdk::{

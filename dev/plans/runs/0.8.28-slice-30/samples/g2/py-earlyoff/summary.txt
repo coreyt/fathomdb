@@ -1,6 +1,0 @@
-run-000 rc=0 outcome=pass step=None path=default_pool reason=cuinit_opted_out init=opted_out steady_med=None import_ms=252.8 wall=1253
-run-001 rc=0 outcome=pass step=None path=default_pool reason=cuinit_opted_out init=opted_out steady_med=None import_ms=259.3 wall=1282
-run-002 rc=0 outcome=pass step=None path=default_pool reason=cuinit_opted_out init=opted_out steady_med=None import_ms=250.3 wall=1278
-run-003 rc=0 outcome=pass step=None path=default_pool reason=cuinit_opted_out init=opted_out steady_med=None import_ms=251.1 wall=1290
-run-004 rc=0 outcome=pass step=None path=default_pool reason=cuinit_opted_out init=opted_out steady_med=None import_ms=252.9 wall=1257
-run-005 rc=0 outcome=pass step=None path=default_pool reason=cuinit_opted_out init=opted_out steady_med=None import_ms=252.4 wall=1299

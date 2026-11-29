@@ -71,7 +71,7 @@ ALLOWED_RE='^(ACTIVE|COMPLETE|PROPOSED|SUPERSEDED|UNKNOWN|UNREVIEWED)$'
 # Frozen at DOC-HYGIENE-2 T2c (2026-07-25). Leading token, case-insensitive.
 # DO NOT EXTEND — see the LEGACY block in the header. TC-50 retires these.
 LEGACY_RE='^(accepted|adopted|analysis|decision-ready|design-note|draft|implementation|implementation-notes|locked|open|proposal|proposed|ratified|signed|tracked)$'
-LEGACY_BUDGET=43
+LEGACY_BUDGET=10
 
 FAIL=0
 SCANNED=0

@@ -59,7 +59,6 @@ scripts/tests/test_check_ledgers.sh
 scripts/tests/test_check_license_consistency.sh
 scripts/tests/test_check_release_state_views.sh
 scripts/tests/test_check_transcript_hygiene.sh
-scripts/tests/test_commission_manifest.sh
 scripts/tests/test_idempotent_republish.sh
 scripts/tests/test_preflight_landing.sh
 scripts/tests/test_publish_registry_safety.sh

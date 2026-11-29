@@ -26,8 +26,8 @@ reject() {
   fi
 }
 
-# These rows are the public doctor-gpu contract. Keep both documents' matrix
-# rows byte-for-byte aligned so a prose summary cannot soften one outcome.
+# These rows are the public doctor-gpu contract. Keep the public doctor-gpu
+# matrix rows byte-for-byte aligned so a prose summary cannot soften one outcome.
 doctor_matrix_rows=(
   '| `cpu` (any artifact) | none | `selected_cpu_no_cuda` | `cpu` | `[]` | `null` | `0` |'
   '| `auto`, CPU-only artifact | none | `cuda_not_compiled` | `cpu` | `[]` | `null` | `0` |'
@@ -76,56 +76,8 @@ require docs/embedder.md 'unset/default policy is `auto` only on a CUDA-capable 
 require docs/reference/python-api.md 'Unset is `auto` only on a CUDA-capable artifact'
 require docs/reference/typescript-api.md 'Unset is `auto` only on a CUDA-capable artifact'
 require docs/reference/typescript-api.md 'End users of a CUDA-capable package do not rebuild to switch between CPU and GPU.'
-require dev/design/0.8.23-slice-10-cuda-contract.md 'On a CUDA-capable artifact the unset policy is `auto`, and CPU is an explicit selection.'
-require dev/design/0.8.23-slice-10-cuda-contract.md 'device-selection variables absent (`auto` resolves to typed CPU)'
-require dev/design/0.8.23-slice-20-cuda-package-rehearsal.md 'Driverless unset/`auto` smokes use network-isolated containers'
-require dev/design/0.8.23-slice-20-cuda-package-rehearsal.md 'The `env -i` allowlist leaves `FATHOMDB_EMBED_DEVICE` absent'
-require dev/design/0.8.23-slice-10-cuda-contract.md 'forced `cuda:N` unavailable/incompatible smoke'
-require dev/design/0.8.23-slice-20-cuda-package-rehearsal.md 'versioned Linux x86_64 `fathomdb` CLI archive'
-require dev/design/0.8.23-slice-20-cuda-package-rehearsal.md 'CLI archive SHA-256 digest'
-require dev/design/0.8.23-slice-20-cuda-package-rehearsal.md 'CLI driverless unset/`auto` CPU smoke'
-require dev/design/0.8.23-slice-20-cuda-package-rehearsal.md 'compatible-GPU CLI evidence stays `PENDING_EXTERNAL`'
-require dev/design/0.8.23-slice-20-cuda-package-rehearsal.md '`cuda:0` unavailable smoke'
-require dev/design/0.8.23-slice-20-cuda-package-rehearsal.md 'strict manifest/verifier topology'
-require dev/design/0.8.23-slice-20-cuda-package-rehearsal.md 'candidate-only and no-publication boundary'
-require dev/design/0.8.23-gpu-artifacts.md 'with the device setting absent (`auto` resolves to typed CPU).'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md 'only driverless CPU with policy unset/`auto`'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md 'requires forced-`cuda:N` evidence in both the Slice 10 and Slice 20 designs.'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md 'Doctor exit matrix'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md '`probe_failed`'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md 'typed CPU `effective_device`'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md 'Thus forced `cuda:N` reports no'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md '`effective_device` for not-compiled/unavailable/incompatible outcomes'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md 'does not create `init`'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md 'no SDK device setter'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md '`visible_ordinal`'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md '`selected_uuid`'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md 'schema_version: "fathomdb.doctor.gpu.v1"'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md '`DoctorGpuDiagnosticResult`, distinct from `DeviceResolution`'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md '`CudaProbeError::ProbeFailed` maps to `probe_failed`'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md '`CUDA_ERROR_SYSTEM_DRIVER_MISMATCH`'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md '`CUBLAS_STATUS_ARCH_MISMATCH`'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md '`CUDA_ERROR_OUT_OF_MEMORY`'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md '`CUBLAS_STATUS_ALLOC_FAILED`'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md 'The semantic matrix has exactly twelve rows.'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md 'AC70-D3 runs eighteen deterministic process cases'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md 'Build target, CUDA toolkit, and driver-version provenance remain Slice 10/20 artifact-witness facts'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md 'ONNX uses its dedicated strict provider resolver'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md 'non-shipping subprocess fixture dispatcher'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md 'No product binary argument or environment variable selects a fixture.'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md '`strace -f` records file and network syscalls'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md '`reason` and `selected_uuid` are always present'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md 'The normative text output is exactly'
 require dev/interfaces/cli.md '`reason` and `selected_uuid` are always present'
 require dev/interfaces/cli.md 'The normative text output is exactly'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md 'minimal CUDA'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md 'allocation/provider probe.'
-require dev/design/0.8.23-slice-70-dual-runtime-device-policy.md 'never performs a model load, download, or'
-require dev/design/0.8.23-slice-70-tdd-plan.md 'auto unavailable evidence (missing driver library,'
-require dev/design/0.8.23-slice-70-tdd-plan.md 'unknown/OOM/allocation evidence -> `probe_failed`'
-require dev/design/0.8.23-slice-70-tdd-plan.md 'not-compiled/unavailable/incompatible -> no effective device, exit `65`'
-require dev/design/0.8.23-slice-70-tdd-plan.md 'forced unknown/OOM/allocation failure -> no effective device'
-require dev/design/0.8.23-slice-70-tdd-plan.md '`DoctorGpuDiagnosticResult` maps raw probe evidence'
 require dev/interfaces/cli.md '`gpu`             | `fathomdb doctor gpu [--json]`'
 require dev/interfaces/cli.md '`selected_cpu_no_cuda`'
 require dev/interfaces/cli.md '`cuda_not_compiled`'
@@ -154,31 +106,15 @@ reject src/python/eval/p0a_batch_e2e.py 'FATHOMDB_EMBED_DEVICE=cuda or'
 reject src/rust/crates/fathomdb-py/src/embedding.rs 'CPU default; `cuda:N`'
 reject docs/reference/typescript-api.md 'build-time `embed-cuda` feature plus'
 reject docs/embedder.md 'fails open if it cannot be used'
-reject dev/design/0.8.23-slice-70-dual-runtime-device-policy.md 'The report retains the artifact CUDA toolkit/build target and driver/compute metadata as supplemental facts.'
 
 require dev/adr/ADR-0.8.16-onnx-embedder-backend.md 'Historical record — Slice 70 supersedes this ADR for current runtime device policy.'
-require dev/design/gpu-device-allocation-policy.md 'Historical design snapshot — not a current runtime contract.'
-require dev/design/0.8.1-embedder-gpu-and-portability.md 'Historical design record — Slice 70 supersedes this document for current runtime device policy.'
 require dev/design/gpu-eval-activities-policy.md 'Historical runtime-policy wording below is superseded by Slice 70.'
-require dev/design/0.8.16-slice-0-f9-onnx-design.md 'Historical design record — Slice 70 supersedes this document for current runtime device policy.'
-require dev/design/0.8.23-embedding-configuration-feedback.md 'Slice 70 owns current runtime device policy.'
-require dev/design/0.8.23-gpu-artifacts.md 'Slice 70 owns runtime device policy; this document retains only the Slice 10/20 artifact-evidence plan.'
-reject dev/design/0.8.23-gpu-artifacts.md 'CPU would remain the default'
-reject dev/design/0.8.23-gpu-artifacts.md 'existing loud CPU fallback behavior'
-reject dev/design/0.8.23-slice-10-cuda-contract.md 'CPU remains the normal public-library default.'
-reject dev/design/0.8.23-slice-10-cuda-contract.md 'CPU-default'
-reject dev/design/0.8.23-slice-10-cuda-contract.md 'FATHOMDB_EMBED_DEVICE=cpu'
-reject dev/design/0.8.23-slice-20-cuda-package-rehearsal.md 'CPU-default'
-reject dev/design/0.8.23-slice-20-cuda-package-rehearsal.md 'FATHOMDB_EMBED_DEVICE=cpu'
-reject dev/design/0.8.23-slice-20-cuda-package-rehearsal.md 'three Linux x64 consumer artifacts'
 
-require_doctor_matrix dev/design/0.8.23-slice-70-dual-runtime-device-policy.md
 require_doctor_matrix dev/interfaces/cli.md
 
 mutation_root="$(mktemp -d)"
 trap 'rm -rf "$mutation_root"' EXIT
-mkdir -p "$mutation_root/dev/design" "$mutation_root/dev/interfaces"
-cp dev/design/0.8.23-slice-70-dual-runtime-device-policy.md "$mutation_root/dev/design/"
+mkdir -p "$mutation_root/dev/interfaces"
 cp dev/interfaces/cli.md "$mutation_root/dev/interfaces/"
 
 assert_doctor_matrix_mutation_rejected() {
@@ -192,15 +128,14 @@ assert_doctor_matrix_mutation_rejected() {
     exit 1
   fi
   printf '%s\n' "${content/"$from"/"$to"}" > "$case_root/$file"
-  if (require_doctor_matrix "$case_root/dev/design/0.8.23-slice-70-dual-runtime-device-policy.md" \
-      && require_doctor_matrix "$case_root/dev/interfaces/cli.md") >/dev/null 2>&1; then
+  if ( require_doctor_matrix "$case_root/dev/interfaces/cli.md" ) >/dev/null 2>&1; then
     printf 'Slice 70 doctor-matrix guard accepted mutation: %s\n' "$label" >&2
     exit 1
   fi
 }
 
 assert_doctor_matrix_mutation_rejected auto-no-visible-exit \
-  dev/design/0.8.23-slice-70-dual-runtime-device-policy.md \
+  dev/interfaces/cli.md \
   '| `auto`, unavailable evidence | driver-presence, enumeration, or ordinal mapping | `cuda_unavailable` | `cpu` | `[]` before inventory; otherwise observed inventory | `null` | `0` |' \
   '| `auto`, unavailable evidence | driver-presence, enumeration, or ordinal mapping | `cuda_unavailable` | `cpu` | `[]` before inventory; otherwise observed inventory | `null` | `70` |'
 assert_doctor_matrix_mutation_rejected auto-probe-failure-status \
@@ -208,7 +143,7 @@ assert_doctor_matrix_mutation_rejected auto-probe-failure-status \
   '| `auto`, unknown, OOM, or allocation/provider failure | enumeration or mapped-device probe | `probe_failed` | `cpu` | `[]` before inventory; otherwise observed inventory | `null` | `70` |' \
   '| `auto`, unknown, OOM, or allocation/provider failure | enumeration or mapped-device probe | `cuda_incompatible` | `cpu` | `[]` before inventory; otherwise observed inventory | `null` | `0` |'
 assert_doctor_matrix_mutation_rejected forced-incompatible-cpu \
-  dev/design/0.8.23-slice-70-dual-runtime-device-policy.md \
+  dev/interfaces/cli.md \
   '| forced `cuda:N`, listed compatibility/architecture evidence | enumeration or mapped-device probe | `cuda_incompatible` | `null` | `[]` before inventory; otherwise observed inventory | `null` | `65` |' \
   '| forced `cuda:N`, listed compatibility/architecture evidence | enumeration or mapped-device probe | `cuda_incompatible` | `cpu` | `[]` before inventory; otherwise observed inventory | `null` | `65` |'
 assert_doctor_matrix_mutation_rejected invalid-policy-exit \

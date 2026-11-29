@@ -15,8 +15,7 @@ PIN_CHECKER="$REPO_ROOT/scripts/check-governed-surface-pin.sh"
 ALLOWLIST="$REPO_ROOT/src/conformance/governed-surface-allowlist.json"
 PARITY_MAP="$REPO_ROOT/src/conformance/governed-operation-parity.json"
 SURFACE_PIN="$REPO_ROOT/scripts/governed-surface-pin.json"
-TOOL_DIR="$REPO_ROOT/dev/tools/module-boundary-gate"
-GATE_BIN="$TOOL_DIR/target/debug/fathomdb-module-boundary-gate"
+GATE_BIN="$REPO_ROOT/target/module-boundary-gate/debug/fathomdb-module-boundary-gate"
 
 # Select a Python >= 3.11 interpreter (check-sdk-surface-parity.py uses tomllib).
 PY_BIN=""

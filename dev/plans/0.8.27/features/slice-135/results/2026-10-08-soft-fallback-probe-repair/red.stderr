@@ -1,8 +1,0 @@
-   Compiling fathomdb-engine v0.8.26 (/home/coreyt/projects/fathomdb-worktrees/release-0.8.27-slice-135/src/rust/crates/fathomdb-engine)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.47s
-     Running tests/slice135_soft_fallback_probe_error.rs (target/debug/deps/slice135_soft_fallback_probe_error-2c9b72045418f3c3)
-
-thread 'missing_vector_kind_table_must_fail_instead_of_suppressing_probe_error' (2376735) panicked at src/rust/crates/fathomdb-engine/tests/slice135_soft_fallback_probe_error.rs:61:5:
-missing vector-kind metadata must not yield a successful search: Ok(SearchResult { projection_cursor: 1, soft_fallback: None, results: [SearchHit { id: IdSpace { space: Logical, value: "fallback-target" }, write_cursor: 1, kind: "doc", body: "needle source passage", score: 0.0967741935483871, branch: Text, source_id: Some("slice135:soft-fallback"), ce_score: None }], explanation: None })
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-error: test failed, to rerun pass `-p fathomdb-engine --test slice135_soft_fallback_probe_error`

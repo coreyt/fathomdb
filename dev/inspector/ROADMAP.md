@@ -10,16 +10,16 @@ status: ACTIVE
 # Inspector ROADMAP
 
 Current delivery targets FathomDB `0.8.32` (Schema `39`, `R32-06`,
-[Slice 30](../plans/0.8.32/features/slice-30/plan.md)), building on Inspector
-`0.3.0` (`R31-08`, [Slice 60](../plans/0.8.31/features/slice-60/plan.md)),
-`0.2.1` ([scope](plans/0.2.1/scope.md), [plan](plans/0.2.1/README.md)), and the
-[0.2.0 ladder](plans/0.2.0/README.md), while retaining `D4 = B` native Ubuntu
+Slice 30), building on Inspector
+`0.3.0` (`R31-08`, Slice 60),
+`0.2.1` (scope, plan), and the
+0.2.0 ladder, while retaining `D4 = B` native Ubuntu
 24.04 (`glibc 2.39`) Chromium + bundled SQLite qualification (zero Docker,
 `openbox`, `xdotool`, or `sudo`), hosted `inspector-browser-smoke` CI coverage,
 and automated GitHub Release artifact delivery via
 `.github/workflows/release.yml` (`build-inspector`). The five-person UX study
 remains removed by owner decision
-([INS-020-LOCAL-RELEASE](plans/0.2.0/release-decisions.md)).
+(INS-020-LOCAL-RELEASE).
 
 ## 0.8.32 / Schema 39 — `TABLE_MANIFEST` admission, active-`scope` UI & CI smoke
 
@@ -74,18 +74,18 @@ FTS/BM25, vectors, and interactive graphs. It supports coordinated identity-
 preserving navigation, actual retrieval observations, readiness/lifecycle
 inspection, and bounded provenance/revision investigation.
 
-The [historical port](plans/0.1/compatibility-0.8.29-port.md) supplied the record
+The historical port supplied the record
 foundation; text/vector/interactive graph and person/comparison are implemented. The [Inspector backlog](BACKLOG.md) owns actionable examples and
 follow-ups; this roadmap retains release commitments and promotion authority.
 
 All seven Need actions and four Should actions originally assessed in the
-[Astra assessment](reviews/fable-action-assessment.md) carry into 0.2.0 scope.
+Astra assessment carry into 0.2.0 scope.
 Historical Slices 15/16 established the earlier requirements/verification and
 architectural baselines. The current proposed ladder allocates prework to 0–8,
 human disposition to 9 and only individually approved prework implementation
 to conditional 10. Features occupy 20/30/40/50, comparison and coordinated
 interactions 60, and final installed/integrated qualification 70. The
-[legacy allocation](plans/plan-0.1.md) remains historical input; the current
+legacy allocation remains historical input; the current
 master maps every M01–M40 owner, including comparison INS-05.7–05.10/M40. Initial support is current compiled schema,
 local attachment with external writers stopped, Engine startup allowed,
 inspection-only controls and cached query models.
@@ -160,7 +160,7 @@ The owner clarified on 2026-10-31 that retained-erasure display/export applies
 **only if legitimate readable content exists**. Physical deletion remains
 correct and unchanged. Atomic deletion leaves no retained target; legitimate
 existing ExplicitMaintenance queues can expose exact retained targets under
-the [current port contract](plans/0.1/compatibility-0.8.29-port.md). Absent
+the current port contract. Absent
 content remains unavailable/not-applicable. The Inspector does not retain
 content, delay erasure, add queues or reconstruct erased bytes.
 Positive Engine end-to-end export is required only for a qualified supported

@@ -1,9 +1,0 @@
-run-001 rc=0 outcome=pass step=None path=synchronous reason=mode_off init=ran steady_med=24.2 import_ms=160.4 wall=35999
-run-002 rc=0 outcome=pass step=None path=synchronous reason=mode_off init=ran steady_med=24.7 import_ms=151.8 wall=36101
-run-003 rc=0 outcome=pass step=None path=synchronous reason=mode_off init=ran steady_med=24.3 import_ms=163.7 wall=36156
-run-004 rc=0 outcome=pass step=None path=synchronous reason=mode_off init=ran steady_med=24.3 import_ms=159.7 wall=36078
-run-005 rc=0 outcome=pass step=None path=synchronous reason=mode_off init=ran steady_med=24.3 import_ms=155.6 wall=36611
-run-006 rc=0 outcome=pass step=None path=synchronous reason=mode_off init=ran steady_med=24.6 import_ms=168.8 wall=36119
-run-007 rc=0 outcome=pass step=None path=synchronous reason=mode_off init=ran steady_med=25.0 import_ms=154.2 wall=36154
-run-008 rc=0 outcome=pass step=None path=synchronous reason=mode_off init=ran steady_med=24.7 import_ms=158.4 wall=35935
-run-009 rc=0 outcome=pass step=None path=synchronous reason=mode_off init=ran steady_med=24.4 import_ms=153.9 wall=35964

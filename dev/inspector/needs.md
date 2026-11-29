@@ -11,9 +11,9 @@ status: ACTIVE
 
 Current delivery scope targets FathomDB `0.8.32` (Schema `39`,
 `TABLE_MANIFEST`-backed admission refusing Schema `38` and older) under
-[Slice 30](../plans/0.8.32/features/slice-30/plan.md) (`R32-06`), building on
+Slice 30 (`R32-06`), building on
 the `0.3.0` (`0.8.31`, Schema `38`), `0.2.1` (`0.8.30`), and
-[owner-adopted 0.2.0](plans/0.2.0/scope.md) baselines. Functional INS/V01/X,
+owner-adopted 0.2.0 baselines. Functional INS/V01/X,
 T-01–T-05, High investigation goals, `AC31-60-*`, and `R32-06` requirements
 remain required. Inspector adds `TABLE_MANIFEST`-backed Schema `39` admission,
 an active-`scope` switcher and per-view scope filters strictly subordinate to
@@ -25,7 +25,7 @@ subprocess/browser timeouts, retained `D4 = B` native Ubuntu 24.04 (`glibc 2.39`
 Chromium + bundled SQLite qualification, and GitHub Release artifact delivery
 via `.github/workflows/release.yml` (`build-inspector`). The five-person study
 remains removed by owner decision
-([INS-020-LOCAL-RELEASE](plans/0.2.0/release-decisions.md)); no human sessions
+(INS-020-LOCAL-RELEASE); no human sessions
 occurred or count as passed. Historical `0.2.0` / `0.2.1` / `0.3.0`
 source/design evidence retains its actual version and execution scope.
 
@@ -122,7 +122,7 @@ not explain hybrid retrieval relevance or lifecycle eligibility.
 ## Related specifications
 
 See [requirements](requirements.md), [acceptance criteria](acceptance.md),
-the [v0.2.0 plan](plans/0.2.0/plan.md), the [legacy v0.1 plan](plans/plan-0.1.md),
+the v0.2.0 plan, the legacy v0.1 plan,
 and [roadmap](ROADMAP.md).
 
 ## Slice 15 coverage baseline (2026-10-30)
@@ -134,5 +134,5 @@ binding: incidental navigation/copying does not claim persistent workspaces,
 general export or anomaly detection. The owner additionally authorized narrow
 export of still-retained erasure-pending content under `--show-erased`; this
 adds bounded incidental UN-18 coverage without general sharing tooling. Critical and High both ship. The
-[verification plan](plans/0.1/verification-plan.md) assigns every criterion,
+verification plan assigns every criterion,
 including High tracing/outcome cases, to an implementation owner.

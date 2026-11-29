@@ -483,7 +483,7 @@ ONNXRUNTIME_WHEEL = {
     "member_sha256": "50775d390eb55e7abd9f6d734da103a04f0e5342ef0a76b1c6ec795544439295",
 }
 ONNXRUNTIME_HOSTS = frozenset({"x86_64-unknown-linux-gnu"})
-ONNX_MODEL_SHA256 = "c92689ecdefc35c3b533f68449cf1a50e7a1301736d8031372b0fa70e862c5a5"
+ONNX_MODEL_SHA256 = "4346fadab58746974cd43c20e3dca57ca69be69a3b8d5e69ea35185c5189feda"
 ONNX_EXPORT_SCRIPT = REPO_ROOT / "dev/tools/onnx/export_bge_small_onnx.py"
 # Exact, hash-pinned export toolchain (and every transitive dependency); a
 # fresh export with it reproduces ONNX_MODEL_SHA256 byte for byte.

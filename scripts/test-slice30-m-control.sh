@@ -20,5 +20,5 @@ if [ ! -x "$FATHOMDB_SLICE30_M_CLI" ] || [ ! -x "$FATHOMDB_SLICE30_M_HELPER" ]; 
 fi
 TMPDIR="${TMPDIR:-$S30_TASK/tmp}"
 export FATHOMDB_SLICE30_M_CLI FATHOMDB_SLICE30_M_HELPER TMPDIR
-.venv/bin/python dev/experiments/0.8.29-slice30-measurements/m_guard_tests.py -v
-exec .venv/bin/python dev/experiments/0.8.29-slice30-measurements/m_dispatch_tests.py -v
+.venv/bin/python tests/slice30-measurements/m_guard_tests.py -v
+exec .venv/bin/python tests/slice30-measurements/m_dispatch_tests.py -v

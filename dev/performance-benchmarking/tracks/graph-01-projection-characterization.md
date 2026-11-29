@@ -22,10 +22,10 @@ multi-hop evidence retrieval enough to justify extraction and maintenance?
    graph-quality or lifecycle violation and within the declared
    extraction/query cost.
 
-The dated [measurement contract](../2026-08-29-graph-01-contract.md),
-[design](../2026-08-29-graph-01-design.md), and
-[design review](../2026-08-29-graph-01-design-review.md) freeze the runnable
-comparison. The [result](../2026-08-30-graph-01-result.md) and
+The dated measurement contract,
+design, and
+design review freeze the runnable
+comparison. The result and
 [receipt](../../../experiments/runs/graph-01-protected-bridge-20260830T0035Z-d6e7c4b2/record.json)
 close it.
 

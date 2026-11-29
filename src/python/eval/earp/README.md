@@ -22,6 +22,6 @@ or blocked run writes its structured artifacts under
 `experiments/runs/<run_id>/`; retain evidence according to the repository's
 experiment-record policy before making a campaign claim.
 
-See [`dev/design/earp.md`](../../../../dev/design/earp.md),
-[`dev/plans/earp-foundation.md`](../../../../dev/plans/earp-foundation.md), and
-[`dev/notes/earp-hitl-decisions.md`](../../../../dev/notes/earp-hitl-decisions.md).
+See `dev/design/earp.md`,
+`dev/plans/earp-foundation.md`, and
+`dev/notes/earp-hitl-decisions.md`.

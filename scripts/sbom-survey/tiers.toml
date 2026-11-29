@@ -12,6 +12,11 @@ action = "tier"
 tier   = "shipped"
 
 [[rule]]
+prefix = "src/inspector/"
+action = "tier"
+tier   = "shipped"
+
+[[rule]]
 prefix = "src/python/"
 action = "tier"
 tier   = "shipped"
@@ -66,11 +71,6 @@ tier   = "dev-tooling"
 note   = "standalone coverage-guided fuzzing workspace; excluded from root Cargo workspace and never shipped"
 
 [[rule]]
-prefix = "dev/experiments/"
-action = "tier"
-tier = "eval-only"
-
-[[rule]]
 prefix = "experiments/comp_drivers/"
 action = "tier"
 tier = "eval-only"
@@ -91,9 +91,3 @@ prefix = "scripts/tests/fixtures/"
 action = "exclude"
 reason = "fixture"
 note = "intentional guard inputs, including malformed and fake dependency graphs"
-
-[[rule]]
-prefix = "dev/plans/0.8.27/features/slice-135/results/"
-action = "exclude"
-reason = "historical-evidence"
-note = "immutable build provenance, including failed attempts; not the current graph"

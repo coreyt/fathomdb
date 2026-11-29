@@ -14,7 +14,7 @@ from fathomdb import engine as engine_module
 
 BASELINE = (
     Path(__file__).resolve().parents[3]
-    / "dev/plans/0.8.27/features/slice-130/pre-move-python-surface.json"
+    / "src/python/tests/fixtures/pre-move-python-surface.json"
 )
 # Deliberate public additions after the frozen Slice 130 baseline. The
 # baseline never changes; each later addition is declared and reviewed here.

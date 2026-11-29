@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-INVENTORY = ROOT / "dev/plans/0.8.27/features/slice-140/test-seam-inventory.json"
+INVENTORY = ROOT / "scripts/tests/fixtures/test-seam-inventory.json"
 
 
 class EngineTestSeamBoundary(unittest.TestCase):

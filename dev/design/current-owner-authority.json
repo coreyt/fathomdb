@@ -65,16 +65,7 @@
       "profile": "current",
       "semantic_authority": ["dev/adr/ADR-0.6.0-error-taxonomy.md"],
       "implementation_witness": ["src/rust/crates/fathomdb-engine/tests/error_taxonomy.rs"],
-      "evidence_only": [
-        "dev/design/0.8.18-slice-5-vector-equivalence-probe.md",
-        "dev/design/0.8.23-embedding-configuration-feedback.md",
-        "dev/plans/0.8.25/features/slice-15/design.md",
-        "dev/plans/0.8.25/features/slice-20/design.md",
-        "dev/plans/0.8.25/features/slice-30/design.md",
-        "dev/plans/0.8.25/features/slice-45/design.md",
-        "dev/plans/0.8.25/features/slice-55/design.md",
-        "dev/plans/0.8.25/features/slice-79/design.md"
-      ]
+      "evidence_only": []
     },
     {
       "path": "dev/design/explicit-maintenance-erasure/contract.md",
@@ -152,9 +143,7 @@
         "src/rust/crates/fathomdb-mcp/tests/mcp_lifecycle_leaks.rs",
         "src/rust/crates/fathomdb-mcp/tests/startup_conflicts.rs"
       ],
-      "evidence_only": [
-        "dev/design/mcp-adapter/conformance-0.8.29.md"
-      ]
+      "evidence_only": []
     },
     {
       "path": "dev/design/mcp-adapter/requirements.md",
@@ -171,22 +160,13 @@
         "src/rust/crates/fathomdb-mcp/tests/mcp_write_safety.rs",
         "src/rust/crates/fathomdb-mcp/tests/protocol.rs"
       ],
-      "evidence_only": [
-        "dev/design/mcp-adapter/conformance-0.8.29.md"
-      ]
+      "evidence_only": []
     },
     {
       "path": "dev/design/migrations.md",
       "profile": "current",
       "semantic_authority": ["dev/adr/ADR-0.8.26-breaking-v1-contract-and-fresh-database-boundary.md"],
       "implementation_witness": ["src/rust/crates/fathomdb-schema/tests/migrations.rs"],
-      "evidence_only": []
-    },
-    {
-      "path": "dev/design/nested-source-projections.md",
-      "profile": "current",
-      "semantic_authority": ["dev/adr/ADR-0.6.0-projection-model.md"],
-      "implementation_witness": ["src/rust/crates/fathomdb-engine/tests/slice45_nested_source_projections.rs"],
       "evidence_only": []
     },
     {
@@ -200,17 +180,9 @@
       "path": "dev/design/perf-gates.md",
       "profile": "current",
       "semantic_authority": ["dev/adr/ADR-0.6.0-retrieval-latency-gates.md"],
-      "implementation_witness": ["src/rust/crates/fathomdb-engine/tests/perf_gates.rs"],
-      "evidence_only": []
-    },
-    {
-      "path": "dev/design/perf-regression-detection.md",
-      "profile": "current",
-      "semantic_authority": [
-        "dev/adr/ADR-0.6.0-retrieval-latency-gates.md"
-      ],
       "implementation_witness": [
-        "src/rust/crates/fathomdb-cli/src/bin/perf-regression-check.rs"
+        "src/rust/crates/fathomdb-cli/src/bin/perf-regression-check.rs",
+        "src/rust/crates/fathomdb-engine/tests/perf_gates.rs"
       ],
       "evidence_only": []
     },
@@ -225,7 +197,10 @@
       "path": "dev/design/projections.md",
       "profile": "current",
       "semantic_authority": ["dev/adr/ADR-0.6.0-projection-model.md"],
-      "implementation_witness": ["src/rust/crates/fathomdb-engine/tests/projection_runtime.rs"],
+      "implementation_witness": [
+        "src/rust/crates/fathomdb-engine/tests/projection_runtime.rs",
+        "src/rust/crates/fathomdb-engine/tests/slice45_nested_source_projections.rs"
+      ],
       "evidence_only": []
     },
     {
@@ -252,14 +227,10 @@
       "path": "dev/design/release.md",
       "profile": "current",
       "semantic_authority": ["dev/requirements.md"],
-      "implementation_witness": [".github/workflows/release.yml"],
-      "evidence_only": []
-    },
-    {
-      "path": "dev/design/retrieval-result-limits.md",
-      "profile": "current",
-      "semantic_authority": ["dev/interfaces/rust.md"],
-      "implementation_witness": ["src/rust/crates/fathomdb-engine/tests/slice18_retrieval_result_limits.rs"],
+      "implementation_witness": [
+        ".github/workflows/release.yml",
+        "scripts/test-rust-workspace.sh"
+      ],
       "evidence_only": []
     },
     {
@@ -269,9 +240,13 @@
         "dev/adr/ADR-0.8.25-compact-source-evidence.md",
         "dev/adr/ADR-0.8.25-eligibility-and-frozen-reads.md",
         "dev/adr/ADR-0.8.25-frozen-pagination-and-operational-state.md",
-        "dev/adr/ADR-0.8.32-frozen-read-additive-stability-and-evidence-eligibility.md"
+        "dev/adr/ADR-0.8.32-frozen-read-additive-stability-and-evidence-eligibility.md",
+        "dev/interfaces/rust.md"
       ],
-      "implementation_witness": ["src/rust/crates/fathomdb-engine/src/lib.rs"],
+      "implementation_witness": [
+        "src/rust/crates/fathomdb-engine/src/lib.rs",
+        "src/rust/crates/fathomdb-engine/tests/slice18_retrieval_result_limits.rs"
+      ],
       "evidence_only": []
     },
     {
@@ -279,13 +254,6 @@
       "profile": "current",
       "semantic_authority": ["dev/adr/ADR-0.6.0-scheduler-shape.md"],
       "implementation_witness": ["src/rust/crates/fathomdb-engine/tests/projection_runtime.rs"],
-      "evidence_only": []
-    },
-    {
-      "path": "dev/design/temporary-serial-rust-workspace-release-gate.md",
-      "profile": "current",
-      "semantic_authority": ["dev/requirements.md"],
-      "implementation_witness": ["scripts/test-rust-workspace.sh"],
       "evidence_only": []
     },
     {

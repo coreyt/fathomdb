@@ -10,7 +10,7 @@ blast_radius: Inspector-owned composition and feature handoffs; dependency sourc
 
 # FathomDB Inspector — high-level design
 
-Current delivery scope is [owner-adopted 0.2.0](../plans/0.2.0/scope.md). Original v0.1
+Current delivery scope is owner-adopted 0.2.0. Original v0.1
 mandatory obligations and remaining qualification carry forward unchanged;
 historical source/design baselines and V01 identifiers retain their meaning.
 The unpublished 0.1.0 port is the record foundation, not full-view completion.
@@ -21,22 +21,22 @@ This scope adoption is not approval of future detailed designs or execution.
 The implemented record/lexical/vector/graph/provenance/comparison paths are
 qualified through20–60,70 installed technical checks and75 UX remediation.
 Earlier architecture feasibility tables below retain their baseline evidence.
-[INS-020-LOCAL-RELEASE](../plans/0.2.0/release-decisions.md) removes the unperformed
+INS-020-LOCAL-RELEASE removes the unperformed
 human-study requirement; T-01–T-05 and High functional goals remain.
-[80 design](../plans/0.2.0/slice-80/design.md) owns local CI, compatible packaging,
+80 design owns local CI, compatible packaging,
 source/build/checksum binding and atomic no-overwrite local promotion.
-[90 design](../plans/0.2.0/slice-90/design.md) owns execution into ignored dist.
+90 design owns execution into ignored dist.
 No Engine contract, pin or schema changes are introduced.
 
 ## Authority and selected baseline
 
 Architecture baseline **S16-2026-10-31** consumes completed
-[S15-2026-10-30](../plans/0.1/slice-15/status.md), canonical
+S15-2026-10-30, canonical
 [requirements](../requirements.md), [acceptance](../acceptance.md) and the
-[single verification matrix](../plans/0.1/verification-plan.md). This document
+single verification matrix. This document
 owns architecture; feature designs refine it, rather than define competing
 session, identity or lifecycle contracts. Source feasibility is distinct from
-implementation and runtime qualification. Current implementation and executed evidence are tracked in [Slice 20 status](../plans/0.1/slice-20/status.md); this architecture record does not itself establish a runtime pass.
+implementation and runtime qualification. Current implementation and executed evidence are tracked in Slice 20 status; this architecture record does not itself establish a runtime pass.
 **B16-01 resolved by the owner's 2026-10-31 “only if it exists” ruling.**
 Physical deletion is correct and unchanged. Retained-erasure display/export is
 conditional on legitimate readable content; absence in the selected Engine is
@@ -47,7 +47,7 @@ The original S16 source baseline was `728884bfe` (package 0.8.27/schema 34).
 This checkout ports Inspector snapshot `7d3637657` onto unchanged `dev/0.8.29`
 source `6edc1155f039f87cd0a37660cb27ae4373bbce71` (workspace packages 0.8.28,
 compiled schema 37) with that base's existing dependency pins and Rust 1.95.
-The [port record](../plans/0.1/compatibility-0.8.29-port.md) owns current
+The port record owns current
 compatibility checks; historical reviews and statuses retain their source scope.
 The current composition reads format 37 only, not historical schema-34/35 files.
 Use exact format-37 layout facts, clean visibility coalescing and actual queued
@@ -146,7 +146,7 @@ implement/test. Prerequisites and evidence limits are part of each route.
 | Lexical evidence / 30 | Body/edge/property FTS5 tables and effective `sqlite_master` tokenizer declarations. Selected source exposes public filtered/view/frozen/reranked snippet routes; projected text and BM25F expose no snippet option. | Prefer actual returned same-read evidence; qualify route-specific evidence in 30. S bounded `highlight`/`snippet` on the selected FTS row with the same MATCH expression is a separately labeled index-match observation when actually executed, with its own context. Otherwise show indexed text and evidence unavailable. Do not infer spans using a second home-grown tokenizer. Required known-match fixture uses actual FTS5 evidence. |
 | Hybrid/ranking evidence / 30,40,60 | Public `search_explained_with_limit`, `search_with_evidence`, `search_frozen`, frozen/evidence resolvers and typed SearchResult; [evidence.rs](../../../src/rust/crates/fathomdb-engine/src/evidence.rs), [search_types.rs](../../../src/rust/crates/fathomdb-engine/src/search_types.rs). | Q preserves actual options/results/sidecar, representative arm, scores/ranks and structural state. Use matching frozen APIs for point resolver claims. Use only source-qualified snippet/evidence contracts; absent degradation metadata remains unknown. Missing evidence is unknown, never an inferred omission cause. |
 | Stored vectors/neighborhood / 40 | Private [vector_storage.rs](../../../src/rust/crates/fathomdb-engine/src/vector_storage.rs) defines vec0 f32+binary storage and row sidecar; unchanged sqlite-vec functions are callable on owned connection. Public normal search gives fused scores, not distances. Current producers/admission enforce vector rowid=source cursor, window 0/start 0; recorded byte_end/body_length may leave coverage unknown. S9-010 qualifies this supported single head window per revision and defers within-source multiple-window positive. | S separate exact L2 operation over an explicitly bounded, policy-visible stored population (below), same f32 representation and lower-is-nearer L2 as Engine phase 2. This is not an Engine serving vector-only query, global ANN or hybrid rank. No private candidate/eligibility engine is copied. |
-| Cache-only CPU query model / 20,40 | Production Default/None; unchanged loader accepts pinned symlinks and current public frozen search returns actual evidence. |40 uses sealed-memfd immutable asset view plus LandlockABI3/seccomp in the existing owned child; protected SQLite authorizer forbids persisted dense/probe byte writes. Existing45-probe baseline/materialization is required. Actual CPU dense positive and missing/corrupt/replaced/raced cases are qualified in [40 status](../plans/0.2.0/slice-40/status.md). No Caller, separate provider helper, fetch/repair or unsafe Default fallback. |
+| Cache-only CPU query model / 20,40 | Production Default/None; unchanged loader accepts pinned symlinks and current public frozen search returns actual evidence. |40 uses sealed-memfd immutable asset view plus LandlockABI3/seccomp in the existing owned child; protected SQLite authorizer forbids persisted dense/probe byte writes. Existing45-probe baseline/materialization is required. Actual CPU dense positive and missing/corrupt/replaced/raced cases are qualified in 40 status. No Caller, separate provider helper, fetch/repair or unsafe Default fallback. |
 | Optional reranker / 40 | `CandleTinyBertReranker::try_load` may fetch; no selected public cache-only constructor. | Do not compile `default-reranker`; report unsupported optional CE, not a failed required vector operation. If later enabled, a separately reviewed no-fetch route is prerequisite; no default loader preprobe TOCTOU workaround. |
 | Graph / 50 | Public `graph_neighbors`/graph expand and graph evidence; [graph_api.rs](../../../src/rust/crates/fathomdb-engine/src/graph_api.rs), canonical_edges. | S complete stored directed adjacency/edge detail with caps; Q for serving traversal evidence where requested. Stored adjacency explicitly includes retained inactive history unless hidden. It never claims Engine serving eligibility by membership alone. |
 | Provenance/history/closure / 50 | Public `trace_dependency`, `read_dependency_closure`; artifact/source/dependency/closure schema; [dependency_trace.rs](../../../src/rust/crates/fathomdb-engine/src/dependency_trace.rs), [dependency_closure.rs](../../../src/rust/crates/fathomdb-engine/src/dependency_closure.rs). | Q bounded trace where compatible; S exact retained revision/source links with zero/one/many resolution and class-specific lifecycle facts. No source-body guarantee from source_id; no overwritten operational payload reconstruction. |
@@ -224,10 +224,10 @@ These are planned implementation tests, not a runtime security/performance pass.
 
 ### MCP and sibling reuse decision
 
-The [source comparison](compatibility-0.8.28-0.8.29.md) pins release/0.8.28
+The source comparison pins release/0.8.28
 `19704c6a760f32404d6cafad52fbce070a078b46` and dev/0.8.29
 `8aec60ecea84ddc044e25c5247da787a61c438b6`; its code differences and
-[architecture research](../research/compatibility-architectures.md) are inputs.
+architecture research are inputs.
 Adopt existing Engine query compilation, FTS, fusion, evidence and bounded
 public trace. Reject MCP transport/agent response formatting and a forced shared
 session abstraction: selected public snippet/evidence routes are reusable only
@@ -461,7 +461,7 @@ asset descriptors stay alive through Engine teardown. Fixed one-worker/25s
 provider bounds and shared30s request/teardown ownership apply to real native
 work; cancellation expires delivery and reaps the owned process group. Count
 model residency separately from request growth. No successful stored neighborhood
-or lexical fallback counts as dense serving. [40 status](../plans/0.2.0/slice-40/status.md)
+or lexical fallback counts as dense serving. 40 status
 records actual native control/RSS outcomes and limits. Positive F06 work must
 meet the declared budget; killing every positive request is not compliance.
 No cached model held by a dead session survives detach. Scratch files are per
@@ -597,7 +597,7 @@ Slice16 under the owner's explicit clarified scope.
 ## Evolution through FathomDB 0.9 and 1.x
 
 This architecture supports deliberate changes, not automatic future file support.
-The [research stress test](../research/compatibility-evolution-stress-test.md)
+The research stress test
 identifies real semantic break points; capability booleans cannot resolve them.
 
 | Scenario / affected boundary | Preserved invariant and required change | Compatibility response, qualification and decision trigger |
@@ -750,7 +750,7 @@ executor. No published artifact or broader support statement is claimed.
 
 ## Coordinated record workspace — 2026-11-19
 
-The [Slice20 design](../plans/0.2.0/slice-20/design.md) reuses opaque exact
+The Slice20 design reuses opaque exact
 class/cursor/revision handles, current-layout read transactions and the existing
 ten-observation/20MiB cache. Record detail exposes independently scoped storage,
 inspection eligibility, representation-read readiness, unknown retrieval facts
@@ -770,7 +770,7 @@ No unbounded public status call, new Engine opener or synthetic origin is added.
 
 ### Slice30 native lexical implementation
 
-The reviewed [Slice30 design](../plans/0.2.0/slice-30/design.md) owns actual indexed
+The reviewed Slice30 design owns actual indexed
 text, query/filter/view limits, source/effective tokenization, native evidence,
 score families, later origin context and UI/Back contracts. Actual property
 SearchHit values negate SQLite BM25 despite its method summary; higher is better.
@@ -798,7 +798,7 @@ admission charges repeated canonical-source hydration and target/edge bodies;
 later policy/origin hydration is separately labeled. No private serving predicate,
 ranker, similarity edge or unsupported absence cause is synthesized. Full
 source/provenance may legitimately refuse on ordinary legacy writes while stored
-inspection remains available. The [slice design](../plans/0.2.0/slice-50/design.md)
+inspection remains available. The slice design
 owns precise limits and the [source guide](../../../src/inspector/README.md)
 owns executable feature commands.
 
@@ -848,7 +848,7 @@ window with X11 Alt+F4. No debug driver stands in for native launch/close. Node,
 Playwright, Python and X11 tools measure behavior outside the product; the packaged
 application requires none of those developer runtimes. Committed tools and their
 parameters are indexed in the [source tool guide](../../../src/inspector/tools/README.md).
-The [Slice70 status](../plans/0.2.0/slice-70/status.md) records exact tested artifact,
+The Slice70 status records exact tested artifact,
 checks and measurement limits; the human study is unperformed/removed. No publication is
 implied. The fixed study key uses separate ordinary-write familiarization/unseen
 fixtures; the five-participant activity is historical/unperformed and removed

@@ -17,14 +17,14 @@ official harness and an identical answer-scoring contract?
    one-sided 95% paired confidence lower bound for FathomDB minus Mem0 is at
    least zero.
 
-The [execution controls](../2026-08-24-memory-01-execution-controls.md) pin the
+The execution controls pin the
 harness, rate limits, retry behavior, cost ceiling, and current receipt.
 
 ## Result
 
 FathomDB scored 75.19% versus Mem0 OSS at 67.21%. The overall paired delta was
 +7.99 percentage points and its one-sided 95% lower bound was +5.78 points.
-The [result note](../2026-08-24-memory-01-result.md) preserves category results,
+The result note preserves category results,
 the multi-hop loss, spend, and evidence links.
 
 ## Stop

@@ -304,7 +304,7 @@ control source before promotion. Registry installs still use the unchanged
 public `.30` bytes. The default route continues requiring all original smokes for unaffected
 versions; `.30` requires corrected recovery even after an apparent green rerun;
 normal publication, build and publisher jobs are unchanged. Original failures
-remain evidence. See the [repair plan](../plans/0.8.30/features/slice-20/plan.md#public-smoke-control-repair-during-slice-80).
+remain evidence (see historical 0.8.30 slice-20 repair plan in Git history).
 
 ## Sources
 
@@ -339,3 +339,30 @@ and are not relabeled as the earlier CI-qualified SHA.
 
 GitHub documents the marker's event scope in
 [Skipping workflow runs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs).
+
+## Temporary serial Rust-workspace release gate
+
+Under HITL ruling TC-74 (formerly
+`temporary-serial-rust-workspace-release-gate.md`), `scripts/test-rust-workspace.sh`
+is the sole owner of the workspace Rust test invocation across local
+`agent-verify.sh` and Linux CI:
+
+- **Explicit modes (no silent default; missing/unknown exits `2`):**
+  - `--serial` (release-gating, registered as `test-rust` in
+    `scripts/agent-test.sh`): runs
+    `cargo test --workspace --quiet --no-fail-fast --jobs 1 -- --test-threads=1`
+    so neither Cargo nor the Rust test harness schedules tests concurrently.
+  - `--parallel-report` (diagnostic only, executed by CI job
+    `rust-workspace-race-report`): runs without serialization flags, captures
+    combined stdout/stderr into `$RUNNER_TEMP`, records the immediate `rc=$?` to
+    `$GITHUB_STEP_SUMMARY` (emitting an Actions warning on non-zero before
+    exiting `0`), and uploads the full log under `if: always()` with pinned
+    `actions/upload-artifact`.
+- **Recurrence guards & removal criteria:** Verified by
+  `scripts/tests/test_rust_workspace_gate.sh`, `test_agent_test_collect_all.sh`,
+  and `scripts/tests/test_ci_rust_workspace_gate.sh`. This is an evidence
+  control rather than a concurrency fix; removal requires classifying/fixing the
+  known workspace races (`TC-29`, `TC-72`, concurrent-drop), demonstrating >= 10
+  consecutive fresh-clone Linux passes and >= 5 consecutive Linux CI passes on
+  the parallel command, and an explicit follow-up decision retiring the
+  non-gating reporter job alongside the serial flags.

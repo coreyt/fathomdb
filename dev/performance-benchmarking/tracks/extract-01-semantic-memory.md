@@ -28,7 +28,7 @@ The [78-case receipt](../../../experiments/runs/extract-01-knowledge-update-2026
 shows a descriptive +1/78 answer-accuracy delta and complete source links, but
 the lifecycle cell leaves competing value-changing facts active. The decision
 is `do_not_adopt_unconsolidated_extraction`. See the
-[implementation and result note](../2026-08-23-extract-01-implementation.md).
+implementation and result note.
 Preferences, episodes, general long-term memory, and confidence calibration
 remain outside this fixed claim.
 

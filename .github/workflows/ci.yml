@@ -238,9 +238,6 @@ jobs:
               - 'scripts/bootstrap.sh'
               - 'scripts/bootstrap-heavy.sh'
               - 'scripts/setup-python-owned.sh'
-              - 'scripts/slice135_*'
-              - 'scripts/tests/test_slice135_*.py'
-              - 'dev/plans/0.8.27/features/slice-135/**'
               - 'scripts/install-actionlint.sh'
               - 'scripts/install-shellcheck.sh'
             rust_test_harness:
@@ -1752,26 +1749,6 @@ jobs:
       - name: Recurrence guard for the gate itself (fixture arms)
         run: bash scripts/tests/test_check_release_state_views.sh
 
-  # DOC-HYGIENE-2 T3b — the generated commission manifest. ALWAYS-ON (no `if:`,
-  # no `needs:`) on purpose, even though the generator is an operator tool rather
-  # than a repo invariant: what it guards is CITATION ROT, and a citation rots on
-  # exactly the pushes the docs_only fast path excludes — a rename or a moved
-  # design doc landing alongside code. `--verify-all` re-verifies the NEXT slice
-  # of every live release-state file, so this job needs no release number of its
-  # own and cannot go stale when the ladder advances. The recurrence-guard
-  # fixture reads generator history, so this job checks out the full history.
-  commission-manifest:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          fetch-depth: 0
-      - name: Every live release's next-slice manifest still resolves (T3b)
-        run: bash scripts/commission-manifest.sh --verify-all
-      - name: Recurrence guard for the generator itself (fixture arms)
-        run: bash scripts/tests/test_commission_manifest.sh
-
   # DOC-HYGIENE-2 T2c — dev/design/**/*.md must carry a `status:` frontmatter key
   # (and `superseded_by:` when SUPERSEDED). Deliberately its OWN always-on job and
   # NOT a step in the `markdownlint` job above: that job is
@@ -1791,28 +1768,15 @@ jobs:
       - name: Recurrence guard for the gate itself
         run: bash scripts/tests/test_design_status_frontmatter.sh
 
-  # DOC-HYGIENE-2 T3a — the stateless Steward cold-start briefing.
-  #
-  # Deliberately carries NO `if:` and NO `needs:`. The briefing reads DOCS (the
-  # live board, the release-state file, both ledgers, the hand-offs), and a
-  # docs-only push takes the `docs_only` fast path that skips the heavy `verify`
-  # job — i.e. the only job that would otherwise run this suite via agent-test.sh.
-  # A guard that cannot run on the push that breaks it is decorative, so this
-  # runs on every push. Cheap: shell + python3 stdlib, no build.
-  #
-  # `gh` is unauthenticated here, so the briefing's open-PR line degrades to its
-  # documented `unavailable (...)` marker — an exempt section by design, which is
-  # exactly why the exemption is written down in the script header.
-  steward-orient:
+  dev-hygiene:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
-        with:
-          python-version: "3.12"
-      - name: Steward cold-start briefing + its fixture arms (DOC-HYGIENE-2 T3a)
-        run: bash scripts/tests/test_steward_orient.sh
+      - name: Tracked dev/ hygiene budget and banned artifact guard (0.8.33)
+        run: bash scripts/check-dev-hygiene.sh
+      - name: Recurrence guard for dev/ hygiene gate
+        run: bash scripts/tests/test_check_dev_hygiene.sh
 
   # mkdocs --strict is the broader CI gate beyond agent-verify (per AGENTS.md §3).
   # Intentionally NOT gated on docs_only: it must run for docs/** changes (the

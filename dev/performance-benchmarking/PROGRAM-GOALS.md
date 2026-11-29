@@ -6,7 +6,7 @@ Execution of these goals is governed by the [Track Runner control](TRACK-RUNNER.
 isolated Codex worker lanes, per-track independent review, coordinator-only
 integration, and explicit authorization boundaries for external runs.
 
-The chunking result is a warning against treating passage-vector retrieval as universally beneficial: independently embedded `128/96` windows improved dense-only retrieval, yet the fused result remained slightly below text-only retrieval. For conversational, discourse-heavy personal memory, a weak dense arm can displace a strong lexical result. The current LOCOMO-01 plan sensibly starts with a smaller, more revealing question: whether turns, sessions, source-aware neighbors, hybrid retrieval, and cross-encoder reranking earn their latency and quality costs on LOCOMO. [Chunking findings](../design/chunking-strategy-and-test-guidance.md) · [LOCOMO-01 campaign](2026-08-14-locomo-fathomdb-capability-campaign-plan.md)
+The chunking result is a warning against treating passage-vector retrieval as universally beneficial: independently embedded `128/96` windows improved dense-only retrieval, yet the fused result remained slightly below text-only retrieval. For conversational, discourse-heavy personal memory, a weak dense arm can displace a strong lexical result. The current LOCOMO-01 plan sensibly starts with a smaller, more revealing question: whether turns, sessions, source-aware neighbors, hybrid retrieval, and cross-encoder reranking earn their latency and quality costs on LOCOMO. Chunking findings · LOCOMO-01 campaign
 
 ## Product hypothesis
 
@@ -52,6 +52,6 @@ LOCOMO should be the primary personal-memory anchor, but not the only judge:
 - **AP-News/AutoE and SummHay:** global sensemaking, coverage, citation quality, and the point at which a graph or map-reduce treatment has earned its high cost.
 - **ELPS:** extraction/projection conformance only; not a retrieval-quality proxy.
 
-This directly follows the program’s separation of retrieval quality, answer/task quality, cost, and fidelity/scale—and prevents a local dense-recall gain from being mistaken for a personal-memory product win. [Program](PROGRAM.md) · [Available gold data](README.md)
+This directly follows the program’s separation of retrieval quality, answer/task quality, cost, and fidelity/scale—and prevents a local dense-recall gain from being mistaken for a personal-memory product win. [Program](PROGRAM.md) · Available gold data
 
 The near-term priority is therefore not to build late chunking or a full graph system now. Complete LOCOMO-01 with provenance, turn/session treatments, neighbor expansion, hybrid and bounded rerank; characterize each class and cost cell; then use the failures to commission one next mechanism. The evidence already supports that FTS is a serious baseline, reranking may be a precision lever, and graph or late-chunking capabilities need query-shape-specific proof rather than architectural faith.

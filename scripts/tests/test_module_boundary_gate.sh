@@ -6,9 +6,10 @@ TOOL_DIR="$REPO_ROOT/dev/tools/module-boundary-gate"
 TOOL_MANIFEST="$TOOL_DIR/Cargo.toml"
 # The wrapper builds into this fixed target dir whatever CARGO_TARGET_DIR is,
 # so every mutant below runs the gate built from the current source.
-GATE="$TOOL_DIR/target/debug/fathomdb-module-boundary-gate"
+GATE_TARGET_DIR="$REPO_ROOT/target/module-boundary-gate"
+GATE="$GATE_TARGET_DIR/debug/fathomdb-module-boundary-gate"
 
-cargo test --quiet --locked --target-dir "$TOOL_DIR/target" --manifest-path "$TOOL_MANIFEST"
+cargo test --quiet --locked --target-dir "$GATE_TARGET_DIR" --manifest-path "$TOOL_MANIFEST"
 "$REPO_ROOT/scripts/check-module-boundaries.sh"
 stale_gate_source="$(find "$TOOL_DIR/src" "$TOOL_MANIFEST" "$TOOL_DIR/Cargo.lock" -newer "$GATE" -print -quit)"
 if [ -n "$stale_gate_source" ]; then
@@ -122,7 +123,7 @@ if [ "$build_count" -ne 4 ]; then
 fi
 newer_manifest="$(find "$cache_fixture/dev/tools/module-boundary-gate/Cargo.toml" \
   "$cache_fixture/dev/tools/module-boundary-gate/Cargo.lock" \
-  -newer "$cache_fixture/dev/tools/module-boundary-gate/target/debug/fathomdb-module-boundary-gate")"
+  -newer "$cache_fixture/target/module-boundary-gate/debug/fathomdb-module-boundary-gate")"
 if [ -n "$newer_manifest" ]; then
   printf 'manifest-only edit left the module-boundary binary older than its manifest\n' >&2
   exit 1

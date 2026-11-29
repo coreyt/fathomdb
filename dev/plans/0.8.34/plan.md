@@ -32,7 +32,7 @@ local personal agents.
     open/close/release cycles.
   - **Deferred**: broad ANN/2.x backend qualification.
 - **Standing tripwires**
-  ([overflow-chunking-reevaluation.md](../../design/overflow-chunking-reevaluation.md)):
+  (overflow-chunking-reevaluation.md):
   Re-check `T1`–`T3` against real personal-agent record-length
   distributions collected across `0.8.30`–`0.8.34`; do not enable chunking
   without meeting § 4 latency/CS64 cost analysis.

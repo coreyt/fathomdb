@@ -61,9 +61,9 @@ Engine. They do justify strengthening four data-plane contracts:
    not need large over-fetch/filter loops for natively indexable conditions.
 
 The versioned architecture is
-[`fathomdb-data-plane-architecture-v1.md`](../design/fathomdb-data-plane-architecture-v1.md),
+`fathomdb-data-plane-architecture-v1.md`,
 and the 0.8.25 delivery plan is
-[`fathomdb-data-plane-foldback-v1.md`](../plans/fathomdb-data-plane-foldback-v1.md).
+`fathomdb-data-plane-foldback-v1.md`.
 
 ## Next steps
 

@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ARTIFACT = ROOT / "scripts" / "release" / "slice72_ce_artifact.py"
 PROFILE = ROOT / "scripts" / "release" / "run-slice72-ce-profile.py"
 VERIFY = ROOT / "scripts" / "release" / "verify-slice72-ce-profile.py"
-BASELINE_ROOT = ROOT / "dev" / "plans" / "runs" / "0.8.25-slice-72"
+BASELINE_ROOT = ROOT / "tests" / "fixtures" / "slice72-ce"
 MANIFEST_SHA256 = "4535895d0ae0e2bb1febd61e036c9013f7c607114b250dab3458980fa6cfaae9"
 BASELINE_SHA256 = {
     "cpu": "c093a4e131515496552f90bc6e8adf7d3b864b371815c4ceeab408c3bb4c2b39",

@@ -216,10 +216,10 @@ JS
   fi
 fi
 
-if grep -Eq '^run_tier_maybe_suite heavy test-slice135-harness ' "$REPO_ROOT/scripts/agent-test.sh"; then
-  pass "real native experiment consumer runs with the heavy production wheel"
+if grep -Eq '^run_tier_maybe_suite heavy test-python-native-receipt ' "$REPO_ROOT/scripts/agent-test.sh"; then
+  pass "real native Python consumer verification runs with the heavy production wheel"
 else
-  fail "real native experiment consumer needs the heavy production wheel"
+  fail "real native Python consumer verification needs the heavy production wheel"
 fi
 
 printf '%s passed, %s failed\n' "$PASS" "$FAIL"

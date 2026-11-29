@@ -210,7 +210,7 @@ own_exec_content_block() {
 # projects_prefix_only_line — the WIDENING'S BOUNDARY, and the control that says
 # the widening did not become "match the word projects". This is the shape of the
 # redaction banner already on main in
-# dev/plans/runs/codex/agent-seat-hardening/ASH-Phase2-20260728T034657Z.log: the
+# tests/fixtures/ASH-Phase2-20260728T034657Z.log: the
 # quoted string stops AT `projects/` with NO component beneath it. A gate that
 # tripped on the record of its own predecessor incident would be self-defeating.
 projects_prefix_only_line() {
@@ -238,7 +238,7 @@ REL
 }
 
 # prior_banner_text — the redaction banner ALREADY ON MAIN in
-# dev/plans/runs/codex/agent-seat-hardening/ASH-Phase2-20260728T034657Z.log. It
+# tests/fixtures/ASH-Phase2-20260728T034657Z.log. It
 # quotes the incident's own `git grep` invocation. A gate that tripped on the
 # record of its predecessor incident would be self-defeating, so this is a
 # control, not a curiosity.
@@ -453,7 +453,7 @@ expect_rc 0 "relative .claude/ references stay clean under the WIDENED pattern t
 for tracked in \
   "$REPO_ROOT/scripts/lib/agent-state-paths.sh" \
   "$REPO_ROOT/scripts/tests/test_check_transcript_hygiene.sh" \
-  "$REPO_ROOT/dev/plans/runs/codex/agent-seat-hardening/ASH-Phase2-20260728T034657Z.log"
+  "$REPO_ROOT/tests/fixtures/ASH-Phase2-20260728T034657Z.log"
 do
   if [ ! -f "$tracked" ]; then
     fail "expected tracked file $tracked to exist"
@@ -1324,7 +1324,7 @@ fi
 # ============================================================================
 # Arm AA — the REAL 0.8.14 transcript, redacted per `seq-130` ruling 2.
 # ============================================================================
-# dev/plans/runs/0.8.14-slice-10-fix1-review-20260704T011100Z.log (on main at
+# tests/fixtures/0.8.14-slice-10-fix1-review-20260704T011100Z.log (on main at
 # 5e202ea8) is the ONE committed instance of agent-state CONTENT rather than a
 # mere path: a codex session `ls`'d and then `sed`'d this repo's memory store and
 # the transcript carried the results. It is under dev/plans/runs/, NOT
@@ -1333,7 +1333,7 @@ fi
 #
 # TC-RUBRIC-7 closes a review on a PERSISTED artifact, so the two halves are
 # asserted together: the slurped content is gone AND the verdict survives.
-LOG_0814="$REPO_ROOT/dev/plans/runs/0.8.14-slice-10-fix1-review-20260704T011100Z.log"
+LOG_0814="$REPO_ROOT/tests/fixtures/0.8.14-slice-10-fix1-review-20260704T011100Z.log"
 if [ ! -f "$LOG_0814" ]; then
   fail "the 0.8.14 review transcript must still exist (redact, never delete)"
 else
@@ -1736,7 +1736,7 @@ fi
 # where fix-4 removed one — every byte of the `exec` record, the echo, the cwd
 # and the status line is the original's. Only the enumerated names are invented.
 # If the gate passes that file, fix-4 does not close the incident.
-ZC17_SRC="$REPO_ROOT/dev/plans/runs/0.8.14-slice-10-fix1-review-20260704T011100Z.log"
+ZC17_SRC="$REPO_ROOT/tests/fixtures/0.8.14-slice-10-fix1-review-20260704T011100Z.log"
 if [ ! -f "$ZC17_SRC" ]; then
   fail "the real 0.8.14 transcript must exist for the fix-4 proof arm"
 else

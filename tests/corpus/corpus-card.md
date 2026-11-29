@@ -3,11 +3,11 @@
 Status: **active corpus** (0.8.x QA expansion in progress).
 Drafted: 2026-05-27.
 Authoritative handoff:
-[`dev/plans/prompts/0.7.0-CORPUS-BUILD-HANDOFF.md`](../../dev/plans/prompts/0.7.0-CORPUS-BUILD-HANDOFF.md).
+`dev/plans/prompts/0.7.0-CORPUS-BUILD-HANDOFF.md`.
 Research:
-[`dev/notes/0.7.0-test-corpus-research.md`](../../dev/notes/0.7.0-test-corpus-research.md).
+`dev/notes/0.7.0-test-corpus-research.md`.
 HITL locks:
-[`dev/plans/0.7.0-HITL-recommendations.md`](../../dev/plans/0.7.0-HITL-recommendations.md).
+`dev/plans/0.7.0-HITL-recommendations.md`.
 
 ## What this corpus is
 

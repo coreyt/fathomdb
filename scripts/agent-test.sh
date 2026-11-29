@@ -135,13 +135,8 @@ run_tier_suite fast test-gcp-cuda-lab bash scripts/tests/test_gcp_cuda_lab.sh
 run_tier_suite fast test-gcp-lab-remote-driver bash scripts/tests/test_gcp_lab_remote_driver.sh
 run_tier_suite fast test-sqlite-dependency-contract bash scripts/tests/test_sqlite_dependency_contract.sh
 run_tier_suite fast test-public-doc-truth bash scripts/tests/test_public_doc_truth.sh
-run_tier_suite fast test-slice10-preparation python3 scripts/tests/test_slice10_preparation.py
-run_tier_suite fast test-slice20-windows-transport python3 scripts/tests/test_slice20_windows_transport.py
-run_tier_suite fast test-slice20-windows-archive python3 scripts/tests/test_slice20_windows_archive.py
-run_tier_suite fast test-slice30-surface-comparator python3 scripts/tests/test_slice30_surface_comparator.py
-run_tier_suite fast test-slice130-soak python3 -m unittest discover -s scripts/tests -p "test_slice130*.py"
 run_tier_suite fast test-slice100-checkpoint-operator python3 -m unittest discover \
-  -s dev/experiments/0.8.29-slice100-checkpoint -p 'test_*.py'
+  -s tests/slice100-checkpoint -p 'test_*.py'
 # P-only campaign control uses Linux /proc observations and flock; other
 # platforms retain an explicit unsupported-tool disposition, not Linux proof.
 slice30_measurement_platform_reason=""
@@ -150,21 +145,21 @@ if [ "$slice30_measurement_host_os" != "Linux" ]; then
   slice30_measurement_platform_reason="Slice30 P measurement controller is Linux-only"
 fi
 run_tier_maybe_suite fast test-slice30-measurement-tools "$slice30_measurement_platform_reason" \
-  python3 -m unittest discover -s dev/experiments/0.8.29-slice30-measurements -v
+  python3 -m unittest discover -s tests/slice30-measurements -v
 agent_remeasure_platform_reason=""
 if [ "$slice30_measurement_host_os" != "Linux" ]; then
   agent_remeasure_platform_reason="Agent remeasure controller uses Linux process groups"
 fi
 run_tier_maybe_suite fast test-agent-remeasure "$agent_remeasure_platform_reason" \
-  python3 -m unittest discover -s dev/experiments/agent-remeasure/tests -p 'test_*.py'
+  python3 -m unittest discover -s tests/agent-remeasure/tests -p 'test_*.py'
 run_tier_suite fast test-test-targets python3 scripts/tests/test_test_targets.py
 run_tier_suite fast check-test-target-coverage python3 scripts/check-test-target-coverage.py
 run_tier_suite fast test-napi-build-hermetic python3 scripts/tests/test_napi_build_hermetic.py
 run_tier_suite fast test-python-artifact-gate-contract python3 scripts/tests/test_python_artifact_gate_contract.py
 run_tier_suite fast test-check-architecture-authority bash scripts/tests/test_check_architecture_authority.sh
 run_tier_suite fast test-check-design-lifecycle bash scripts/tests/test_check_design_lifecycle.sh
+run_tier_suite fast test-check-dev-hygiene bash scripts/tests/test_check_dev_hygiene.sh
 run_tier_suite fast test-slice70-embedding-docs-contract bash scripts/tests/test_slice70_embedding_docs_contract.sh
-run_tier_suite fast test-slice70-cli-artifact-design bash scripts/tests/test_slice70_cli_artifact_design.sh
 run_tier_suite fast test-ac036-ptrace-blocker bash scripts/tests/test_ac036_ptrace_blocker.sh
 run_tier_suite fast test-security-timeouts bash scripts/tests/test_security_timeouts.sh
 run_tier_suite fast test-security-cycle-target-dir bash scripts/tests/test_security_cycle_target_dir.sh
@@ -196,61 +191,10 @@ run_tier_suite fast test-verify-release-python-wheel bash scripts/tests/test_ver
 run_tier_suite fast test-slice50-hook-inventory python3 scripts/tests/test_slice50_hook_inventory.py
 run_tier_suite fast test-wait-for-registry-visibility python3 scripts/tests/test_wait_for_registry_visibility.py
 run_tier_suite fast test-native-artifact-receipts python3 scripts/tests/test_native_artifact_receipts.py
-run_tier_suite fast test-slice65-candidate-manifest python3 scripts/tests/test_slice65_candidate_manifest.py
 run_tier_suite fast test-slice50-evidence-matrix python3 scripts/tests/test_slice50_evidence_matrix.py
 run_tier_suite fast test-dependency-policy bash scripts/tests/test_check_dependency_policy.sh
 run_tier_suite fast test-module-boundary-gate bash scripts/tests/test_module_boundary_gate.sh
-run_tier_suite fast test-slice90-runtime-configuration-owner python3 scripts/tests/test_slice90_runtime_configuration_owner.py
-run_tier_suite fast test-slice90-connection-runtime-owner python3 scripts/tests/test_slice90_connection_runtime_owner.py
-run_tier_suite fast test-slice90-open-admission-owner python3 scripts/tests/test_slice90_open_admission_owner.py
-run_tier_suite fast test-slice90-open-methods-owner python3 scripts/tests/test_slice90_open_methods_owner.py
-run_tier_suite fast test-slice90-open-startup-owner python3 scripts/tests/test_slice90_open_startup_owner.py
-run_tier_suite fast test-slice90-open-embedder-owner python3 scripts/tests/test_slice90_open_embedder_owner.py
-run_tier_suite fast test-slice90-open-cleanup-owner python3 scripts/tests/test_slice90_open_cleanup_owner.py
-run_tier_suite fast test-slice90-runtime-lifecycle-owner python3 scripts/tests/test_slice90_runtime_lifecycle_owner.py
-run_tier_suite fast test-slice90-wal-runtime-owner python3 scripts/tests/test_slice90_wal_runtime_owner.py
-run_tier_suite fast test-slice90-wal-inventory-arms-owner python3 scripts/tests/test_slice90_wal_inventory_arms_owner.py
-run_tier_suite fast test-slice90-index-projector-owner python3 scripts/tests/test_slice90_index_projector_owner.py
-run_tier_suite fast test-slice90-operator-diagnostics-owner python3 scripts/tests/test_slice90_operator_diagnostics_owner.py
-run_tier_suite fast test-slice90-operator-integrity-owner python3 scripts/tests/test_slice90_operator_integrity_owner.py
-run_tier_suite fast test-slice90-operator-recovery-owner python3 scripts/tests/test_slice90_operator_recovery_owner.py
-run_tier_suite fast test-slice90-provenance-trace-owner python3 scripts/tests/test_slice90_provenance_trace_owner.py
-run_tier_suite fast test-slice90-dependency-trace-owner python3 scripts/tests/test_slice90_dependency_trace_owner.py
-run_tier_suite fast test-slice90-data-plane-integrity-owner python3 scripts/tests/test_slice90_data_plane_integrity_owner.py
-run_tier_suite fast test-slice90-embedding-owner python3 scripts/tests/test_slice90_embedding_owner.py
-run_tier_suite fast test-slice90-projection-registry-carriers-owner python3 scripts/tests/test_slice90_projection_registry_carriers_owner.py
-run_tier_suite fast test-slice90-projection-runtime-status-owner python3 scripts/tests/test_slice90_projection_runtime_status_owner.py
-run_tier_suite fast test-slice90-projection-rebuild-owner python3 scripts/tests/test_slice90_projection_rebuild_owner.py
-run_tier_suite fast test-slice90-projection-commit-owner python3 scripts/tests/test_slice90_projection_commit_owner.py
-run_tier_suite fast test-slice90-telemetry-owner python3 scripts/tests/test_slice90_telemetry_owner.py
-run_tier_suite fast test-slice90-lifecycle-events-owner python3 scripts/tests/test_slice90_lifecycle_events_owner.py
-run_tier_suite fast test-slice90-error-mapping-owner python3 scripts/tests/test_slice90_error_mapping_owner.py
-run_tier_suite fast test-slice90-vector-constants-owner python3 scripts/tests/test_slice90_vector_constants_owner.py
-run_tier_suite fast test-slice90-erasure-bookkeeping-owner python3 scripts/tests/test_slice90_erasure_bookkeeping_owner.py
-run_tier_suite fast test-slice90-record-lifecycle-owner python3 scripts/tests/test_slice90_record_lifecycle_owner.py
-run_tier_suite fast test-slice90-temporal-epoch-owner python3 scripts/tests/test_slice90_temporal_epoch_owner.py
-run_tier_suite fast test-slice90-reader-pool-size-owner python3 scripts/tests/test_slice90_reader_pool_size_owner.py
-run_tier_suite fast test-slice90-write-cursor-owner python3 scripts/tests/test_slice90_write_cursor_owner.py
-run_tier_suite fast test-slice90-identity-helpers-owner python3 scripts/tests/test_slice90_identity_helpers_owner.py
-run_tier_suite fast test-slice90-mean-carriers-owner python3 scripts/tests/test_slice90_mean_carriers_owner.py
-run_tier_suite fast test-slice90-engine-config-owner python3 scripts/tests/test_slice90_engine_config_owner.py
-run_tier_suite fast test-slice90-write-importance-owner python3 scripts/tests/test_slice90_write_importance_owner.py
-run_tier_suite fast test-slice90-read-importance-owner python3 scripts/tests/test_slice90_read_importance_owner.py
-run_tier_suite fast test-slice90-embed-timeout-owner python3 scripts/tests/test_slice90_embed_timeout_owner.py
 run_tier_suite heavy test-slice140-test-seam-boundary python3 scripts/tests/test_slice140_test_seam_boundary.py
-run_tier_suite fast test-slice90-mean-test-seams-owner python3 scripts/tests/test_slice90_mean_test_seams_owner.py
-run_tier_suite fast test-slice90-projection-runtime-test-seams-owner python3 scripts/tests/test_slice90_projection_runtime_test_seams_owner.py
-run_tier_suite fast test-slice90-search-api-test-seams-owner python3 scripts/tests/test_slice90_search_api_test_seams_owner.py
-run_tier_suite fast test-slice90-frozen-timing-owner python3 scripts/tests/test_slice90_frozen_timing_owner.py
-run_tier_suite fast test-slice90-reader-connection-test-seams-owner python3 scripts/tests/test_slice90_reader_connection_test_seams_owner.py
-run_tier_suite fast test-slice90-dependency-trace-test-seams-owner python3 scripts/tests/test_slice90_dependency_trace_test_seams_owner.py
-run_tier_suite fast test-slice90-projection-metadata-test-seams-owner python3 scripts/tests/test_slice90_projection_metadata_test_seams_owner.py
-run_tier_suite fast test-slice90-vector-storage-test-seams-owner python3 scripts/tests/test_slice90_vector_storage_test_seams_owner.py
-run_tier_suite fast test-slice90-canonical-row-test-seams-owner python3 scripts/tests/test_slice90_canonical_row_test_seams_owner.py
-run_tier_suite fast test-slice90-writer-control-test-seams-owner python3 scripts/tests/test_slice90_writer_control_test_seams_owner.py
-run_tier_suite fast test-slice90-final-observation-test-seams-owner python3 scripts/tests/test_slice90_final_observation_test_seams_owner.py
-run_tier_suite fast test-slice90-d27-adapter-owner python3 scripts/tests/test_slice90_d27_adapter_owner.py
-run_tier_suite fast test-slice90-root-reconciliation python3 scripts/tests/test_slice90_root_reconciliation.py
 
 # Exact Rust, npm, actionlint, and dispatch-tag alignment between local
 # prework and the release workflow.
@@ -304,7 +248,6 @@ run_tier_suite fast test-check-license-consistency bash scripts/tests/test_check
 # repo + worktree under mktemp -d; never git-writes into this checkout.
 run_tier_suite fast test-preflight-landing bash scripts/tests/test_preflight_landing.sh
 run_tier_suite fast test-preflight-release-state python3 scripts/tests/test_preflight_release_state.py
-run_tier_suite fast test-slice72-ce-profile python3 scripts/tests/test_slice72_ce_profile.py
 run_tier_suite fast test-slice73-windows-napi-ci python3 scripts/tests/test_slice73_windows_napi_ci.py
 
 # Scripts (bash): status-board-currency-enforcement items 2+3 — the shared
@@ -675,7 +618,6 @@ run_tier_suite fast test-track-runner bash scripts/tests/test_track_runner.sh
 # the orphan-marker confinement rule, and the TC-37 zero-blocks hard fail. RED
 # fixtures built inline under mktemp -d; also asserts the CI job is always-on.
 run_tier_suite fast test-check-release-state-views bash scripts/tests/test_check_release_state_views.sh
-run_tier_suite fast test-runtime-checkpoints python3 scripts/tests/test_runtime_checkpoint.py
 
 # T3a: recurrence guard for the stateless Steward cold-start briefing — the
 # <=4096-byte cap, "writes no file", the zero-result hard fail, the release being
@@ -684,14 +626,12 @@ run_tier_suite fast test-runtime-checkpoints python3 scripts/tests/test_runtime_
 # check-board-currency.sh. Mutation-proven four ways: neutering the zero-result
 # guard reddens 7 arms; narrowing the shared window to `head -n 5`, resolving the
 # worktrees dir as a child, and hardcoding the release each redden their own arm.
-run_tier_suite fast test-steward-orient bash scripts/tests/test_steward_orient.sh
 
 # T3b: recurrence guard for the generated commission manifest — the arms that
 # carry the weight are "a cited path does not exist" and "zero citations
 # emitted" (TC-37), both of which must HARD-fail rather than emit a brief with a
 # dead pointer in it. Also asserts the real 0.8.20 Slice-20 manifest still
 # resolves end to end. RED fixtures built inline under mktemp -d.
-run_tier_suite fast test-commission-manifest bash scripts/tests/test_commission_manifest.sh
 
 # Markdown generators (shell): context-clarity.sh / memory-clarity.sh emit
 # gate-compliant markdown. Their output trees (and the dev/plans/runs/** reports
@@ -849,18 +789,6 @@ else
   experiment_track_runner_skip_reason="pytest not installed"
 fi
 run_tier_maybe_suite fast test-program-experiment-harness "$experiment_track_runner_skip_reason" "${experiment_track_runner_command[@]}"
-
-# Slice 135 phase 2 exercises real stores using the installed production wheel
-# in the heavy job. The test-hook suite uses its own separate candidate.
-run_tier_maybe_suite heavy test-slice135-harness "$experiment_track_runner_skip_reason" \
-  env PYTHONDONTWRITEBYTECODE=1 "$python_bin" -m pytest -q -p no:cacheprovider \
-  scripts/tests/test_slice135_*.py
-slice135_node_skip_reason=""
-if ! command -v node >/dev/null 2>&1; then
-  slice135_node_skip_reason="Node.js not installed"
-fi
-run_tier_maybe_suite fast test-slice135-ts-s01-contracts "$slice135_node_skip_reason" \
-  node scripts/tests/test_slice135_ts_s01.mjs
 
 # ledgerwatch (dev/agent-tools): pure-stdlib pytest suite, no fathomdb binding
 # needed, so it runs under whichever interpreter was resolved above without the

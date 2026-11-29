@@ -13,7 +13,7 @@ manifest-qualified 17,272-document envelope, with an optional, smaller
 - The registered
   [7,667-document GPU smoke](../../../experiments/runs/tc5-gpu-smoke-20260822T1446Z-2d574205/record.json).
 - The reviewed
-  [0.8.23 GPU-primary amendment](../2026-08-21-fathomdb-0.8.23-gpu-primary-amendment.md)
+  0.8.23 GPU-primary amendment
   and frozen
   [TC-5 v2 configuration](../../../experiments/configs/scale-01/tc5-gpu-v2.json),
   which bind the qualified all-real corpus, model, query, measurement, and GPU

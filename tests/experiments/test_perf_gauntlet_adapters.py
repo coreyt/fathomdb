@@ -57,9 +57,9 @@ def test_protected_receipt_requires_six_exact_valid_cells() -> None:
 
 def test_ce_adapter_pins_frozen_inputs_and_classifies_only_ratio_failure() -> None:
     adapter = runpy.run_path(str(CE))
-    manifest = ROOT / "dev" / "plans" / "0.8.25" / "features" / "slice-72" / "ce-profile-manifest.json"
-    cpu = ROOT / "dev" / "plans" / "runs" / "0.8.25-slice-72" / "baseline-cpu" / "baseline-cpu.json"
-    cuda = ROOT / "dev" / "plans" / "runs" / "0.8.25-slice-72" / "baseline-cuda" / "baseline-cuda.json"
+    manifest = ROOT / "tests" / "fixtures" / "slice72-ce" / "ce-profile-manifest.json"
+    cpu = ROOT / "tests" / "fixtures" / "slice72-ce" / "baseline-cpu" / "baseline-cpu.json"
+    cuda = ROOT / "tests" / "fixtures" / "slice72-ce" / "baseline-cuda" / "baseline-cuda.json"
 
     assert hashlib.sha256(manifest.read_bytes()).hexdigest() == adapter["MANIFEST_SHA256"]
     assert hashlib.sha256(cpu.read_bytes()).hexdigest() == adapter["BASELINE_SHA256"]["cpu"]

@@ -9,7 +9,7 @@ if [ "${AGENT_SLICE30_LIVE_CONTROLS:-0}" != "1" ]; then
   echo 'select live G controls explicitly with AGENT_SLICE30_LIVE_CONTROLS=1' >&2
   exit 1
 fi
-export PYTHONPATH="$REPO_ROOT/dev/experiments/0.8.29-slice30-measurements${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$REPO_ROOT/tests/slice30-measurements${PYTHONPATH:+:$PYTHONPATH}"
 .venv/bin/python - <<'CONTROL'
 import os
 from pathlib import Path

@@ -27,7 +27,7 @@ supporting-evidence recall and answer quality?
 
 ## Current gate
 
-The [held-out result](../2026-08-30-reason-01-result.md) rejects
+The held-out result rejects
 `protected_multiquery_v1`. It improved fractional gold-session recall by 7.81
 points and met its latency/context limits, but answer accuracy fell 2.75 points;
 groundedness and attribution also regressed. Stop before native HippoRAG-2 and

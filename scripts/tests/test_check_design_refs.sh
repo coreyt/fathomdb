@@ -47,11 +47,11 @@
 # "skip LANDED slices": that would let a new landed gap through, which is the
 # exact quiet failure mode TC-92 is about.
 #
-# NO TOKEN DERIVATION OF ITS OWN (arm 6). The check DRIVES
-# `scripts/commission-manifest.sh` and reads its coverage report, so the two can
-# never disagree about what a slice's tokens are. Arm 7 pins the manifest's
-# stdout byte-identical to the base commit for every unaffected real slice; its
-# separate assertions make the two intentional curated-output changes explicit.
+# SELF-CONTAINED TOKEN MATCHING (arms 6 & 7, 0.8.33 G1-01). `check-design-refs.sh`
+# owns its own `DESIGN_ROOTS`, `slice_tokens()`, and TC-100 whole-token boundary
+# matching with zero dependency on the retired `scripts/commission-manifest.sh`.
+# Arm 6 / 6b verify whole-token boundaries directly; Arm 7 pins the absence of
+# any `commission-manifest.sh` coupling.
 #
 # LOCAL-ONLY BY DESIGN (arm 9). CI does not invoke `scripts/hooks/pre-commit` and
 # does not auto-discover `scripts/tests/*`. Every check in
@@ -67,16 +67,11 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 GATE="${GATE_UNDER_TEST:-$REPO_ROOT/scripts/check-design-refs.sh}"
-GEN="$REPO_ROOT/scripts/commission-manifest.sh"
+RELEASE_CURRENT="$REPO_ROOT/scripts/release-current.py"
 PRE_COMMIT="$REPO_ROOT/scripts/hooks/pre-commit"
 PREFLIGHT="$REPO_ROOT/scripts/preflight.sh"
 AGENT_TEST="$REPO_ROOT/scripts/agent-test.sh"
 FIXTURE_STATE="$SCRIPT_DIR/fixtures/release-state-9.9.9-design-refs.json"
-
-# The release completion ref this repair starts from. The manifest's stdout for
-# every unaffected real slice must remain byte-identical to it (arm 7).
-BASE_SHA="73c71907a40e434c6d53adb06c16cb843130cd81"
-UNCHANGED_REAL_SLICES=(0 5 10 15 22 23 25 30 31 32 33 40)
 
 FAILED=0
 pass() { printf 'PASS  %s\n' "$1"; }
@@ -122,11 +117,11 @@ RC=0
 #              scanned roots                                            (CURATED)
 setup_fixture() {
   rm -rf "$FIX"
-  mkdir -p "$FIX/dev/plans/runs/codex" "$FIX/dev/plans/prompts" "$FIX/dev/design" \
+  mkdir -p "$FIX/dev/plans/runs" "$FIX/dev/plans/prompts" "$FIX/dev/design" \
            "$FIX/dev/adr" "$FIX/dev/interfaces" "$FIX/scripts" "$FIX/src/conformance" \
            "$FIX/src/rust/crates/fathomdb-schema/src"
-  cp "$GEN" "$FIX/scripts/commission-manifest.sh"
-  chmod +x "$FIX/scripts/commission-manifest.sh"
+  cp "$RELEASE_CURRENT" "$FIX/scripts/release-current.py"
+  chmod +x "$FIX/scripts/release-current.py"
   cp "$GATE" "$FIX/scripts/check-design-refs.sh" 2>/dev/null || true
   chmod +x "$FIX/scripts/check-design-refs.sh" 2>/dev/null || true
   (cd "$FIX" && git init -q && git config user.email t@example.com && git config user.name t)
@@ -137,80 +132,12 @@ setup_fixture() {
 # 9.9.9 — Plan
 
 ## 1. Goal & scope
-
-## 2. Decisions already taken (do NOT re-litigate)
-
-## 3. Requirements + acceptance criteria (release DoD — frozen at Slice 0)
-
-## 4. Slice ladder (mod-5)
-
-## 5. Reserved-gap policy
-
-## 6. Cross-cutting DoD (X0/X1/X2/X3 — bind EVERY slice)
-
-## 7. Prerequisites
-
-## 9. Immediate next slice
-
-## 10. Decisions taken (recorded)
-
-## 11. Open HITL decision queue
 EOF
 
-  printf '# Board\n' >"$FIX/dev/plans/runs/board.md"
+  printf '# FathomDB 9.9.9 Status Board\n\nActive development release.\n' >"$FIX/dev/plans/runs/STATUS-9.9.9.md"
   printf '# Master\n' >"$FIX/dev/plans/master.md"
-  printf 'transcripts land here\n' >"$FIX/dev/plans/runs/codex/README.md"
-
-  cat >"$FIX/dev/design/orchestration.md" <<'EOF'
-# Orchestration
-
-## 1.6 Preflight gate (run before every worktree spawn)
-
-## 10. Hard rules summary
-
-## 11. Worktree cleanup (after phase family closes)
-
-## 8. Closure output.json schema (per slice)
-EOF
-
-  cat >"$FIX/dev/plans/prompts/0.8.x-RELEASE-ORCHESTRATOR-HANDOFF.md" <<'EOF'
-# Release Orchestrator hand-off
-
-## 0. Hard preflight checks (CURRENT — apply every session)
-
-## 6. Orchestration mechanics
-EOF
-
-  cat >"$FIX/dev/plans/prompts/LIBRARY-BUMP-ORCHESTRATOR-TEMPLATE.md" <<'EOF'
-# LBO template
-
-## STEP 0 — Isolate (fail-fast)
-
-## Escalate to LBS (`SendMessage`) when
-
-## Closure output
-EOF
-
-  cat >"$FIX/dev/plans/prompts/0.8.0-SLICE-TEMPLATE.md" <<'EOF'
-# Slice template
-
-## 6. Scope discipline — stay in-slice
-
-## 7. When something goes wrong — detect, log, recover (do not hide)
-
-## 9. Closure — write `output.json` LAST (orchestration §8 schema)
-EOF
-
-  cat >"$FIX/scripts/preflight.sh" <<'EOF'
-#!/usr/bin/env bash
-# --landing hard-fails on the primary checkout
-EOF
-  chmod +x "$FIX/scripts/preflight.sh"
-
   printf '# Acceptance\n\nAC-900\n' >"$FIX/dev/acceptance.md"
   printf '# AGENTS\n\nTDD is mandatory.\n' >"$FIX/AGENTS.md"
-  printf '{"allow": []}\n' >"$FIX/src/conformance/governed-surface-allowlist.json"
-  printf '{"pin": "x"}\n' >"$FIX/scripts/governed-surface-pin.json"
   printf 'pub const SCHEMA_VERSION: i64 = 42;\n' \
     >"$FIX/src/rust/crates/fathomdb-schema/src/lib.rs"
 
@@ -336,74 +263,68 @@ else
   fail "arm 5 (sweep): rc=$RC out=$OUT"
 fi
 
-# --- Arm 6: NO TOKEN DERIVATION OF ITS OWN ---------------------------------
-# TC-100 is the standing proof that how a token is matched is subtle (`"C-1" in
-# "TC-15"` is True). A second implementation of token derivation would drift from
-# the manifest's, and the two disagreeing about what a slice's design coverage is
-# would be worse than either alone. The check must DRIVE the manifest, and it
-# must refuse to run if the manifest's whole-token boundary construction has
-# changed under it.
-if grep -q 'commission-manifest.sh' "$GATE"; then
-  pass "the check drives commission-manifest.sh rather than re-deriving tokens"
+# --- Arm 6: SELF-CONTAINED SCANNER & WHOLE-TOKEN BOUNDARY (TC-100) ----------
+# After retiring commission-manifest.sh (G1-01), check-design-refs.sh owns its
+# DESIGN_ROOTS and whole-token boundary matcher directly without external
+# Steward/manifest coupling.
+if ! grep -q 'commission-manifest.sh' "$GATE" \
+   && grep -q 'DESIGN_ROOTS' "$GATE" \
+   && grep -q '(?<!\[0-9A-Za-z_\])' "$GATE"; then
+  pass "the check is self-contained (zero commission-manifest.sh coupling) with whole-token boundaries"
 else
-  fail "arm 6 (no drift): $GATE does not invoke scripts/commission-manifest.sh"
+  fail "arm 6 (self-contained scanner): $GATE still references commission-manifest.sh or lacks boundaries"
 fi
 
 setup_fixture
-# Break the manifest's boundary construction. A check that kept going here would
-# be silently using a different notion of "the token occurs" from the tool whose
-# report it consumes.
-python3 - "$FIX/scripts/commission-manifest.sh" <<'PY'
-import sys
+python3 - "$FIX/dev/plans/release-state-9.9.9.json" <<'PY'
+import json, sys
 p = sys.argv[1]
-with open(p, encoding="utf-8") as fh:
-    text = fh.read()
-text = text.replace('(?<![0-9A-Za-z_])', '(?<![0-9A-Za-z])')
-with open(p, "w", encoding="utf-8") as fh:
-    fh.write(text)
+s = json.load(open(p))
+s["ladder"][0]["title"] = "widget_readiness and C-1 leg"
+json.dump(s, open(p, "w"), indent=2)
 PY
+# TC-15 contains substring "C-1" — whole-token matching must NOT treat it as C-1.
+printf '\nOnly TC-15 is mentioned here.\n' >>"$FIX/dev/design/widget-design.md"
+(cd "$FIX" && git add -A && git commit -qm tc100-boundary)
 run_gate --release 9.9.9 --slice 0
-if [ "$RC" -eq 2 ] && grep -qiE 'boundary|drift' <<<"$OUT"; then
-  pass "the check REFUSES TO RUN (exit 2) when the manifest's token boundary changes"
+if [ "$RC" -eq 1 ] && grep -q 'C-1' <<<"$OUT"; then
+  pass "whole-token boundary rejects substring match (C-1 is not matched by TC-15)"
 else
-  fail "arm 6b (drift detector): rc=$RC out=$OUT"
+  fail "arm 6b (whole-token boundary): rc=$RC out=$OUT"
 fi
 
-# --- Arm 7: ONLY THE TWO CURATED MANIFESTS MAY CHANGE ------------------------
-# `design_refs` is safely additive only when an explicit state citation explains
-# the output delta. Every unaffected slice stays byte-identical to the base;
-# Slice 20 and 21 must show their new authoritative plan citation and token.
-if git -C "$REPO_ROOT" cat-file -e "$BASE_SHA:scripts/commission-manifest.sh" 2>/dev/null; then
-  BASE_GEN="$TMPROOT/commission-manifest.base.sh"
-  git -C "$REPO_ROOT" show "$BASE_SHA:scripts/commission-manifest.sh" >"$BASE_GEN"
-  chmod +x "$BASE_GEN"
-  DIFFS=""
-  for s in "${UNCHANGED_REAL_SLICES[@]}"; do
-    set +e
-    A="$(cd "$REPO_ROOT" && bash "$BASE_GEN" 0.8.20 "$s" 2>/dev/null)"
-    B="$(cd "$REPO_ROOT" && bash "$GEN" 0.8.20 "$s" 2>/dev/null)"
-    set -e
-    [ "$A" = "$B" ] || DIFFS="$DIFFS $s"
-  done
-  if [ -z "$DIFFS" ]; then
-    pass "commission-manifest stdout is byte-identical to $BASE_SHA for all unaffected ladder slices"
-  else
-    fail "arm 7 (byte-identity): slices differ:$DIFFS"
-  fi
-  for token in '20|TC-45' '21|ac_002'; do
-    slice="${token%%|*}"
-    required_token="${token#*|}"
-    current="$(cd "$REPO_ROOT" && bash "$GEN" 0.8.20 "$slice" 2>/dev/null)"
-    if grep -Fq 'CURATED' <<<"$current" \
-       && grep -Fq 'dev/plans/plan-0.8.20.md' <<<"$current" \
-       && grep -Fq "$required_token" <<<"$current"; then
-      pass "Slice $slice manifest curates the authoritative plan for $required_token"
-    else
-      fail "arm 7 (curated coverage): Slice $slice lacks the plan citation for $required_token"
-    fi
-  done
+# --- Arm 7: ACTIVE-RELEASE SCOPING (CLOSED RELEASES SKIPPED CLEANLY) --------
+# Default sweeps check active releases only (via release-current.py in normal
+# sweeps and equivalent filesystem discovery in --staged-only snapshots). When
+# all releases are closed historical records, both modes exit 0 cleanly.
+setup_fixture
+python3 - "$FIX/dev/plans/release-state-9.9.9.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+s = json.load(open(p))
+s["published"] = {
+    "tag": "v9.9.9",
+    "tag_commit": "0" * 40,
+    "published_on": "2026-11-28",
+    "npm_dist_tag": "latest",
+}
+json.dump(s, open(p, "w"), indent=2)
+PY
+printf '# FathomDB 9.9.9 Status Board — closed — historical record\n' >"$FIX/dev/plans/runs/STATUS-9.9.9.md"
+(cd "$FIX" && git add -A && git commit -qm close-999)
+run_gate
+if [ "$RC" -eq 0 ]; then
+  pass "default sweep exits 0 cleanly when all releases are closed historical records"
 else
-  fail "arm 7 (byte-identity): base commit $BASE_SHA is unreachable; the pin cannot be checked"
+  fail "arm 7 (closed-release skip): rc=$RC out=$OUT"
+fi
+printf '\n# staged design edit on closed-only repo\n' >>"$FIX/dev/design/widget-design.md"
+(cd "$FIX" && git add dev/design/widget-design.md)
+run_gate --staged-only
+if [ "$RC" -eq 0 ]; then
+  pass "--staged-only exits 0 cleanly inside snapshot when no active release exists"
+else
+  fail "arm 7b (--staged-only closed-only repo): rc=$RC out=$OUT"
 fi
 
 # --- Arm 8: WIRED INTO THE TRACKED pre-commit HOOK -------------------------

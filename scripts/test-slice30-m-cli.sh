@@ -19,4 +19,4 @@ cargo build --locked --release --jobs 2 -p fathomdb-mcp --no-default-features \
 FATHOMDB_SLICE30_M_CLI="$(realpath "$slice30_m_target/target-providerfree/release/fathomdb-mcp")"
 FATHOMDB_SLICE30_M_HELPER="$(realpath "$slice30_m_target/target-helper/release/examples/slice30_m_helper")"
 export FATHOMDB_SLICE30_M_CLI FATHOMDB_SLICE30_M_HELPER
-exec .venv/bin/python dev/experiments/0.8.29-slice30-measurements/m_native_tests.py -v
+exec .venv/bin/python tests/slice30-measurements/m_native_tests.py -v

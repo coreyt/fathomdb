@@ -21,13 +21,6 @@ paths = ['''^(?:experiments/configs/graph-retrieval-01/musique-native-expand\.v1
 regexes = ['''^tokenizer\.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66"$''']
 
 [[rules.allowlists]]
-description = "Slice 115 model tokenizer digest is artifact-integrity metadata"
-condition = "AND"
-regexTarget = "match"
-paths = ['''^dev/plans/0\.8\.27/features/slice-115/(?:protocol\.json|evidence/(?:final/(?:attempt|model-assets|protocol)\.json|invalid/attempt\.json|superseded-attempt[56]/(?:attempt|model-assets|protocol)\.json))$''']
-regexes = ['''^tokenizer\.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66"$''']
-
-[[rules.allowlists]]
 description = "REASON-01 tokenizer digests are artifact-integrity metadata"
 condition = "AND"
 regexTarget = "secret"
@@ -73,47 +66,12 @@ regexes = ['''^[0-9a-f]{64}$''']
 description = "Slice 72 CE tokenizer digest is artifact-integrity metadata"
 condition = "AND"
 regexTarget = "match"
-paths = ['''^dev/plans/0\.8\.25/features/slice-72/ce-profile-manifest\.json$''']
+paths = ['''^tests/fixtures/slice72-ce/ce-profile-manifest\.json$''']
 regexes = ['''^tokenizer\.json": "[0-9a-f]{64}"$''']
 
 [[rules.allowlists]]
 description = "Slice 72 CE receipts contain only artifact and evidence digests"
 condition = "AND"
 regexTarget = "secret"
-paths = ['''^dev/plans/runs/0\.8\.25-slice-72/(?:receipt\.json|(?:baseline|candidate)-(?:cpu|cuda)/(?:baseline|candidate)-(?:cpu|cuda)\.json)$''']
+paths = ['''^tests/fixtures/slice72-ce/baseline-(?:cpu|cuda)/baseline-(?:cpu|cuda)\.json$''']
 regexes = ['''^[0-9a-f]{64}$''']
-
-[[rules.allowlists]]
-description = "Slice 85 CE overlay contains only copied artifact-integrity digests"
-condition = "AND"
-regexTarget = "secret"
-paths = ['''^dev/plans/runs/0\.8\.25-slice-85/slice72-ce-manifest\.json$''']
-regexes = ['''^[0-9a-f]{64}$''']
-
-[[rules.allowlists]]
-description = "Slice 75 closure manifest contains only reviewed artifact and evidence digests"
-condition = "AND"
-regexTarget = "secret"
-paths = ['''^dev/plans/0\.8\.25/features/slice-75/slice75-closure-manifest\.json$''']
-regexes = ['''^[0-9a-f]{64}$''']
-
-[[rules.allowlists]]
-description = "code-marker drift evidence carries two reviewed marker identifiers"
-condition = "AND"
-regexTarget = "secret"
-paths = ['''^dev/experiments/code-markers-eval/out/drift\.jsonl$''']
-regexes = ['''^(?:ADR-0\.6\.0-retrieval-latency-gates|ADR-0\.8\.1-byo-llm)$''']
-
-[[rules.allowlists]]
-description = "code-marker inventory evidence carries two reviewed marker identifiers"
-condition = "AND"
-regexTarget = "secret"
-paths = ['''^dev/experiments/code-markers-eval/out/incode_markers\.jsonl$''']
-regexes = ['''^(?:ADR-0\.6\.0-retrieval-latency-gates|ADR-0\.8\.1-byo-llm)$''']
-
-[[rules.allowlists]]
-description = "Slice 135 E01-E12 pinned tokenizer digest is artifact-integrity metadata"
-condition = "AND"
-regexTarget = "secret"
-paths = ['''^(?:scripts/slice135_e12_adapter\.py|dev/plans/0\.8\.27/features/slice-135/results/2026-10-07-e12-adapter-pilot/(?:block-[1-5]|baseline-all|candidate-all)/(?:protocol|raw)\.json)$''']
-regexes = ['''^d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66$''']

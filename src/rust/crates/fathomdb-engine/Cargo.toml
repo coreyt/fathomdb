@@ -991,11 +991,6 @@ required-features = ["slice30-observer", "test-hooks"]
 name = "slice55_composed_integrity"
 required-features = ["test-hooks"]
 
-[[example]]
-name = "slice70_stress_compare"
-path = "../../../../dev/experiments/slice70-qualification/stress_compare.rs"
-required-features = ["default-embedder", "test-hooks"]
-
 [[test]]
 name = "slice38_properties_and_indexes"
 required-features = ["operator", "test-hooks"]

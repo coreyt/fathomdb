@@ -49,7 +49,7 @@ fn required<'a>(value: &'a Value, path: &str) -> &'a Value {
 #[test]
 fn slice19_closure_record_has_reproducible_fixture_scoped_evidence() {
     let path = repository_root()
-        .join("dev/plans/runs/0.8.22-slice-19-join-index-measurement-20260808.json");
+        .join("tests/fixtures/0.8.22-slice-19-join-index-measurement-20260808.json");
     let raw = std::fs::read_to_string(&path).unwrap_or_else(|error| {
         panic!("Slice 19 closure record must be committed at {}: {error}", path.display())
     });

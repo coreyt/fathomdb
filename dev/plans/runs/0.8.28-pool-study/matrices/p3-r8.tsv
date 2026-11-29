@@ -1,3 +1,0 @@
-# R8 threshold: perf, close, 60 s idle, exit teardown stats
-r8-P-thr0 P-first-use 25.9.0 $PS/consumer-p4 CONSUMER_MODE=perf,IDLE_AFTER_CLOSE_S=60,FATHOMDB_POOL_RELEASE_THRESHOLD=0
-r8-P-thrmax P-first-use 25.9.0 $PS/consumer-p4 CONSUMER_MODE=perf,IDLE_AFTER_CLOSE_S=60,FATHOMDB_POOL_RELEASE_THRESHOLD=max

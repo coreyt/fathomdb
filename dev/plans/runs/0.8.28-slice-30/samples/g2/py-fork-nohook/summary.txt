@@ -1,6 +1,0 @@
-run-000 rc=0 outcome=pass step=None path=None reason=None init=None steady_med=None import_ms=257.8 wall=969
-run-001 rc=0 outcome=pass step=None path=None reason=None init=None steady_med=None import_ms=251.5 wall=999
-run-002 rc=0 outcome=pass step=None path=None reason=None init=None steady_med=None import_ms=262.4 wall=1009
-run-003 rc=0 outcome=pass step=None path=None reason=None init=None steady_med=None import_ms=256.6 wall=987
-run-004 rc=0 outcome=pass step=None path=None reason=None init=None steady_med=None import_ms=252.9 wall=997
-run-005 rc=0 outcome=pass step=None path=None reason=None init=None steady_med=None import_ms=255.3 wall=1013

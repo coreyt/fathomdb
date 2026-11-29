@@ -860,7 +860,7 @@ fn calibration_candle_cuda_leg_measures_on_gpu() {
 const RECORD_NAME: &str = "0.8.18-slice-0-cross-backend-calibration.md";
 
 fn tracked_record_path() -> PathBuf {
-    repo_root().join("dev/plans/runs").join(RECORD_NAME)
+    repo_root().join("tests/fixtures").join(RECORD_NAME)
 }
 
 /// `FATHOMDB_WRITE_CALIBRATION_RECORD=1` is the only value that lets a run

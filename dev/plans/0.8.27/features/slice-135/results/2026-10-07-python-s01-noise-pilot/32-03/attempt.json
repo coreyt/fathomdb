@@ -1,9 +1,0 @@
-{
-  "invalidators": [],
-  "protocol_sha256": "77a0ff048771d727906b338bf6042afcd5208257e7a1b0139ea897826474a6e2",
-  "runner_sha256": "91574e04c212c27c57cad23aa0b8ddb16b091966d2109b38cca4f9d50734c17b",
-  "source_sha": "f99e002f0d2e4002f3694c9f8d4986b56089edaa",
-  "status": "VALID_BASELINE_PILOT_BLOCK",
-  "summary_sha256": "4e871a4c81b4f76f68c6a54c6721559cafaa6776686074acd218598d80cce8b0",
-  "wheel_sha256": "7c11803d9629550be60a76e1549c4c0bb42d23978d9fc901cf5df3c463611282"
-}

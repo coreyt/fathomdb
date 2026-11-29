@@ -204,6 +204,32 @@ change to that contract.
 
 ---
 
+## Regression detection (`dev/perf-history/`)
+
+`dev/perf-history/` and the `perf-regression-check` binary in `fathomdb-cli`
+(formerly `perf-regression-detection.md`) persist canonical-CI / release-time
+measurements and flag regressions with low false-positive rates:
+
+- **Append-only store & schema:** `dev/perf-history/` is append-only;
+  `perf-regression-check` is strictly read-only. Each `<ac_id>-<sha8>-<n>.json`
+  record carries `commit_sha`, `ac_id`, `n`, `timestamp` (strict RFC3339 parsed
+  to UTC epoch seconds, with `commit_sha` tie-breaking), and at least one
+  comparable metric (`p50_ms`/`p99_ms` pair and/or `recall`). Unknown JSON
+  fields are ignored for forward compatibility.
+- **Tier-aware grouping & HITL-locked thresholds (2026-06-01):** Records group
+  by `(ac_id, n)` (never mixing distinct N tiers, real vs. synthetic corpora, or
+  incompatible algorithmic regimes such as K=64 vs. K=192). The single latest
+  run by parsed timestamp is compared against the rolling median of up to the
+  prior 10 runs in its group: latency flags when `p50` or `p99` degrades **>
+  15%**, and recall flags when `recall` drops **> 0.03 absolute**. Groups with
+  fewer than 2 runs report `insufficient-history` (not a regression).
+- **Exit codes, output & CI integration:** Exit `0` = clean (including
+  insufficient-history), `1` = regression flagged, `2` = missing directory,
+  malformed record, or unparseable timestamp. `--json` emits machine-readable
+  verdicts. `.github/workflows/perf-canonical.yml` (`workflow_dispatch`-only,
+  `contents: read`) writes the report to `$GITHUB_STEP_SUMMARY`, continues on
+  exit `1` (diagnostic signal), and fails loudly (`::error::`) on exit `2`.
+
 ## See also
 
 - `dev/adr/ADR-0.7.0-text-query-latency-gates-revised.md` — the tiered canonical

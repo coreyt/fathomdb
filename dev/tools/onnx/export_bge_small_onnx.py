@@ -166,7 +166,7 @@ def export(out_path: Path, opset: int, snap: Path) -> Path:
     model = AutoModel.from_pretrained(
         str(snap),
         local_files_only=True,
-        torch_dtype=torch.float32,
+        dtype=torch.float32,
         attn_implementation="eager",
     )
     model.eval()

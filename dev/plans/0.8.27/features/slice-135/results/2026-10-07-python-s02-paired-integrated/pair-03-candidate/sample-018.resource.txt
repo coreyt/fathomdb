@@ -1,8 +1,0 @@
-user_s=29.12
-system_s=10.45
-peak_rss_kib=314928
-fs_inputs=0
-fs_outputs=11608
-major_faults=0
-swap_events=0
-

@@ -172,7 +172,7 @@ its stated workload, correctness, hardware, and timing conditions.
   eligible for new safe-receipt claims. New product executions need a
   successor path-free payload/witness; SDK runs use the separate proposed `sdk.experiment.v1`/
   `sdk.result.v1` and fixed `sdk.driver.v1` protocol from the
-  [driver design](../design/sdk-performance-driver.md). Both nest under the
+  driver design. Both nest under the
   unchanged experiment record/index envelope. A derived scoreboard validates
   and discriminates these payloads; it never treats an SDK row as a competitor
   or rewrites historical receipts.
@@ -197,7 +197,7 @@ comparison. Real scoreboards require the evidence eligibility below.
 
 ## Python driver requirements and acceptance
 
-The [Python driver design](../design/sdk-driver-python.md) implements these
+The Python driver design implements these
 criteria in addition to `BT-R01`–`BT-R14` and `BT-AC01`–`BT-AC10`.
 
 - **BT-PY-R01 — Public installed SDK.** Import `fathomdb` through its package
@@ -236,7 +236,7 @@ criteria in addition to `BT-R01`–`BT-R14` and `BT-AC01`–`BT-AC10`.
 
 ## TypeScript driver requirements and acceptance
 
-The [TypeScript driver design](../design/sdk-driver-typescript.md) implements
+The TypeScript driver design implements
 these criteria in addition to the overall contract.
 
 - **BT-TS-R01 — Pinned ESM and native binding.** Launch the pinned supported
@@ -276,7 +276,7 @@ these criteria in addition to the overall contract.
 
 ## Rust driver requirements and acceptance
 
-The [Rust driver design](../design/sdk-driver-rust.md) implements these
+The Rust driver design implements these
 criteria in addition to the overall contract.
 
 - **BT-RS-R01 — Dedicated SDK binary.** Build a pinned non-publishable driver

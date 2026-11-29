@@ -9,7 +9,7 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-MODULE = ROOT / "dev/experiments/slice70-qualification/complete_tc5_bridge.py"
+MODULE = ROOT / "tests/experiments/slice70_qualification/complete_tc5_bridge.py"
 
 
 def test_batch_cancellation_awaits_guard_and_native_worker_cleanup(tmp_path):

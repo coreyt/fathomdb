@@ -381,7 +381,7 @@ const MEASUREMENTS_NAME: &str = "0.7.1-EU-8-measurements.json";
 /// `None` when opted in without a repo root.
 fn measurements_destination(root: Option<&Path>, opt_in: Option<&str>) -> Option<PathBuf> {
     if opt_in == Some("1") {
-        root.map(|root| root.join("dev/plans/runs").join(MEASUREMENTS_NAME))
+        root.map(|root| root.join("tests/fixtures").join(MEASUREMENTS_NAME))
     } else {
         Some(Path::new(env!("CARGO_TARGET_TMPDIR")).join(MEASUREMENTS_NAME))
     }
@@ -470,7 +470,7 @@ fn eu8_measurements_destination_follows_exact_opt_in() {
     }
     assert_eq!(
         measurements_destination(Some(root), Some("1")),
-        Some(root.join("dev/plans/runs").join(MEASUREMENTS_NAME))
+        Some(root.join("tests/fixtures").join(MEASUREMENTS_NAME))
     );
     assert_eq!(measurements_destination(None, Some("1")), None);
 }

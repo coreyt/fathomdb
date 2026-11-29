@@ -6,7 +6,7 @@ import runpy
 
 PROBE = (
     Path(__file__).resolve().parents[3]
-    / "dev/plans/0.8.27/features/slice-103/windows_erasure_probe.py"
+    / "src/python/tests/fixtures/windows_erasure_probe.py"
 )
 
 

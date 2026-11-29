@@ -1,6 +1,0 @@
-integrity_findings=[DataPlaneIntegrityFindingV1 { schema_version: 1, code: SearchProjectionIdentityMismatch, severity: Error, artifact_revision_ids: [], dependency_id: None, projection_generation_id: None, operation_id: None, write_cursor: Some(3) }]
-search_after_fault=Ok(SearchResult { projection_cursor: 3, soft_fallback: None, results: [SearchHit { id: IdSpace { space: Logical, value: "edge" }, write_cursor: 3, kind: "edge_fact", body: "slice135uniqueedgefact", score: 0.03225806451612903, branch: TextEdge, source_id: Some("slice135:logic-probe"), ce_score: None }], explanation: None })
-
-thread 'malformed_edge_fts_kind_must_not_silently_remove_a_committed_hit' (8) panicked at src/rust/crates/fathomdb-engine/tests/slice135_logic_probe.rs:86:5:
-a malformed FTS row must not produce a successful incomplete search
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

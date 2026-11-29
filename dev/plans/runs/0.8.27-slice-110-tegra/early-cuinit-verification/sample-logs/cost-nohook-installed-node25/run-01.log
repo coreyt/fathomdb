@@ -1,4 +1,0 @@
-BEGIN run=01 node=v25.9.0
-{"outcome":"pass","failedStep":null,"error":null,"node":"v25.9.0","order":"early","preloaded":false,"timingsMs":{"import":22.052459999999996},"mem":{"startVszMiB":1116,"importRssDeltaMiB":6,"importVszDeltaMiB":821,"endVszMiB":1937},"heapObjects":0,"heapUsedMiB":5,"keepAlive":0}
-STDERR lines=0
-END run=01 exit=0 wall_ms=81

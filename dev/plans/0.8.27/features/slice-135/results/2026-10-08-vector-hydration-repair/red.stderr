@@ -1,8 +1,0 @@
-   Compiling fathomdb-engine v0.8.26 (/home/coreyt/projects/fathomdb-worktrees/release-0.8.27-slice-135/src/rust/crates/fathomdb-engine)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.90s
-     Running tests/slice135_vector_hydration_error.rs (target/debug/deps/slice135_vector_hydration_error-0c590937f81e361b)
-
-thread 'malformed_canonical_kind_must_fail_instead_of_omitting_vector_hit' (2340932) panicked at src/rust/crates/fathomdb-engine/tests/slice135_vector_hydration_error.rs:71:5:
-malformed canonical row must not yield incomplete search: Ok(SearchResult { projection_cursor: 1, soft_fallback: None, results: [], explanation: None })
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-error: test failed, to rerun pass `-p fathomdb-engine --test slice135_vector_hydration_error`

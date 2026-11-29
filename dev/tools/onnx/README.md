@@ -49,7 +49,8 @@ export host. (Point the script at an alternate cache root with `HF_HUB_CACHE`.)
 
 Use a disposable owned CPython 3.12 environment on Linux x86_64. The
 [export requirements](export-requirements.txt) pin the compatible CPU Torch
-2.4.1, Transformers 4.44.2, NumPy and ONNX wheels by hash. From the checkout root:
+2.15.0+cpu, Transformers 5.24.1, NumPy 2.5.5, and ONNX 1.23.2 wheels by hash.
+From the checkout root:
 
 ```sh
 export_scratch="$(mktemp -d)"
@@ -62,9 +63,7 @@ export_python="$export_scratch/venv/bin/python"
 
 Verify the exact trusted local snapshot revision and the model, config and
 tokenizer hashes recorded in the Candle loader before using this toolchain.
-Use only the pinned `model.safetensors` weights. The pinned Torch version
-precedes the fix for its unsafe pickle-loading path. See the
-[PyTorch advisory](https://github.com/pytorch/pytorch/security/advisories/GHSA-53q9-r3pm-6pq6).
+Use only the pinned `model.safetensors` weights.
 
 ## Run
 

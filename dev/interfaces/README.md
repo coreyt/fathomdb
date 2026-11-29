@@ -1,3 +1,7 @@
+---
+status: ACTIVE
+---
+
 # Interface Contracts
 
 ## Purpose

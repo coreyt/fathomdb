@@ -133,7 +133,7 @@ upper bounds are 9.50 ms p50 and 44.25 ms p99 with shipped reader defaults.
 The [selection receipt](../../../experiments/runs/scale-02-fts-selection-20260822T1859Z-946ebdc2/record.json)
 recommended `rank_default`. The HITL approved that recommendation and its
 production landing as `seq-265` in the program decision ledger. The
-[result summary](../2026-08-22-scale-02-fts-followup-result.md) records the
+result summary records the
 results and trade-offs, and the
 [approved v2 configuration](../../../experiments/configs/scale-02/a0-envelope.v2.json)
 pins the production runtime.
@@ -162,15 +162,15 @@ hypotheses may be frozen after those baselines are analyzed and before their
 25k/40k/50k cells run.
 
 That continuation is complete. The
-[result](../2026-08-22-scale-02-scale-extension-result.md) and
+result and
 [hypothesis receipt](../../../experiments/runs/scale-02-scale-hypotheses-20260822T2328Z-55ce25d2/record.json)
 record the configured-as-is baselines and both frozen hypotheses. No tested
 profile passes at 50k. A
-[third off-shoot](../2026-08-22-scale-02-rank-boundary-result.md) completed its
+third off-shoot completed its
 two-factor test of streamed BM25 boundary-tie completion under default and
 mmap128 readers. Both streamed cells pass through 50k with exact ordered
 top-100 and top-10 equivalence. The registered selector recommends shipped
 reader defaults. HITL `seq-268` approves `stream_default` as the production FTS
 path and retains the no-mmap decision. The production code is landed and
 code-verified without a confirming benchmark; see the
-[implementation note](../2026-08-23-scale-02-stream-default-implementation.md).
+implementation note.

@@ -25,7 +25,6 @@
 #
 # At Slice 30 landing: 35 files listed, 105 tracked *.sh files covered, 344
 # SC2312 findings outstanding. Closing them is follow-up FUP-SHELLCHECK-2.
-dev/corpus-survey/enumerate-corpora.sh
 dev/tools/mermaid/test-render-mermaid.sh
 scripts/check-board-currency.sh
 scripts/check-ledgers.sh
@@ -42,13 +41,11 @@ scripts/repo-prune/bin/memory-clarity.sh
 scripts/repo-prune/bin/memory-prune-verify.sh
 scripts/set-version.sh
 scripts/snapshot-tree.sh
-scripts/steward-orient.sh
 scripts/tests/test_cargo_publish_if_new.sh
 scripts/tests/test_check_design_refs.sh
 scripts/tests/test_check_governed_surface_pin.sh
 scripts/tests/test_check_transcript_hygiene.sh
 scripts/tests/test_ci_rust_workspace_gate.sh
-scripts/tests/test_commission_manifest.sh
 scripts/tests/test_idempotent_republish.sh
 scripts/tests/test_release_version_surfaces.sh
 scripts/tests/test_release_workflow_scope.sh
@@ -56,6 +53,5 @@ scripts/tests/test_rust_workspace_gate.sh
 scripts/tests/test_seat_path_guard.sh
 scripts/tests/test_set_version.sh
 scripts/tests/test_shell_pipefail_guards.sh
-scripts/tests/test_steward_orient.sh
 scripts/tests/test_ts_cache_coverage_split.sh
 scripts/tests/test_verify_embedder_api_no_drift.sh

@@ -5,7 +5,7 @@
 # ---------------------------------------------------------------------------
 # THE MEASURED FAILURE
 # ---------------------------------------------------------------------------
-# At the Slice 22 commission, `scripts/commission-manifest.sh 0.8.20 22` exited 1:
+# At the Slice 22 commission, the legacy commission manifest exited 1:
 #     ZERO design docs matched 0.8.20 Slice 22 (tokens: TC-67, TC-68, R-20-VC)
 # — its TC-37 vacuous-pass guard, working exactly as designed, refusing to emit a
 # brief whose required-reading list would be empty.
@@ -69,16 +69,11 @@
 # individually instead, so the set can only shrink by accident and can only grow
 # by a deliberate edit here.
 #
-# NO TOKEN DERIVATION OF ITS OWN. This check DRIVES `commission-manifest.sh` and
-# reads its coverage report; it never re-derives what a slice's tokens are.
-# TC-100 is the standing proof that the matching rule is subtle (`"C-1" in
-# "TC-15"` is True, which once padded Slice 15's required reading to eighteen
-# documents), and two tools disagreeing about a slice's design coverage would be
-# worse than either alone. The one thing this file must reproduce — the
-# whole-token boundary, for curated documents the manifest's walker never reads —
-# is asserted to be byte-identical to the manifest's at every run, and the check
-# REFUSES TO RUN if it has changed (TC-37: a gate that cannot run must not report
-# a pass).
+# SELF-CONTAINED SCANNER (G1-01, 0.8.33). This check owns `DESIGN_ROOTS`,
+# `slice_tokens()`, and the TC-100 whole-token boundary matcher directly without
+# relying on the retired Steward/manifest tooling. Default sweeps scope to active
+# releases (skipping closed historical release-state files); an explicit
+# `--release` or `--slice` still inspects any named release.
 #
 # ---------------------------------------------------------------------------
 # `--staged-only` JUDGES THE INDEX, NOT THE WORKING TREE
@@ -98,12 +93,7 @@
 #
 # SO THE SWEEP RUNS OVER A SNAPSHOT OF THE INDEX. `git checkout-index --all
 # --prefix` materialises exactly the bytes `git commit` is about to write into a
-# throwaway tree, and the manifest is driven THERE. Measured before it was built,
-# because the whole approach depends on it: `commission-manifest.sh` needs git
-# for one thing only — `cd "$(git rev-parse --show-toplevel)"` — so an empty
-# `git init` in the snapshot is enough, and its output for a real slice is
-# BYTE-IDENTICAL to the worktree run. The manifest is NOT modified; byte-identity
-# is its safety argument and it stays intact. Cost: ~0.26s for 2121 files.
+# throwaway tree, and the self-contained sweep runs THERE.
 #
 # NO GIT WRITE, EVER — AND THAT IS A STRUCTURAL PROPERTY, NOT A PROMISE (TC-128)
 # This script invokes exactly four git commands, and every one of them is
@@ -368,7 +358,7 @@ if ! command -v python3 >/dev/null 2>&1; then
   exit 2
 fi
 
-ONLY_RELEASE="$ONLY_RELEASE" ONLY_SLICE="$ONLY_SLICE" python3 - <<'PY'
+ONLY_RELEASE="$ONLY_RELEASE" ONLY_SLICE="$ONLY_SLICE" STAGED_ONLY="$STAGED_ONLY" python3 - <<'PY'
 import glob
 import json
 import os
@@ -378,29 +368,34 @@ import sys
 
 ONLY_RELEASE = os.environ.get("ONLY_RELEASE") or ""
 ONLY_SLICE = os.environ.get("ONLY_SLICE") or ""
+STAGED_ONLY = os.environ.get("STAGED_ONLY") == "1"
 
-MANIFEST = "scripts/commission-manifest.sh"
 STATE_GLOB = "dev/plans/release-state-*.json"
+CLOSED_MARKER = "closed — historical record"
 
-# ---------------------------------------------------------------------------
-# THE FROZEN BASELINE EXEMPTION TABLE
-# ---------------------------------------------------------------------------
-# The two 0.8.20 baseline exceptions were retired when the Steward curated the
-# authoritative plan into their entries' `design_refs`. Keep the table empty:
-# any new uncovered token is a hard failure, including on landed history.
+# The three design-authority roots scanned for back-linked tokens (TC-94).
+DESIGN_ROOTS = ("dev/design", "dev/adr", "dev/interfaces")
+
+# Keep the exemption table empty: any new uncovered token in an active release
+# is a hard failure, including on landed slices.
 EXEMPTIONS = {}
 
-# ---------------------------------------------------------------------------
-# ANTI-DRIFT: the manifest's whole-token boundary, asserted not assumed.
-# ---------------------------------------------------------------------------
-# These two literals must appear verbatim in commission-manifest.sh's token_re().
-# They are the ONLY piece of the manifest's matching logic reproduced here, and
-# they are needed for exactly one job: deciding whether a CURATED document — one
-# the manifest's walker may never open — names a token. If the manifest's
-# boundary construction ever changes, this check would silently be answering a
-# different question from the tool whose report it consumes, so it stops.
+# Whole-token boundary matcher (TC-100): guards both leading and trailing edges
+# even for tokens starting with `#` (e.g. `#18` must not match `#180`, and `C-1`
+# must not match `TC-15`).
 LOOKBEHIND = r"(?<![0-9A-Za-z_])"
 LOOKAHEAD = r"(?![0-9A-Za-z_])"
+
+TOKEN_PATS = (
+    r"\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b",
+    r"\bTC-[0-9]+\b",
+    r"\bR-[0-9]+-[A-Za-z0-9]+\b",
+    r"\bC-[0-9]+\b",
+    r"\bAC-[0-9]+\b",
+    r"\bRUBRIC-[A-Za-z0-9]+\b",
+    r"\b[A-Z]{2,}-[0-9]+\b",
+    r"(?<![0-9A-Za-z_])#[0-9]{2,}(?![0-9A-Za-z_])",
+)
 
 
 def die(lines, code=2):
@@ -414,94 +409,82 @@ def read(path):
         return fh.read()
 
 
-if not os.path.isfile(MANIFEST):
-    die(["FAIL check-design-refs: `%s` is missing. This check reads that tool's" % MANIFEST,
-         "  coverage report; with no tool there is nothing to check, and exiting 0",
-         "  would vouch for nothing (TC-37)."])
-
-MANIFEST_SRC = read(MANIFEST)
-for literal, role in ((LOOKBEHIND, "leading"), (LOOKAHEAD, "trailing")):
-    if literal not in MANIFEST_SRC:
-        die(["FAIL check-design-refs: the manifest's %s whole-token BOUNDARY literal" % role,
-             "  %r no longer occurs in `%s`." % (literal, MANIFEST),
-             "  This check reproduces that boundary to test CURATED documents the",
-             "  manifest's walker never opens. If the two constructions DRIFT, the check",
-             "  answers a different question from the report it consumes — so it refuses",
-             "  to run rather than pass on a guess (TC-37, TC-100).",
-             "  Fix: update LOOKBEHIND/LOOKAHEAD in scripts/check-design-refs.sh in the",
-             "  same commit that changes commission-manifest.sh's token_re()."])
-
-m = re.search(r"^DESIGN_ROOTS\s*=\s*\(([^)]*)\)", MANIFEST_SRC, re.M)
-if not m:
-    die(["FAIL check-design-refs: cannot find `DESIGN_ROOTS = (...)` in `%s`." % MANIFEST,
-         "  The scanned-roots bound is what decides whether a curated document is",
-         "  reachable by the scan at all; guessing it would misreport coverage."])
-DESIGN_ROOTS = tuple(re.findall(r'"([^"]+)"', m.group(1)))
-if not DESIGN_ROOTS:
-    die(["FAIL check-design-refs: `DESIGN_ROOTS` in `%s` parsed as EMPTY." % MANIFEST])
-
-
 def token_re(tok):
-    """The manifest's whole-token matcher, boundaries asserted above.
-
-    Spelled out rather than written `\\b` for the same reason token_re() is:
-    a token may BEGIN with a non-word character (`#18`), where `\\b` asserts the
-    opposite of what is wanted.
-    """
     return re.compile(LOOKBEHIND + re.escape(tok) + LOOKAHEAD)
 
 
-def run_manifest(release, slice_no):
-    """Drive the manifest for one slice. Returns (rc, stdout, stderr)."""
+def slice_tokens(entry):
+    blob = "%s %s" % (entry.get("short") or "", entry.get("title") or "")
+    tokens = []
+    for pat in TOKEN_PATS:
+        for tok in re.findall(pat, blob):
+            if tok not in tokens:
+                tokens.append(tok)
+    return tokens
+
+
+def load_design_corpus():
+    docs = []
+    for root in DESIGN_ROOTS:
+        if not os.path.isdir(root):
+            continue
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames.sort()
+            for fname in sorted(filenames):
+                if fname.endswith(".md"):
+                    full = os.path.join(dirpath, fname)
+                    docs.append((full, read(full)))
+    return docs
+
+
+def board_is_closed(board_path):
+    if not os.path.isfile(board_path):
+        return False
+    with open(board_path, "r", encoding="utf-8", errors="replace") as fh:
+        head = "".join(fh.readline() for _ in range(15))
+    return CLOSED_MARKER in head.casefold()
+
+
+def active_states_from_filesystem(all_states):
+    active = []
+    for state_path in all_states:
+        try:
+            data = json.loads(read(state_path))
+        except (OSError, ValueError) as exc:
+            die(["FAIL check-design-refs: `%s` is not parseable as JSON: %s" % (state_path, exc)])
+        if isinstance(data.get("published"), dict):
+            continue
+        board = data.get("board") or ""
+        if board and board_is_closed(board):
+            continue
+        active.append(state_path)
+    return active
+
+
+def resolve_states(all_states):
+    if ONLY_RELEASE:
+        want = "dev/plans/release-state-%s.json" % ONLY_RELEASE
+        matched = [s for s in all_states if s == want]
+        if not matched:
+            die(["FAIL check-design-refs: no release-state file at `%s`." % want])
+        return matched
+
+    if STAGED_ONLY or not os.path.isfile("scripts/release-current.py"):
+        return active_states_from_filesystem(all_states)
+
     proc = subprocess.run(
-        ["bash", MANIFEST, release, str(slice_no)],
-        capture_output=True, text=True, check=False)
-    return proc.returncode, proc.stdout, proc.stderr
-
-
-TOKENS_RE = re.compile(
-    r"^\s*Selected by the slice's OWN tokens from the state file:\s*(.*?)\s*$", re.M)
-UNMATCHED_RE = re.compile(
-    r"^\s*->\s*NO design doc mentions:\s*(.*?)\.\s*That part", re.M)
-ZERO_RE = re.compile(r"ZERO design docs matched .*? \(tokens:\s*(.*?)\)\.")
-
-
-def split_tokens(blob):
-    return [t.strip() for t in blob.split(",") if t.strip()]
-
-
-def coverage(release, slice_no):
-    """(all_tokens, uncovered_by_scan) as the MANIFEST reports them.
-
-    Two shapes. Exit 0: the manifest lists the slice's tokens and, per token,
-    the ones nothing mentions. Exit 1 with the vacuous-pass message: the design
-    tier is empty by both routes, so EVERY token is uncovered — and that is the
-    Slice 22 case verbatim, so it must be read rather than treated as a crash.
-    """
-    rc, out, err = run_manifest(release, slice_no)
-    if rc == 0:
-        tm = TOKENS_RE.search(out)
-        if tm is None:
-            die(["FAIL check-design-refs: `%s %s %s` exited 0 but printed no token line."
-                 % (MANIFEST, release, slice_no),
-                 "  The report this check reads has changed shape; it will not guess at",
-                 "  coverage from a report it no longer understands (TC-37)."])
-        tokens = split_tokens(tm.group(1))
-        um = UNMATCHED_RE.search(out)
-        return tokens, (split_tokens(um.group(1)) if um else [])
-    zm = ZERO_RE.search(err) or ZERO_RE.search(out)
-    if zm:
-        tokens = split_tokens(zm.group(1))
-        # "none derived" is the manifest's wording for a slice whose short/title
-        # yield no token at all. There is then no id to demand a back-link for.
-        if tokens == ["none derived"]:
-            tokens = []
-        return tokens, list(tokens)
-    die(["FAIL check-design-refs: `%s %s %s` failed for a reason that is NOT a design"
-         % (MANIFEST, release, slice_no),
-         "  coverage gap (rc=%d). The gate cannot judge coverage while the manifest" % rc,
-         "  itself is broken, and a pass here would be vacuous (TC-37). Its output:",
-         *("    " + ln for ln in (err or out).splitlines()[:20])])
+        [sys.executable, "scripts/release-current.py"],
+        capture_output=True, text=True, check=False,
+    )
+    if proc.returncode != 0:
+        die(["FAIL check-design-refs: `scripts/release-current.py` failed (rc=%d):" % proc.returncode,
+             *("    " + ln for ln in (proc.stderr or proc.stdout).splitlines()[:20])])
+    active = []
+    for line in proc.stdout.splitlines():
+        parts = line.split("\t")
+        if len(parts) >= 3 and parts[2].strip():
+            active.append(parts[2].strip())
+    return active
 
 
 def curated_refs(entry):
@@ -510,13 +493,6 @@ def curated_refs(entry):
 
 
 def curated_hit(refs, tok):
-    """The first curated document that whole-token names `tok`, or None.
-
-    This is remedy (b) made real. `design_refs` reaches ANYTHING in the
-    checkout, including tiers the manifest's walker does not cover, so a curated
-    document can carry a token the scan could never have seen. Without this the
-    check would false-positive on exactly the slices `design_refs` was built for.
-    """
     rx = token_re(tok)
     for path in refs:
         if os.path.isfile(path) and rx.search(read(path)):
@@ -524,17 +500,18 @@ def curated_hit(refs, tok):
     return None
 
 
-states = sorted(glob.glob(STATE_GLOB))
-if not states:
+all_states = sorted(glob.glob(STATE_GLOB))
+if not all_states:
     die(["FAIL check-design-refs: ZERO release-state files under %s." % STATE_GLOB,
          "  The sweep loop never ran, so exiting 0 would vouch for nothing (TC-37)."])
 
-if ONLY_RELEASE:
-    want = "dev/plans/release-state-%s.json" % ONLY_RELEASE
-    states = [s for s in states if s == want]
-    if not states:
-        die(["FAIL check-design-refs: no release-state file at `%s`." % want])
+states = resolve_states(all_states)
+if not states:
+    print("check-design-refs: 0 active release(s) — skipped %d closed historical release-state file(s)."
+          % len(all_states))
+    sys.exit(0)
 
+corpus = load_design_corpus()
 problems = []
 checked_slices = 0
 checked_tokens = 0
@@ -556,7 +533,12 @@ for state_path in states:
         slice_no = entry.get("slice")
         if ONLY_SLICE and str(slice_no) != str(ONLY_SLICE):
             continue
-        tokens, uncovered = coverage(release, slice_no)
+        tokens = slice_tokens(entry)
+        uncovered = []
+        for tok in tokens:
+            rx = token_re(tok)
+            if not any(rx.search(text) for _, text in corpus):
+                uncovered.append(tok)
         refs = curated_refs(entry)
         checked_slices += 1
         checked_tokens += len(tokens)
@@ -582,9 +564,6 @@ for state_path in states:
         lines.append(head)
         lines.extend(resolved)
 
-# A stale exemption is not a failure — removing coverage debt must never be the
-# thing that turns the tree red — but it must be LOUD, or the table silently
-# accretes rows nobody can justify and stops meaning anything.
 stale = sorted(set(EXEMPTIONS) - used_exemptions)
 for rel, sl, tok in stale:
     lines.append(
@@ -619,28 +598,12 @@ if problems:
             out.append("    * the ladder entry carries no `design_refs`.")
     out += [
         "",
-        "  A requirement id minted with no design of record is how a slice gets",
-        "  commissioned on a required-reading list that is empty (the manifest's TC-37",
-        "  hard failure, e.g. Slice 22) or thin but plausible-looking (Slice 21). Close",
-        "  it NOW, while the knowledge is in hand — that is the whole point of firing at",
-        "  mint time.",
-        "",
         "  TWO WAYS TO FIX IT, in preference order:",
         "    1. BACK-LINK the id: name it in the design document the leg actually",
         "       depends on, under one of %s, so the" % ", ".join("`%s/`" % r for r in DESIGN_ROOTS),
-        "       manifest's own selector finds it. Prefer this when the document is a",
-        "       live design of record you are editing anyway.",
+        "       design-refs scanner finds it.",
         "    2. CURATE `design_refs` on the ladder entry in the release-state file,",
-        "       naming the document(s) to read — the route for a reserved-gap id whose",
-        "       design predates it, and the only route to a document outside the scanned",
-        "       roots or to a byte-pinned contract that can never be back-linked. The",
-        "       cited document must NAME the token; a citation that does not is a",
-        "       reading list, not coverage.",
-        "",
-        "  If NEITHER is possible — a landed slice whose ids postdate its design and",
-        "  whose state file is not yours to edit — add an explicitly justified row to",
-        "  EXEMPTIONS in scripts/check-design-refs.sh. That is a deliberate, reviewable",
-        "  edit, never a silent skip, and never a blanket 'this slice is LANDED'.",
+        "       naming the document(s) to read; the cited document must NAME the token.",
     ]
     die(out, code=1)
 PY

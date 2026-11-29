@@ -57,8 +57,8 @@ metric dev_all "all_under dev";                 DEV_ALL_C=$_CNT;  DEV_ALL_B=$_BY
 metric dev_md  "md_under dev";                   DEV_MD_C=$_CNT;   DEV_MD_B=$_BYTES;  DEV_MD_T=$_TOK
 
 # --- 2. live paths vs archive -------------------------------------------
-metric live_md "md_under dev | grep -v '^dev/archive/'";  LIVE_MD_C=$_CNT;  LIVE_MD_B=$_BYTES;  LIVE_MD_T=$_TOK
-metric arch_md "md_under dev | grep '^dev/archive/'";      ARCH_MD_C=$_CNT;  ARCH_MD_B=$_BYTES
+metric live_md "md_under dev | grep -v '^dev/archive/' || true";  LIVE_MD_C=$_CNT;  LIVE_MD_B=$_BYTES;  LIVE_MD_T=$_TOK
+metric arch_md "md_under dev | grep '^dev/archive/' || true";      ARCH_MD_C=$_CNT;  ARCH_MD_B=$_BYTES
 
 # --- 3. runs/ ledger zone by type ---------------------------------------
 RUNS=dev/plans/runs
@@ -282,31 +282,39 @@ _sc_add() { # $1 = item label, $2 = newline-separated paths
   _SC_LAST="$c"
 }
 
-_sc_add entry "$(steward_entry_files)"
-[ "$_SC_LAST" -gt 0 ] || STEWARD_UNRESOLVED="${STEWARD_UNRESOLVED}entry "
+if [ -f "$STEWARD_HANDOFF" ]; then
+  _sc_add entry "$(steward_entry_files)"
+  [ "$_SC_LAST" -gt 0 ] || STEWARD_UNRESOLVED="${STEWARD_UNRESOLVED}entry "
 
-STEWARD_ITEMS="$(steward_item_numbers)"
-[ -n "$STEWARD_ITEMS" ] || STEWARD_UNRESOLVED="${STEWARD_UNRESOLVED}§3-has-no-numbered-items "
-for _i in $STEWARD_ITEMS; do
-  _sc_add "3.$_i" "$(steward_item_files "$_i")"
-  # An item with NO path-like token (item 2 = git commands) legitimately names
-  # no file — derived from the body, not from a hardcoded exemption list.
-  STEWARD_UNRESOLVED="${STEWARD_UNRESOLVED}$(steward_item_dead_tokens "$_i")"
-done
-STEWARD_ROWS="${STEWARD_ROWS%,\\n}"
+  STEWARD_ITEMS="$(steward_item_numbers)"
+  [ -n "$STEWARD_ITEMS" ] || STEWARD_UNRESOLVED="${STEWARD_UNRESOLVED}§3-has-no-numbered-items "
+  for _i in $STEWARD_ITEMS; do
+    _sc_add "3.$_i" "$(steward_item_files "$_i")"
+    # An item with NO path-like token (item 2 = git commands) legitimately names
+    # no file — derived from the body, not from a hardcoded exemption list.
+    STEWARD_UNRESOLVED="${STEWARD_UNRESOLVED}$(steward_item_dead_tokens "$_i")"
+  done
+  STEWARD_ROWS="${STEWARD_ROWS%,\\n}"
 
-# De-duplicate: a file named by two items is read once, so count it once.
-STEWARD_UNIQ=$(printf '%s\n' "$STEWARD_ALL" | grep -v '^$' | sort -u || true)
-STEW_C=$(printf '%s\n' "$STEWARD_UNIQ" | grep -c . || true)
-STEW_B=$(printf '%s\n' "$STEWARD_UNIQ" | bytes_of)
-STEW_T=$(est_tokens "$STEW_B")
-STEW_OVER=$( [ "$STEW_T" -gt "$STEWARD_CEILING" ] && echo true || echo false )
+  # De-duplicate: a file named by two items is read once, so count it once.
+  STEWARD_UNIQ=$(printf '%s\n' "$STEWARD_ALL" | grep -v '^$' | sort -u || true)
+  STEW_C=$(printf '%s\n' "$STEWARD_UNIQ" | grep -c . || true)
+  STEW_B=$(printf '%s\n' "$STEWARD_UNIQ" | bytes_of)
+  STEW_T=$(est_tokens "$STEW_B")
+  STEW_OVER=$( [ "$STEW_T" -gt "$STEWARD_CEILING" ] && echo true || echo false )
 
-if [ -n "$STEWARD_UNRESOLVED" ]; then
-  echo "context-clarity: FAIL — steward §3 item(s) resolved to no files: $STEWARD_UNRESOLVED" >&2
-  echo "  (§3 of $STEWARD_HANDOFF changed shape, or a named file moved.)" >&2
-  echo "  A silently-partial cold-start measurement is worse than none — refusing to write." >&2
-  exit 3
+  if [ -n "$STEWARD_UNRESOLVED" ]; then
+    echo "context-clarity: FAIL — steward §3 item(s) resolved to no files: $STEWARD_UNRESOLVED" >&2
+    echo "  (§3 of $STEWARD_HANDOFF changed shape, or a named file moved.)" >&2
+    echo "  A silently-partial cold-start measurement is worse than none — refusing to write." >&2
+    exit 3
+  fi
+else
+  STEWARD_ROWS='    {"item": "retired", "files": 0, "bytes": 0, "tokens_est": 0}'
+  STEW_C=0
+  STEW_B=0
+  STEW_T=0
+  STEW_OVER=false
 fi
 
 # --- 7. search signal-to-noise ------------------------------------------

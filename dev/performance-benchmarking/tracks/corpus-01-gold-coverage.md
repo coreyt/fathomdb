@@ -19,7 +19,7 @@ and provenance-preserving personal memory rather than LOCOMO retrieval alone?
 2. Human-review only the insufficient or ambiguous records, including the two
    supersession cases. Complete: both human reviewers judged both cases
    `insufficient_evidence`; see the
-   [result](../2026-08-23-corpus-01-supersession-human-review-result.md).
+   result.
 3. Maintain this corpus-to-claim coverage matrix and mark each row supported,
    limited, or unsupported; do not manufacture gold.
 

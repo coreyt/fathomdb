@@ -11,7 +11,7 @@
 //!    the full candidate-recall CDF runner. Seeds the frozen corpus into a
 //!    fresh temp engine, measures `found@K` for K ∈ {50,100,200,500,1000}
 //!    across all four retrieval arms and all gold query classes, writes
-//!    `dev/plans/runs/IR-C-recall-cdf.json` to the canonical path.
+//!    `tests/fixtures/IR-C-recall-cdf.json` to the canonical path.
 //!
 //! # Arms
 //! - `bm25_text`: content-OR FTS5 + bm25() ranking (direct SQLite seam)
@@ -63,7 +63,7 @@ fn ir_c_cdf_schema_shape() {
         eprintln!("[skip] repo_root() not found — schema test vacuously passes");
         return;
     };
-    let artifact = root.join("dev/plans/runs/IR-C-recall-cdf.json");
+    let artifact = root.join("tests/fixtures/IR-C-recall-cdf.json");
     if !artifact.exists() {
         eprintln!(
             "[skip] {} absent — schema test vacuously passes (artifact not yet generated)",
@@ -537,7 +537,7 @@ mod cdf_runner_impl {
         });
 
         // ── Write to canonical path ───────────────────────────────────────────
-        let out = root.join("dev/plans/runs/IR-C-recall-cdf.json");
+        let out = root.join("tests/fixtures/IR-C-recall-cdf.json");
         if let Some(p) = out.parent() {
             let _ = std::fs::create_dir_all(p);
         }

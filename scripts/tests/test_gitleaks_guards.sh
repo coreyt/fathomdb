@@ -61,10 +61,10 @@ if ! command -v gitleaks >/dev/null 2>&1; then
 fi
 
 for marker in \
-  'Slice 85 CE overlay contains only copied artifact-integrity digests' \
-  '^dev/plans/runs/0\.8\.25-slice-85/slice72-ce-manifest\.json$'; do
+  'Slice 72 CE tokenizer digest is artifact-integrity metadata' \
+  '^tests/fixtures/slice72-ce/ce-profile-manifest\.json$'; do
   if ! grep -Fq "$marker" "$CURRENT_CONFIG"; then
-    printf 'FAIL gitleaks current config lost the narrow Slice 85 CE overlay allowlist: %s\n' "$marker" >&2
+    printf 'FAIL gitleaks current config lost the narrow Slice 72 CE allowlist: %s\n' "$marker" >&2
     exit 1
   fi
 done

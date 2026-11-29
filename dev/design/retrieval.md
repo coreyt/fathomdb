@@ -11,17 +11,16 @@ status: ACTIVE
 
 This file owns how current retrieval mechanisms compose. Public request,
 response, and error spellings remain in `dev/interfaces/`; exact result-limit
-rules remain in [`retrieval-result-limits.md`](retrieval-result-limits.md); the
+rules are defined in [Result limits](#result-limits) below; the
 shared vector representation remains owned by [`vector.md`](vector.md).
 
 ## Proposed current/history isolation
 
-The [post-POC production design](current-history-search.md) proposes isolated
-current statistical corpora, explicit corrected-history/prior-belief semantics,
-and writer-owned validity-boundary refresh. It is not implemented or latency
-qualified. Its [follow-up POC proposal](../experiments/current-history-search/next-poc-plan.md)
-closes schema compatibility, cheap certification and historical resource/backend
-questions before production adoption. The live mechanisms below remain the
+The post-POC current/history isolation design (retired from `dev/design/` in
+0.8.33; retained in Git history) proposes isolated current statistical corpora,
+explicit corrected-history/prior-belief semantics, and writer-owned
+validity-boundary refresh. It is not implemented or latency qualified; its
+follow-up POC questions remain unshipped. The live mechanisms below remain the
 current contract.
 
 ## Pipeline and authority order
@@ -223,9 +222,8 @@ ranking and result identity remain unchanged.
 
 For hits scored by `execute_vector_arm` (`vector_rank.is_some()`, including
 vector-scored `TextEdge` `edge_fact` hits), `PerHitExplain` (`#[non_exhaustive]`,
-extending [`0.8.8-explain-and-telemetry-adr.md`](0.8.8-explain-and-telemetry-adr.md)
-§A.4 Q1 specifically for `vector_cosine` under `Gate1-D10` while keeping
-[`EP-13-raw-arm-scores.md`](mcp-adapter/engine-proposals/EP-13-raw-arm-scores.md)
+extending the historical 0.8.8 explain/telemetry ADR §A.4 Q1 specifically for
+`vector_cosine` under `Gate1-D10` while keeping EP-13
 `vector_distance`/`text_bm25` deferred) carries additive
 `vector_cosine: Option<f64>`, computed as finite `1.0 - vec_distance_cosine`
 clamped to `[-1.0, 1.0]` over uncentered f32 vectors in the same search snapshot
@@ -284,6 +282,34 @@ edge revisions to the originating normalized request and disclosure envelope.
 Resolution returns intrinsic artifact/source evidence; it never fabricates
 rank, contribution, or a complete path. Exact behavior is owned by
 [`ADR-0.8.26-exact-graph-artifact-evidence.md`](../adr/ADR-0.8.26-exact-graph-artifact-evidence.md).
+
+## Result limits
+
+Ranked retrieval exposes an explicit, bounded result cardinality (steward ledger
+`seq-245`, formerly `retrieval-result-limits.md`):
+
+- **Range & error contract:** Default is **10**; callers may request any integer
+  in **1..=100**. Zero, negative binding inputs, and values above 100 fail with
+  a typed invalid-argument error and are never silently clamped.
+- **In-scope ranked APIs:** Hybrid `search` (including filter, rerank, explain,
+  and read-view forms), `search_text_only`, `search_projected_text`, and the
+  `search_hits` returned by `search_expand` (via `search_limit`, default 10, max
+  100). `search_expand`'s per-root graph-neighbor hard cap remains **50**.
+- **Out-of-scope APIs:** Point reads, paginated operational-log reads,
+  `read_list`, `graph_neighbors`, validity-boundary reporting, and
+  caller-supplied `fused_rerank`.
+- **Engine & binding semantics:** Validation happens at the public boundary and
+  truncation runs *after* validity/metadata filtering, fusion, graph-arm, and
+  cross-encoder ranking so filtered rows never consume result budget. Hybrid
+  vector phase-2 rerank fanout is at least the requested limit (the internal
+  default floor `SEARCH_RERANK_LIMIT = 10` is not a public ceiling). Direct
+  `search_text_only` collects up to 100 post-filter node-body candidates plus
+  matching edge-body candidates, crediting each record once before deterministic
+  ranking and truncation, preserving ordered-prefix stability across increasing
+  limits for identical immutable selection, query, filter, and explicit
+  `valid_as_of`. Python exposes keyword-only `limit=10` / `search_limit=10`,
+  TypeScript exposes optional fields on options shapes, and Rust exposes default
+  and explicit-limit forms; exact spellings live in `dev/interfaces/`.
 
 ## Ownership boundaries
 

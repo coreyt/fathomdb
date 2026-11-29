@@ -278,7 +278,6 @@ CTL
     scripts/set-version.sh
     scripts/tests/test_check_design_refs.sh
     scripts/sbom-survey/smoke-install-run.sh
-    scripts/tests/test_steward_orient.sh
     scripts/tests/test_ts_cache_coverage_split.sh
     scripts/lint-design-status.sh
     scripts/lint-plans-status.sh

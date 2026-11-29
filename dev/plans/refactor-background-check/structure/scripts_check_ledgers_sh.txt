@@ -1,3 +1,0 @@
-# scripts/check-ledgers.sh  (273 LOC, class=shell, soft=200, hard=500)
-
-(no top-level items detected for this language)

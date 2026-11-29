@@ -9,7 +9,7 @@ MANIFEST="$TOOL_DIR/Cargo.toml"
 LOCKFILE="$TOOL_DIR/Cargo.lock"
 # Build into a fixed target dir: the binary executed below must be the one
 # just built, whatever CARGO_TARGET_DIR the caller exports.
-TARGET_DIR="$TOOL_DIR/target"
+TARGET_DIR="$REPO_ROOT/target/module-boundary-gate"
 BINARY="$TARGET_DIR/debug/fathomdb-module-boundary-gate"
 CARGO_BIN="${FATHOMDB_MODULE_BOUNDARY_CARGO:-cargo}"
 newer_source="$(find "$TOOL_DIR/src" -type f -name '*.rs' -newer "$BINARY" -print -quit 2>/dev/null || true)"

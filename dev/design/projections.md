@@ -120,3 +120,38 @@ Terminal failure audit is distinct from current pending selection. Restart does
 not silently retry exhausted failures; explicit regenerate remains the operator
 path, with the provider-free dense-rebuild limitation documented by the embedder
 owner. Generation and membership are revalidated before publication.
+
+## Nested-source projections
+
+Declared projections may extract scalar values from nested paths inside a node's
+canonical JSON body (steward ledger `seq-242` / `b15-nested-source-projections`,
+successor to
+[OPP-12/C-1 converged contract](record-lifecycle-protocol/OPP-12-C1-converged-contract.md),
+formerly `nested-source-projections.md`):
+
+- **Declaration & path grammar:** `ProjectionSpec` accepts an additive `source:
+  Path([...])` of ordered literal JSON object-member segments (not JSONPath).
+  Each segment is non-empty and forbids `"`, `\`, and ASCII control characters
+  so it encodes safely into SQLite's quoted-member JSON path form. Omitted
+  `source` retains direct top-level lookup.
+- **Scalar extraction & type-collapsed equality:** Each declared source yields
+  at most one terminal JSON scalar encoded in canonical text (verbatim strings,
+  SQLite `CAST AS TEXT` decimals, `true`/`false`). Missing paths or `null`
+  produce no row and match no equality predicate. Terminal objects or arrays
+  fail with a typed `WriteValidation` error and roll back the write or
+  `configure_projections` transaction. HITL (2026-08-04) explicitly accepts
+  type-collapsed canonical-text equality (`"1"` and `1` compare equal).
+- **Public query surface:** `SearchFilter.attributes` (`Vec<(String, String)>`
+  and Python/TS ordered-pair equivalents) applies an AND of existential equality
+  predicates over `Filterable` projections; converting a `SearchFilter` with
+  attributes into the unified `Filter` grammar fails with `InvalidFilter`.
+  `search_projected_text` performs lexical FTS5 search over one `Searchable`
+  projection (`-bm25` score, `branch=Text`, `soft_fallback=None`, ordered by
+  `bm25` ascending then `write_cursor` ascending) under standard validity,
+  lifecycle, and attribute filters. The projection name—never a raw body path—is
+  the public query key.
+- **Lifecycle & compatibility:** Derived attribute, property, and property-FTS
+  rows are replaced transactionally on write and cleaned up on rewrite, delete,
+  purge, erasure, and reconfiguration. Changing a registered `source` requires
+  an explicit drop; new declarations use additive schema metadata and backfill
+  inside `configure_projections` without rewriting canonical bodies.

@@ -10,7 +10,7 @@ Start here for future work. This document consolidates the active release
 schedule, draft scopes, experimental review checkpoints, and explicitly
 preserved backlog into one readable map.
 
-The [product hygiene roadmap](hygeine-roadmap.md) tracks cross-release
+The [product hygiene roadmap](hygiene-roadmap.md) tracks cross-release
 correctness, quality, performance and qualification risks separately from
 this release schedule.
 
@@ -108,10 +108,10 @@ Constraints:
 ## 0.8.28 proposed scope
 
 The source of record is
-[`plans/0.8.28-draft-scope.md`](plans/0.8.28-draft-scope.md). D28-01 to D28-07
+`plans/0.8.28-draft-scope.md`. D28-01 to D28-07
 are caller-selected advanced reads. D28-08 is owner-placed Tegra pool work;
 D28-09 to D28-12 are the four owner-placed items from the
-[product hygiene roadmap](hygeine-roadmap.md#open-risk-register).
+[product hygiene roadmap](hygiene-roadmap.md#open-risk-register).
 The owner placed filtered direct body FTS in 0.8.28 as D28-14 on 2026-10-13.
 Automatic routing is outside this scope; default changes require their own
 reviewed contracts and gates.
@@ -119,12 +119,12 @@ reviewed contracts and gates.
 Owner update (2026-11-03): the [live release plan](plans/plan-0.8.28.md) and
 [release state](plans/release-state-0.8.28.json) govern current allocation rather
 than the older candidate intake below. Slice 81's erasure-availability POC is
-complete; its [results](experiments/erasure-availability/RESULTS.md) do not qualify
-a production erasure fix or SLA. The approved [CH1 plan](plans/ch1-production-erasure-plan.md)
+complete; its results do not qualify
+a production erasure fix or SLA. The approved CH1 plan
 is assigned to Slice 82 (physical correctness/native cost) and Slice 83
 (resumability/availability), then Slice 90. HITL resolved the original end-of-83 contract/API decision on 2026-11-04 by
 approving [explicit maintenance](design/explicit-maintenance-erasure/contract.md)
-and assigning [Slice 85](plans/0.8.28/features/slice-85/plan.md), then 90.
+and assigning Slice 85, then 90.
 Queued eligibility remains unchanged until maintenance; the approved fresh-store
 format revision/API are not implemented yet and introduce no numerical deadline.
 
@@ -150,7 +150,7 @@ format revision/API are not implemented yet and introduce no numerical deadline.
 The owner ruled on 2026-10-05 that 0.8.27 ships the aarch64-Linux synchronous
 CUDA allocation fallback with early `cuInit` and no memory pool, and that
 0.8.28 evaluates a pool against it. The
-[study plan](plans/0.8.28/prework/tegra-cuda-memory-pool-study.md) defines the
+study plan defines the
 evidence. As of 2026-10-07, Phases 0–4 are complete on branch
 `archive/0.8.28-tegra-pool-study-2026-10-07`. On the AGX Orin 64 GB the private pool created
 at first use passed the allocation, release, cap and performance gates (steady
@@ -169,7 +169,7 @@ D28-08 and ruled:
 - an upstream cudarc PR for the pool primitive is a goal, with every vendored
   patch item tracked to an upstream status and removal path.
 
-The [draft scope](plans/0.8.28-draft-scope.md#d28-08-tegra-private-cuda-memory-pool)
+The draft scope
 holds the full rulings.
 
 ## 0.8.30 backlog (historical — completed in `v0.8.30`)
@@ -200,7 +200,7 @@ private CUDA pool from returning to zero reserved.
 ## Experimental review checkpoints
 
 The governing inventory is
-[`plans/0.8.29-0.8.33-experimental-review-schedule.md`](plans/0.8.29-0.8.33-experimental-review-schedule.md).
+`plans/0.8.29-0.8.33-experimental-review-schedule.md`.
 A checkpoint may authorize a preregistered experiment, move it, or Park it.
 Product promotion still requires requirements, acceptance criteria, design,
 TDD, and verification.
@@ -216,20 +216,20 @@ correctness, groundedness, attribution, latency, lifecycle, or accepted-default
 regression.
 
 **Placed experiments (owner ruling 2026-10-18), from the agent-access work
-([`design/agent-access/README.md`](design/agent-access/README.md)):**
+(`design/agent-access/README.md`):**
 
 - **Coalescing concurrent work.** Test whether running identical concurrent
   calls once (single-flight), or batching a burst's query embeddings on the
   GPU, pays for itself after the admission queue lands. Today a query embedding
   takes about 10 ms, so neither is the known bottleneck. See
-  [`design/agent-access/queue-manager-research.md`](design/agent-access/queue-manager-research.md)
+  `design/agent-access/queue-manager-research.md`
   § 10, question 4.
 - **Hints sidecar default for the SDK.** Hints are on by default for MCP;
   opt-in SDK `hints` (`default = false`) landed in `0.8.31` Slice 50 across
   Rust, Python, and TypeScript (`search`, `search_frozen`, and
   `EvidenceSearchRequestV1`). Measure whether SDK callers benefit from changing
   the default from `false`. See
-  [`design/agent-access/hints-sidecar.md`](design/agent-access/hints-sidecar.md)
+  `design/agent-access/hints-sidecar.md`
   § 10, question 3.
 
 - **MCP compact text block (owner ruling 2026-10-21; implementation placed
@@ -237,12 +237,12 @@ regression.
   `text` sends results as a compact text block without `structuredContent`,
   and counts only that block against the budget. Depends on agent-access
   Block 1. Design and review gate:
-  [`design/agent-access/compact-text-block.md`](design/agent-access/compact-text-block.md).
+  `design/agent-access/compact-text-block.md`.
 
 - **Re-check the overflow-chunking triggers** (owner ruling 2026-10-19).
   Overflow chunking (option C) is parked until a trigger fires. Check each
   trigger in
-  [`design/long-record-embedding.md`](design/long-record-embedding.md)
+  `design/long-record-embedding.md`
   § 7.2 and promote C if one has.
 
 **Placed work, not a checkpoint (owner ruling 2026-10-07):** make FathomDB
@@ -286,7 +286,7 @@ Engine-known `all_required` / `any_surviving` liveness grammar remain deferred
 beyond 0.8.26. Future allocation requires approval. See
 [`design/fathomdb-data-plane-architecture-v2.md`](design/fathomdb-data-plane-architecture-v2.md)
 and
-[`design/0.8.x-after-0.8.25-design-notes.md`](design/0.8.x-after-0.8.25-design-notes.md).
+`design/0.8.x-after-0.8.25-design-notes.md`.
 
 ### Governed-surface candidates
 
@@ -300,7 +300,7 @@ and remain wanted but unscheduled:
 - a 50-result cap for `graph.neighbors`.
 
 Their historical design context is in
-[`plans/plan-0.8.15.md`](plans/plan-0.8.15.md). Each public addition requires a
+`plans/plan-0.8.15.md`. Each public addition requires a
 governed-surface allowlist change and explicit sign-off.
 
 ### Independent evaluation backlog
@@ -314,10 +314,10 @@ governed-surface allowlist change and explicit sign-off.
   has no release allocation.
 - **Fixture-scoped scale characterization:** preserve and, when commissioned,
   resume the 0.8.23 V2 runner/validator design in
-  [`design/0.8.23-scale-characterization-v2.md`](design/0.8.23-scale-characterization-v2.md).
+  `design/0.8.23-scale-characterization-v2.md`.
 
 The EXP-C/D/E source context is
-[`plans/plan-0.8.17.md`](plans/plan-0.8.17.md); the retired release itself is
+`plans/plan-0.8.17.md`; the retired release itself is
 not being revived.
 
 ### Runtime, connection, and read-performance backlog
@@ -364,11 +364,11 @@ Requested by the owner; no release slot yet.
   match position: the match-centred snippet design has to fall back to the
   start of the record for them. With chunks, the matching chunk is the
   natural snippet anchor and that fallback becomes temporary. See
-  [`design/agent-access/match-centred-snippets.md`](design/agent-access/match-centred-snippets.md)
+  `design/agent-access/match-centred-snippets.md`
   § 3.4 and § 10, question 5, and engine proposal
-  [`design/mcp-adapter/engine-proposals/EP-17-match-centred-snippets.md`](design/mcp-adapter/engine-proposals/EP-17-match-centred-snippets.md).
+  `design/mcp-adapter/engine-proposals/EP-17-match-centred-snippets.md`.
   - Findings (2026-10-18), in
-    [`design/long-record-embedding.md`](design/long-record-embedding.md):
+    `design/long-record-embedding.md`:
     - Session- and document-level records put 19–37 % of gold past the cut;
       turn-level records put almost none there.
     - A preregistered, paired probe moved gold across the cut. The vector
@@ -389,20 +389,20 @@ These records preserve future work but do not override the release map.
   decomposition moved to the 0.8.27 plan. The original 0.9.0 proposal remains
   historical rationale; unrelated CLI/test splits and duplication cleanup stay
   unscheduled. See
-  [`design/0.9.0-readability-refactor-proposal.md`](design/0.9.0-readability-refactor-proposal.md).
+  `design/0.9.0-readability-refactor-proposal.md`.
 - **Multi-field and recursive-payload FTS:** multi-field FTS, per-kind
   tokenizers, and related precision controls remain deferred to at least 0.9.x;
   they are not a hidden 0.8.x commitment. See
-  [`design/0.5.1x0.8.11.2/20-multifield-fts-design.md`](design/0.5.1x0.8.11.2/20-multifield-fts-design.md)
+  `design/0.5.1x0.8.11.2/20-multifield-fts-design.md`
   and
-  [`design/0.5.1x0.8.11.2/30-perkind-tokenizer-fts-design.md`](design/0.5.1x0.8.11.2/30-perkind-tokenizer-fts-design.md).
+  `design/0.5.1x0.8.11.2/30-perkind-tokenizer-fts-design.md`.
 - **1–2M-chunk vector scaling:** the open decision is whether that scale is a
   near-term consumer need. If it is, run the E1 overhead-attribution experiment
   before considering a packed/SIMD exact-scan kernel. See
-  [`design/1-2M-chunk-scaling-DECISION-BRIEF.md`](design/1-2M-chunk-scaling-DECISION-BRIEF.md).
+  `design/1-2M-chunk-scaling-DECISION-BRIEF.md`.
 - **ANN indexing:** tracked, not started, and explicitly targeted post-1.0 and
   before 2.1. HNSW, IVF, and DiskANN are candidates to evaluate when the slice
-  opens. See [`design/ann-index-vec0.md`](design/ann-index-vec0.md).
+  opens. See `design/ann-index-vec0.md`.
 - **Cross-release operational proposals:** CI/CD redesign, downstream consumer
   roadmap alignment, memory-tier and expiry policy, and preservation-first
   worktree/branch consolidation remain proposal records. The reviewed catalog

@@ -30,20 +30,6 @@ guard_version() {
   sed -n 's/^readonly PYRIGHT_VERSION="\([0-9][0-9.]*\)"$/\1/p' "$1"
 }
 
-lock_version() {
-  awk '
-    /^\[\[package\]\]$/ { in_pyright = 0 }
-    /^name = "pyright"$/ { in_pyright = 1; next }
-    in_pyright && /^version = "/ {
-      value = $0
-      sub(/^version = "/, "", value)
-      sub(/"$/, "", value)
-      print value
-      exit
-    }
-  ' "$1"
-}
-
 require_one() {
   local label="$1"
   local value="$2"
@@ -61,21 +47,18 @@ require_one() {
 
 check_consistent() {
   local root="$1"
-  local typecheck_pin dev_pin runtime_pin resolved_pin
+  local typecheck_pin dev_pin runtime_pin
   typecheck_pin="$(pin_for_extra "$root/src/python/pyproject.toml" typecheck)"
   dev_pin="$(pin_for_extra "$root/src/python/pyproject.toml" dev)"
   runtime_pin="$(guard_version "$root/scripts/agent-typecheck.sh")"
-  resolved_pin="$(lock_version "$root/src/python/uv.lock")"
 
   require_one 'pyproject typecheck Pyright exact pin' "$typecheck_pin"
   require_one 'pyproject dev Pyright exact pin' "$dev_pin"
   require_one 'agent-typecheck runtime PYRIGHT_VERSION guard' "$runtime_pin"
-  require_one 'uv.lock Pyright package version' "$resolved_pin"
 
-  if [ "$typecheck_pin" != "$dev_pin" ] || [ "$typecheck_pin" != "$runtime_pin" ] || \
-    [ "$typecheck_pin" != "$resolved_pin" ]; then
-    printf 'FAIL  Pyright version surfaces disagree: typecheck=%s dev=%s runtime=%s lock=%s\n' \
-      "$typecheck_pin" "$dev_pin" "$runtime_pin" "$resolved_pin" >&2
+  if [ "$typecheck_pin" != "$dev_pin" ] || [ "$typecheck_pin" != "$runtime_pin" ]; then
+    printf 'FAIL  Pyright version surfaces disagree: typecheck=%s dev=%s runtime=%s\n' \
+      "$typecheck_pin" "$dev_pin" "$runtime_pin" >&2
     return 1
   fi
 }
@@ -84,7 +67,6 @@ check_consistent "$REPO_ROOT"
 
 mkdir -p "$FIX/src/python" "$FIX/scripts"
 cp "$REPO_ROOT/src/python/pyproject.toml" "$FIX/src/python/pyproject.toml"
-cp "$REPO_ROOT/src/python/uv.lock" "$FIX/src/python/uv.lock"
 cp "$REPO_ROOT/scripts/agent-typecheck.sh" "$FIX/scripts/agent-typecheck.sh"
 
 assert_mutation_fails() {
@@ -109,8 +91,4 @@ sed -i 's/^readonly PYRIGHT_VERSION="[0-9][0-9.]*"$/readonly PYRIGHT_VERSION="9.
 assert_mutation_fails 'runtime guard'
 cp "$REPO_ROOT/scripts/agent-typecheck.sh" "$FIX/scripts/agent-typecheck.sh"
 
-sed -i '/^name = "pyright"$/,/^\[\[package\]\]$/s/^version = "[0-9][0-9.]*"$/version = "9.9.9"/' \
-  "$FIX/src/python/uv.lock"
-assert_mutation_fails 'resolved lock package'
-
-printf 'PASS  Pyright pins agree across extras, runtime guard, and resolved lock\n'
+printf 'PASS  Pyright pins agree across extras and runtime guard\n'

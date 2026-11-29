@@ -12,7 +12,7 @@ quality on the same NFCorpus test split?
 Use the local BEIR NFCorpus 3,633-document corpus, exactly the 323 test query
 IDs from `qrels/test.tsv`, their original graded judgments, and top-10 document
 IDs. Freeze source and converted hashes, mappings, and duplicate-body groups.
-The full experimental design is in the [campaign plan](../plans/2026-10-13-fathomdb-0.8.27-performance-testing.md).
+The full experimental design is in the campaign plan.
 
 ## Run
 

@@ -99,6 +99,7 @@ run_capped platform-capabilities "$SCRIPT_DIR/check-platform-capabilities.sh"
 run_capped release-contract-truth "$SCRIPT_DIR/check-release-contract-truth.py"
 run_capped public-doc-truth "$SCRIPT_DIR/check-public-doc-truth.py"
 run_capped pinned-override-rot "$SCRIPT_DIR/check-pinned-override-rot.sh"
+run_capped dev-hygiene "$SCRIPT_DIR/check-dev-hygiene.sh"
 run_capped property-test-scaffolds "$SCRIPT_DIR/check-property-test-scaffolds.py" --root .
 python311_bin=""
 for candidate in .venv/bin/python python3.13 python3.12 python3.11 python3; do

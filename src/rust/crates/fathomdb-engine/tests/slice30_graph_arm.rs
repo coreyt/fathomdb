@@ -295,7 +295,7 @@ fn graph_arm_disabled_is_byte_identical_to_baseline() {
 // RED-4: Factoid Recall@K no-regress schema pin
 // ---------------------------------------------------------------------------
 
-/// Asserts that `dev/plans/runs/IR-C-recall-cdf.json` exists and contains the
+/// Asserts that `tests/fixtures/IR-C-recall-cdf.json` exists and contains the
 /// required factoid no-regress anchor:
 ///   arm="rrf_fused", query_class="exact_fact", k=200, found_at_k >= 0.9695.
 ///
@@ -304,7 +304,7 @@ fn graph_arm_disabled_is_byte_identical_to_baseline() {
 #[test]
 fn graph_arm_factoid_recall_cdf_artifact_pinned() {
     let cdf_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../../dev/plans/runs/IR-C-recall-cdf.json");
+        .join("../../../../tests/fixtures/IR-C-recall-cdf.json");
 
     assert!(
         cdf_path.exists(),

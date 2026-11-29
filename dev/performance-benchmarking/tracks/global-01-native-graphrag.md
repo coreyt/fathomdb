@@ -35,29 +35,29 @@ registered limits?
    quality, attribution, lifecycle, latency, and cost boundary passes.
 
 The dated
-[lazy-coverage measurement contract](../2026-08-29-global-01-lazy-coverage-contract.md)
+lazy-coverage measurement contract
 freezes step 1. Steps 2–4 passed in the
-[zero-spend preflight](../2026-08-29-global-01-lazy-preflight-result.md), and the
+zero-spend preflight, and the
 [safe receipt](../../../experiments/runs/global-01-lazy-preflight-20260829T1841Z-6da51962/record.json)
 is registered. Coreyt authorized execution on 2026-08-29. The projected spend
 is $9.50 and the hard cap is $12.00.
 
 The A/A gate passed. The witness then exhausted its semantic retry boundary
 without a complete answer. The
-[execution note](../2026-08-29-global-01-witness-execution-note.md) and
+execution note and
 [receipt](../../../experiments/runs/global-01-lazy-witness-20260829T1924Z-aa159044/record.json)
 record the stopped, decision-ineligible run.
 
-The [v2 recovery contract](../2026-08-29-global-01-v2-recovery-contract.md)
+The v2 recovery contract
 removes the contradictory attribution encoding, preserves the measurement
 design, and uses a fresh checkpoint. Its
-[zero-spend preflight](../2026-08-29-global-01-v2-preflight-result.md) passed.
+zero-spend preflight passed.
 Coreyt authorized fresh A/A and witness execution on 2026-08-29 with a $12
 hard cap. Held-out execution remains conditional on a valid witness.
 
 Fresh A/A passed, but the v2 witness stopped after deterministic retries
 repeated over-limit claims without validation feedback. The
-[v2 execution note](../2026-08-29-global-01-v2-witness-execution-note.md)
+v2 execution note
 records the invalid receipt and content-free retry correction. The repeat
 preflight passed in the [fresh receipt](../../../experiments/runs/global-01-lazy-preflight-20260829T2053Z-483e11ad/record.json),
 and the next attempt used a fresh witness root.
@@ -72,7 +72,7 @@ The [output-limit correction preflight](../../../experiments/runs/global-01-lazy
 passed at zero spend.
 
 The resumed reduction again reached exactly 1,500 tokens after explicit
-shortening feedback. The [model-limit review](../2026-08-29-global-01-output-limit-research.md)
+shortening feedback. The model-limit review
 confirms that 1,500 was an undersized experiment ceiling. V3 raises both matched
 reduction arms to 4,096, records the 393,216-token routed-model maximum, keeps
 the projected run below $12, and requires a fresh preflight and checkpoint.
@@ -134,13 +134,13 @@ result is valid; do not tune indefinitely.
 
 ## Outcome
 
-The [first-run result](../2026-08-29-global-01-first-run-result.md) is split.
+The first-run result is split.
 Native GraphRAG led directionally on comprehensiveness, diversity, and
 empowerment; source-linked map-reduce led on directness. That measured coverage
 gap supports only a preregistered treatment. The
-[performance-gap analysis and falsifiable improvement hypothesis](../2026-08-29-global-01-improvement-hypothesis.md)
+performance-gap analysis and falsifiable improvement hypothesis
 provides that basis. The registered
-[held-out result](../2026-08-29-global-01-lazy-coverage-result.md) rejects
+held-out result rejects
 `global_lazy_coverage_v1`: grounding, directness, attribution, lifecycle,
 cost, and latency passed, but headline pairwise quality and assertion recall
 failed. Retain `source_mapreduce_c_v1_fts50` and do not tune the treatment

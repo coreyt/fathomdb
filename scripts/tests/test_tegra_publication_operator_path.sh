@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 PUBLISHER="$REPO_ROOT/scripts/release/publish-tegra-pages.sh"
 RUNBOOK="$REPO_ROOT/docs/operations/tegra-pages-publication.md"
-PROMPT="$REPO_ROOT/dev/plans/prompts/0.8.27-TEGRA-PAGES-PUBLICATION.md"
+PROMPT="$REPO_ROOT/scripts/release/0.8.27-tegra-pages-publication.md"
 RETAINED_MANIFEST="$REPO_ROOT/scripts/release/tegra-pages-retained.json"
 failed=0
 

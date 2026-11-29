@@ -41,7 +41,7 @@ class QuiescenceTests(unittest.TestCase):
 
     def test_cleanup_refusal_keeps_lease_until_consumer_quiesces(self) -> None:
         sys.path.insert(
-            0, str(oracle.ROOT / "dev/experiments/0.8.29-slice30-measurements")
+            0, str(oracle.ROOT / "tests/slice30-measurements")
         )
         from g_boundary_tests import PinnedRescue, actor_facts
 

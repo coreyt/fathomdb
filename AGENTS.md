@@ -10,7 +10,7 @@ Bullet form, prescriptive, ≤300 lines. Link out, do not inline.
 - **Index layer** — `dev/adr/ADR-0.6.0-decision-index.md`, `dev/interfaces/*.md`, `dev/design/README.md`, `dev/design/cross-cutting-change-checklist.md`. Linked, never inlined.
 - **Retrieval layer** — grep / glob / read / LSP / tree-sitter map on demand. No local vector index.
 - **Execution layer** — typed dev-loop verbs under `scripts/agent-*.sh` emit structured JSON. Tests are oracle.
-- **Persistence layer** — the per-release board `dev/plans/runs/STATUS-<version>.md`, its single writer `dev/plans/release-state-<version>.json`, durable operational memory under `dev/agent-memory/`, the append-only JSONL ledgers, and ADR supersession. Compaction-safe. Concrete files: § 9. `dev/progress/` is **historical** — frozen at 0.6.x; read for history, never write.
+- **Persistence layer** — the per-release board `dev/plans/runs/STATUS-<version>.md`, its single writer `dev/plans/release-state-<version>.json`, durable operational memory under `dev/agent-memory/`, the append-only JSONL ledgers, and ADR supersession. Compaction-safe. Concrete files: § 9.
 - **Permission layer** — conduct tiers (§ 11; harness config is local, not tracked) + worktree-per-task + egress limits.
 - **Topology layer** — main thread coordinates; specialist implementer (isolated worktree) + independent adversarial reviewer fan out at clean seams; single-agent for shared-state edits; **one writer per checkout** — concurrent file-mutating sessions/agents each get their own worktree, or are serialized.
 
@@ -32,7 +32,7 @@ Bullet form, prescriptive, ≤300 lines. Link out, do not inline.
 - **Python bindings** under `src/python/` (package: `fathomdb`) plus lockstep binary wheels under `src/python-cli/` (`fathomdb-cli`) and `src/python-mcp/` (`fathomdb-mcp`).
 - **TypeScript bindings** under `src/ts/`.
 - **Public docs** under `docs/` (MkDocs-built).
-- **Internal engineering docs** under `dev/` — load-bearing: `dev/agent-memory/`, `dev/adr/`, `dev/interfaces/`, `dev/design/`, `dev/plans/` (boards, plans, prompts), `dev/steward/`. List `dev/` for the rest. `dev/progress/` is **historical** (0.6.x only).
+- **Internal engineering docs** under `dev/` — load-bearing: `dev/agent-memory/`, `dev/adr/`, `dev/interfaces/`, `dev/design/`, `dev/plans/` (boards, plans, prompts), `dev/steward/`. List `dev/` for the rest.
 - **Worktrees:** Create release and feature worktrees under `/mnt/data/worktrees/<name>` (off `origin/main`), not on the root SSD. Linked worktrees point at the parent checkout's `.git/worktrees/`, so `git commit`/`git push` inside a sandbox requires write access to the parent `.git` metadata.
 
 ## 3. Build / test / lint commands
@@ -47,7 +47,7 @@ Use the typed dev-loop verbs (Phase 2). Each emits **concise output on pass, str
 | test      | `./scripts/agent-test.sh`      | cargo test + pytest                                               |
 | verify    | `./scripts/agent-verify.sh`    | full gate by default; `--scope=markdown` runs the Markdown gate   |
 
-Markdown lint covers **every `**/*.md`** except the ignore list in `.markdownlint-cli2.jsonc` (build output, `dev/archive/`, `dev/plans/runs/`, `dev/plans/prompts/`, `dev/experiments/`, `.claude/`, `docs/`). `docs/` is linted separately by `scripts/agent-lint-docs.sh`. `scripts/agent-lint-md.sh` also runs the plans/design/findings/anchor linters and `scripts/check-release-state-views.sh`. Auto-fix: **`npm run format:md` only** — it wraps `markdownlint-cli2 --fix` in the CommonMark-AST neutrality guard (`dev/tools/md_neutrality_guard.py`). ⛔ **Never run `prettier` on markdown, and never run `markdownlint-cli2 --fix` unguarded** — both are documented corruptors (prettier rewrites `*` → `_`; raw `--fix` mangles `#`-prefixed prose and schemeless hosts). See `dev/tools/md-fix-corruption-ledger.md`.
+Markdown lint covers **every `**/*.md`** except the ignore list in `.markdownlint-cli2.jsonc` (build output, `dev/plans/runs/`, `dev/plans/prompts/`, `.claude/`, `docs/`). `docs/` is linted separately by `scripts/agent-lint-docs.sh`. `scripts/agent-lint-md.sh` also runs the plans/design/findings/anchor linters and `scripts/check-release-state-views.sh`. Auto-fix: **`npm run format:md` only** — it wraps `markdownlint-cli2 --fix` in the CommonMark-AST neutrality guard (`dev/tools/md_neutrality_guard.py`). ⛔ **Never run `prettier` on markdown, and never run `markdownlint-cli2 --fix` unguarded** — both are documented corruptors (prettier rewrites `*` → `_`; raw `--fix` mangles `#`-prefixed prose and schemeless hosts). See `dev/tools/md-fix-corruption-ledger.md`.
 
 Run checks that match the changed files. For non-code-only edits, including
 documentation, plans, and release-state metadata, run the relevant scoped
@@ -120,7 +120,6 @@ Do not paraphrase, summarize, or shorten compiler diagnostics — pass them thro
 - **Worktrees** are the unit of isolation. Concurrent file-mutating subagents always operate in separate git worktrees under `/mnt/data/worktrees/`; never edit in another active writer's worktree.
 - **One writer per checkout — NEVER share a checkout across concurrent file-mutating sessions or subagents.** Two writers in one working tree race on `HEAD`/branch-switch/uncommitted edits — commits land on the wrong branch and one writer's edits surface on another's. Each concurrent writer MUST have its own git worktree (cut off `origin/main`); if you can't isolate, **serialize** (run one, let it finish + verify, then the next). Read-only subagents (audit, search, review) MAY share a checkout and run concurrently. After any concurrent run, verify-from-git and push **explicit branch refs** (HEAD-independent), never relying on current HEAD. (incident 2026-06-29)
 - **Valid agent types: enumerate, do not recall.** Check your active harness's native subagent types (or `.claude/agents/` when using Claude Code, ignoring deprecated `orchestrator`/`sealed-orchestrator`/`steward`). Never guess or invent an agent type.
-- **Legacy orchestration docs (deprecated):** `dev/design/orchestration.md` is retained only as historical reference for pre-0.8.31 runs; new work follows `dev/plans/prompts/RELEASE-AND-SLICE-PLANNING-TEMPLATE.md`.
 
 ## 8. Iteration discipline
 
@@ -137,7 +136,6 @@ Do not paraphrase, summarize, or shorten compiler diagnostics — pass them thro
 - **Interfaces:** `dev/interfaces/{rust,rust-sdk,python,typescript,cli,wire,mcp}.md`
 - **Release & slice planning template (canonical):** `dev/plans/prompts/RELEASE-AND-SLICE-PLANNING-TEMPLATE.md` (cross-harness release scaffolding, prework, slice planning, and Slices 20+ execution; supersedes deprecated `PLAN-TEMPLATE.md` and `0.8.0-SLICE-TEMPLATE.md`)
 - **Preflight gate:** `scripts/preflight.sh` (run before every worktree spawn — stale-base + dep-CLOSED + disk)
-- **Legacy orchestration references (deprecated):** `dev/agent-harness-bootstrap-prompt.md` · `dev/design/orchestration.md` (historical pre-0.8.31 method; do not use for new releases)
 - **Plans:** `dev/plans/`
 - **Research:** `dev/notes/context-research-agentic-best-practices.md` (the best-practices synthesis this file operationalizes)
 - **Quality planning:** `dev/notes/fathomdb-quality-testing-roadmap.md` (testing maturity, SQLite-method fit, and release-line recommendations; consult for every new release plan)
@@ -148,9 +146,7 @@ Do not paraphrase, summarize, or shorten compiler diagnostics — pass them thro
 - **Board of record:** `dev/plans/runs/STATUS-<version>.md` — one per release; slice ladder, what landed at which sha, current state, immediate next action. **Find the live one with `scripts/release-current.py`** — its tracked state/board tuple names the live release. ⛔ Do not infer currency by listing `dev/plans/runs/`; it contains historical boards too. Update at every slice close; verify state from git, never from narration.
 - **Single writer per release:** `dev/plans/release-state-<version>.json` — machine-readable ladder, `next_slice`, acceptance + publish gate, ruled/unruled decisions. Historical state files remain tracked; `scripts/release-current.py` selects the one live state. Each state owns generated regions in its board and master plan — HTML comments beginning `BEGIN GENERATED release-state:` — enforced by `scripts/check-release-state-views.sh`. **Edit the JSON, never the generated blocks.** ⛔ That marker is written INCOMPLETE on purpose: the checker hard-fails on any orphan occurrence in any tracked `.md`, so spelling it out here would red the gate. Do not "complete" it, and never paste a real marker into a file the state file does not declare.
 - **Ledgers (append-only JSONL):** `dev/steward/steward-ledger.jsonl` (program decisions, `seq-N`) · `dev/todos-and-considerations-ledger.jsonl`. Read/write only via the `ledgerwatch` / `ledgerwrite` tools under `dev/agent-tools/` — never hand-edit.
-- **Deprecated legacy role contracts (retained in place):** `dev/plans/prompts/0.8.x-STEWARD-HANDOFF.md` · `dev/plans/prompts/0.8.x-RELEASE-ORCHESTRATOR-HANDOFF.md` · `dev/plans/runs/STEWARD-SESSION-HANDOFF-*` (Steward/Orchestrator workflows retired; do not use for new work).
 - **Workflow entry points:** HITL decision enumeration remains available via `.claude/commands/decisions.md` (`/decisions` in Claude Code) and `.codex/skills/fathomdb-decisions/` (Codex). The legacy `/steward`, `/orchestrate`, `/orch`, `fathomdb-steward`, and `fathomdb-orchestrate` launchers/skills have been removed.
-- **Historical:** `dev/progress/` — frozen at 0.6.x. Read for history; never write. Superseded by the board + `dev/plans/release-state-*.json` above.
 
 ## 10. Forbidden patterns
 
@@ -159,11 +155,11 @@ Hard-won from prior incidents. Violations are correctness bugs, not style prefer
 - **No mocking the database.** Integration tests hit a real database. (prior incident)
 - **No skipping hooks.** Never `--no-verify`, never `--no-gpg-sign` unless explicitly approved.
 - **No backwards-compatibility shims** in pre-1.0 rewrites.
-- **No data migrations** in managed-vec projection releases — schema additions are additive ALTERs, never `INSERT…SELECT` across legacy tables. Enforced by `scripts/agent-lint-migrations.sh` in the lint verb; applied form: `dev/design/slice-G0-design.md`.
+- **No data migrations** in managed-vec projection releases — schema additions are additive ALTERs, never `INSERT…SELECT` across legacy tables. Enforced by `scripts/agent-lint-migrations.sh` in the lint verb (`dev/design/migrations.md`).
 - **No `c_char` hardcoded as `i8` or `u8`** at C interop boundaries — always `std::os::raw::c_char`. It is `i8` on x86_64/Darwin and `u8` on aarch64 Linux; hardcoding breaks one target, and only the cross-platform CI matrix catches it.
 - **No `pip install` + manual `cargo build` + `cp`** for Python native modules — use `scripts/setup-python-owned.sh --provision` for an owned noneditable wheel. Packaging contract: `dev/design/bindings.md`. Never run `pip install -e` or `maturin develop` from a worktree (`dev/agent-memory/release-and-packaging-traps.md`).
 - **No `yaml.safe_load` as workflow validator** — use `actionlint`; it is wired as the canonical validator in `scripts/agent-lint.sh` and `.github/workflows/release.yml`. `yaml.safe_load` passes schema-invalid syntax GitHub silently rejects.
-- **No "fix in 0.7"** for reliability bugs. Net-negative LoC on reliability releases. (`dev/learnings.md`)
+- **No "fix in 0.7"** for reliability bugs. Net-negative LoC on reliability releases.
 - **No "green CI = done" or blind tagging for releases** — wait for cross-OS `ci.yml` on `main`, verify Trusted/Pending Publishers for any newly added package before tagging, use `scripts/release/configure-tag-cuda-route.sh` instead of hand-crafted runner-group `PATCH` calls, never run `git fetch --depth=1` in a full repo/worktree, and verify live registry installs + GitHub Release + Docs Pages before declaring done (`dev/design/release.md`, `dev/agent-memory/release-and-packaging-traps.md`).
 - **No shared checkout across concurrent writers.** Never run more than one file-mutating session/subagent in the same working tree at once — worktree-isolate each writer (off `origin/main`) or serialize them (§ 7; `dev/agent-memory/execution-and-review-traps.md`).
 - **Vector identity belongs to the embedder** — vector configs never carry identity strings. `dev/adr/ADR-0.6.0-vector-identity-embedder-owned.md` (accepted; decision-index row 11).

@@ -1,3 +1,0 @@
-# Phase 1b production equivalence on the P build: label variant node consumer env
-prod-S S 25.9.0 $PS/consumer-prod CONSUMER_MODE=full
-exp-S S 25.9.0 $PS/consumer-p2 CONSUMER_MODE=full

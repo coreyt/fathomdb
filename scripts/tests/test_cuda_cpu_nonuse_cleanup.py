@@ -18,7 +18,7 @@ import test_cuda_cpu_nonuse as oracle
 class TracerCleanupTests(unittest.TestCase):
     def test_dead_tracer_cleans_live_consumer_and_preserves_failure(self) -> None:
         sys.path.insert(
-            0, str(oracle.ROOT / "dev/experiments/0.8.29-slice30-measurements")
+            0, str(oracle.ROOT / "tests/slice30-measurements")
         )
         from g_boundary_tests import PinnedRescue, actor_facts
 

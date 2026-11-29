@@ -33,8 +33,8 @@ from eval.r2_parity_eval import (
 )
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
-_D0A_MANIFEST = _REPO_ROOT / "dev/plans/runs/0.8.3-d0a-corpus-manifest.json"
-_D0A_GOLD = _REPO_ROOT / "dev/plans/runs/0.8.3-d0a-memory-gold.json"
+_D0A_MANIFEST = _REPO_ROOT / "tests/fixtures/0.8.3-d0a-corpus-manifest.json"
+_D0A_GOLD = _REPO_ROOT / "tests/fixtures/0.8.3-d0a-memory-gold.json"
 
 
 class _StubHit:

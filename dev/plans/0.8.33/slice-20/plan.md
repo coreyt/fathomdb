@@ -1,6 +1,6 @@
 ---
 title: FathomDB 0.8.33 Slice 20 Plan — Internal Sediment Detox, Validator Decoupling & ONNX Upgrade
-status: ACTIVE
+status: COMPLETE
 target_release: 0.8.33
 slice: 20
 date: 2026-11-28

@@ -192,9 +192,10 @@ def test_ecosystem_and_kind_classification() -> None:
     expected = {
         "Cargo.lock": ("cargo", "lockfile"),
         "src/ts/package.json": ("npm", "manifest"),
-        "src/python/uv.lock": ("pypi", "lockfile"),
+        "src/ts/package-lock.json": ("npm", "lockfile"),
         "tools/docs/requirements.txt": ("pypi", "manifest"),
     }
+    assert discovery.MANIFEST_TABLE["uv.lock"] == ("pypi", "lockfile")
     for path, (ecosystem, kind) in expected.items():
         ref = by_path.get(path)
         assert ref is not None, f"{path} was not discovered"

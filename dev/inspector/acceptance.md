@@ -9,12 +9,12 @@ status: ACTIVE
 
 # Inspector acceptance criteria
 
-Current delivery scope is [owner-adopted 0.2.0](plans/0.2.0/scope.md), amended by
-[INS-020-LOCAL-RELEASE](plans/0.2.0/release-decisions.md). Functional INS/V01/X,
+Current delivery scope is owner-adopted 0.2.0, amended by
+INS-020-LOCAL-RELEASE. Functional INS/V01/X,
 T-01–T-05 and High investigation goals remain required. The five-person study
 was removed by owner decision; no human sessions occurred or count as passed.
 Slices20–60/70 technical qualification and75 UX remediation are complete;
-80 completed readiness and[90 released locally](plans/0.2.0/slice-90/status.md)
+80 completed readiness and90 released locally
 to ignored `dist/inspector/0.2.0/`. Historical
 source/design evidence retains its actual version and execution scope.
 
@@ -201,9 +201,9 @@ is implied.
 
 ## Slice-local and final acceptance
 
-Historical [Slice 15](plans/0.1/slice-15/plan.md) established criteria and
-verification planning; [Slice 16](plans/0.1/slice-16/plan.md) mapped them to the
-architecture. The [current 0.2.0 plan](plans/0.2.0/plan.md) allocates foundation
+Historical Slice 15 established criteria and
+verification planning; Slice 16 mapped them to the
+architecture. The current 0.2.0 plan allocates foundation
 20, lexical 30, vectors 40, graph/history 50, comparison/person interaction 60
 and installed/integrated qualification 70. Each executor
 completes the assigned needs/req+AC/design, real implementation, focused tests,

@@ -47,7 +47,7 @@ see [Contributing](../contributing/index.md). Package versions are omitted.
 | `verify` | [scripts/agent-verify.sh](https://github.com/fathomadb/fathomdb/blob/release/0.8.32/scripts/agent-verify.sh) |
 
 <!-- source-sha256: scripts/agent-build.sh bae6ec55fe6cd875141e56df1c4386a3ef6e99caf2ede309642cc30294eb1f94 -->
-<!-- source-sha256: scripts/agent-lint.sh 01efebe296e84d8767ccf7aeaa022bfa729c189601d193cf2f61a97a189eeb03 -->
+<!-- source-sha256: scripts/agent-lint.sh 860c21727096cfcf6866e11470c9d3d137693138e751d3cdc07dc246acc448f8 -->
 <!-- source-sha256: scripts/agent-typecheck.sh f8db9931d1b9b08e65e2565ad80fab07f09cb668b331d6055a4a530e3610a178 -->
-<!-- source-sha256: scripts/agent-test.sh a8667454d5479f293b9550ed2859536c6d3f40156c3e81d46b1a940dbcfa135e -->
+<!-- source-sha256: scripts/agent-test.sh 9d8efae1f7751f3077ce535d32b750aa2af2f74351c4ef6702efdde675f2d4ad -->
 <!-- source-sha256: scripts/agent-verify.sh f0f656c4ec0616441d1ec8551a24a7ad14a6e0c630390b3d1755a30441dca5f9 -->

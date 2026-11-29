@@ -8,7 +8,7 @@ Slice 30 adds native indexed-text inspection and body/edge, named-property and
 qualified BM25F retrieval. Slice 40 adds stored vectors, exact L2 and cached CPU
 hybrid serving. Slice 50 adds directed stored graph exploration, recorded
 dependency/source investigation, retained history and actual frozen graph evidence
-in [adopted 0.2.0](../../dev/inspector/plans/0.2.0/scope.md).
+(adopted in Inspector 0.2.0).
 Slice 60 adds bounded A/B observation comparison and complete person investigation.
 The source package targets FathomDB `0.8.32` (compiled Schema `39`, validated
 from `fathomdb_schema::TABLE_MANIFEST` plus the 8-column `vec0` `scope TEXT`
@@ -19,9 +19,8 @@ native graph exploration, default `local-ci.sh --scoped` checks, hosted
 `inspector-browser-smoke` CI coverage in `.github/workflows/ci.yml`, and GitHub
 Release artifact delivery via the `build-inspector` job in
 `.github/workflows/release.yml`. See the
-[0.3.0 release notes](../../docs/inspector/releases/0.3.0.md) (and the earlier
-[0.2.1 plan](../../dev/inspector/plans/0.2.1/README.md) and
-[Slice 30 release evidence](../../dev/inspector/plans/0.2.1/slice-30/status.md));
+[0.3.0 release notes](../../docs/inspector/releases/0.3.0.md) (with earlier
+0.2.1 planning and release records retained in Git history);
 local candidate distributions promote to ignored `dist/inspector/0.3.0/`
 (`dist/inspector/0.2.1/` and `dist/inspector/0.2.0/` remain separate). No
 human-validation claim is made.
@@ -165,10 +164,9 @@ A focused feature pass is not a full-workspace or final installed-release pass.
 All application code, UI, transport, launch, tests and packaging belong here.
 Engine/schema/SDK/MCP/agent-access code, public contracts and dependency pins
 remain unchanged. Existing dependencies are consumed as-is. The
-[canonical design](../../dev/inspector/design/high-level-design.md),
-[requirements](../../dev/inspector/requirements.md) and
-[single verification matrix](../../dev/inspector/plans/0.1/verification-plan.md)
-own feature boundaries and independent oracles.
+[canonical design](../../dev/inspector/design/high-level-design.md) and
+[requirements](../../dev/inspector/requirements.md) own feature boundaries and
+independent oracles.
 
 ## Package and local release readiness
 

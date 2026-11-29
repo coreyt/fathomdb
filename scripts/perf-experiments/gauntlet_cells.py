@@ -899,11 +899,11 @@ def _plan_ce_profile(
         raise CellPlanError("required frozen CE manifest identity drifted")
     baseline_cpu = _required_repo_file(
         repo_root,
-        "dev/plans/runs/0.8.25-slice-72/baseline-cpu/baseline-cpu.json",
+        "tests/fixtures/slice72-ce/baseline-cpu/baseline-cpu.json",
     )
     baseline_cuda = _required_repo_file(
         repo_root,
-        "dev/plans/runs/0.8.25-slice-72/baseline-cuda/baseline-cuda.json",
+        "tests/fixtures/slice72-ce/baseline-cuda/baseline-cuda.json",
     )
     if _sha256(baseline_cpu) != CE_BASELINE_CPU_SHA256:
         raise CellPlanError("required frozen CE CPU baseline identity drifted")

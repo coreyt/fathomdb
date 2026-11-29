@@ -795,7 +795,7 @@ fn stored_span_witness_preserves_utf8_byte_ranges_and_unknown_coverage() {
         drop(engine);
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
         let witness = std::process::Command::new(root.join(".venv/bin/python"))
-            .arg(root.join("dev/experiments/0.8.29-slice30-measurements/g_span_coverage.py"))
+            .arg(root.join("tests/slice30-measurements/g_span_coverage.py"))
             .arg(&store)
             .output()
             .unwrap();

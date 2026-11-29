@@ -57,7 +57,7 @@ pub(super) fn run_cell(
 pub(super) fn select_config(config: &Value) -> Result<(Value, u64), String> {
     let spec: Value = serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../../../dev/experiments/0.8.29-slice30-measurements/d-cells.json"
+        "/../../../../tests/slice30-measurements/d-cells.json"
     )))
     .expect("committed fixed D cell table");
     let selected = spec["cells"]

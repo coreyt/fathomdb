@@ -178,7 +178,7 @@ fn actual_pending_bracket_inside_same_call_and_worker_requires_observed_overlap(
     std::fs::write(&path, serde_json::to_vec(&case).unwrap()).unwrap();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
     let output = std::process::Command::new(root.join(".venv/bin/python"))
-        .arg(root.join("dev/experiments/0.8.29-slice30-measurements/d_overlap.py"))
+        .arg(root.join("tests/slice30-measurements/d_overlap.py"))
         .arg(&path)
         .output()
         .unwrap();
