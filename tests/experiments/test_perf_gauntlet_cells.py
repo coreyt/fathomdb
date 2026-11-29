@@ -346,7 +346,7 @@ def test_ac081_has_seven_fresh_process_invocations(tmp_path: Path) -> None:
         for item in plan["invocations"]
     )
     assert plan["env"]["SLICE80_AC081_SCANNER"].endswith(
-        "dev/tools/slice80_read_acceptance.py"
+        "scripts/perf-experiments/slice80_read_acceptance.py"
     )
     assert len(plan["inputs"]["scanner"]["sha256"]) == 64
     assert plan["workload_identity"]["repetitions"] == 7

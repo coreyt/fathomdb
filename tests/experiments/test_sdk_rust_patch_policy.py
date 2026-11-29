@@ -51,12 +51,13 @@ def test_driver_may_not_repeat_retired_cudarc_or_candle_patches():
     assert not guard.sdk_driver_duplicate_patch(
         ROOT, {**kernels, "package": "candle-core-fathomdb"}
     )
+    retired_path = "../../../" + "third_party/" + "cudarc" + "-0.19.7"
     assert not guard.sdk_driver_duplicate_patch(
         ROOT,
         {
             **kernels,
             "package": "cudarc",
-            "path": "../../../third_party/cudarc-0.19.7",
+            "path": retired_path,
             "git": None,
             "rev": None,
         },

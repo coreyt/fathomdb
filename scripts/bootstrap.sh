@@ -36,12 +36,11 @@ scripts/install-hooks.sh
 if [ -f src/python/pyproject.toml ]; then
   echo "Installing Python dev tooling into .venv (pytest + hypothesis + ruff + pyright)..."
   # 0.8.9 Slice 1 (R-BOOT-2): no output masking — a future dev-tooling failure
-  # (pip resolution, an unguarded import that fails pyright) must be VISIBLE in
-  # the CI log, not swallowed. Dropping `--quiet`/`>/dev/null` is what surfaced
-  # the httpx import-not-found error that was silently failing bootstrap on main.
+  # (pip resolution, missing pinned pyright/ruff) must be VISIBLE in the CI
+  # log, not swallowed. setup-python-owned.sh verifies the pinned pyright
+  # binary/version; full `pyright -p src/python` runs in agent-typecheck.sh.
   bash "$SCRIPT_DIR/setup-python-owned.sh" "$python_setup"
   .venv/bin/python -c 'import pytest, hypothesis'
-  .venv/bin/pyright -p src/python
 fi
 
 # TypeScript dev tooling.

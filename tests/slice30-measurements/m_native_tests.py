@@ -94,13 +94,13 @@ class NativeCase(unittest.TestCase):
         return decode_tool(client.wait(request_id))
 
     @contextmanager
-    def helper_session(self, result_format):
+    def helper_session(self, result_format, **config_extra):
         """Serve the real Adapter and arm only its private existing Seams channel."""
         control_path = self.root / f"c-{result_format[0]}.sock"
         command = [
             str(self.helper),
             "--config",
-            str(self.config(result_format)),
+            str(self.config(result_format, **config_extra)),
             "--control-socket",
             str(control_path),
         ]
@@ -648,18 +648,19 @@ class AlternatingLifecycleTests(NativeCase):
 
 
 class IdleLifecycleTests(NativeCase):
-    """Actual default60s eviction must be observed before calling it a reopen."""
+    """Configured idle eviction must be observed before calling it a reopen (default 60s locked in config.rs)."""
 
     def test_actual_default_idle_close_precedes_epoch2_reopen(self):
         with McpSession(
-            [str(self.cli), "--config", str(self.config())], self.root / "idle"
+            [str(self.cli), "--config", str(self.config(idle_timeout_secs=1))],
+            self.root / "idle",
         ) as session:
             session.initialize()
             result = idle_cycle(
                 session,
                 "alpha",
                 mode="text",
-                deadline_ns=time.monotonic_ns() + 70 * 10**9,
+                deadline_ns=time.monotonic_ns() + 10 * 10**9,
             )
             events = result.get("events", [])
             self.assertTrue(
@@ -797,7 +798,9 @@ class WaitDeadlineTests(NativeCase):
     def test_actual_default_wait_deadline_keeps_busy_load_and_live_holds(self):
         for result_format in ("text", "structured"):
             with self.subTest(result_format=result_format):
-                with self.helper_session(result_format) as (session, control):
+                with self.helper_session(
+                    result_format, call_deadline_ms=250, run_limit_ms=500
+                ) as (session, control):
                     result = run_case("wait_deadline", session, control)
                     self.assertEqual(
                         result.get("error"),
@@ -860,7 +863,9 @@ class RunLimitTests(NativeCase):
     ):
         for result_format in ("text", "structured"):
             with self.subTest(result_format=result_format):
-                with self.helper_session(result_format) as (session, control):
+                with self.helper_session(
+                    result_format, call_deadline_ms=250, run_limit_ms=500
+                ) as (session, control):
                     result = run_case("run_limit", session, control)
                     self.assertEqual(
                         result.get("error"),
@@ -897,7 +902,9 @@ class OpenDeadlineTests(NativeCase):
     def test_actual_open_deadline_keeps_phase_and_later_ready_engine(self):
         for result_format in ("text", "structured"):
             with self.subTest(result_format=result_format):
-                with self.helper_session(result_format) as (session, control):
+                with self.helper_session(
+                    result_format, call_deadline_ms=250, run_limit_ms=500
+                ) as (session, control):
                     result = run_case("open_deadline", session, control)
                     self.assertEqual(
                         result.get("error"),

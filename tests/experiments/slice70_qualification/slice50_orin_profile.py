@@ -14,8 +14,10 @@ import subprocess
 import sys
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-import slice130_soak as soak
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+import slice130_soak as soak  # noqa: E402
 
 # Observed-peer classification and identity checks reuse the completed Slice 60
 # D45 guard; accessible /proc entries never establish host-wide peer visibility.

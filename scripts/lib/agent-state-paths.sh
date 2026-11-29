@@ -131,8 +131,6 @@ AGENT_STATE_PATH_RE='/(home|Users)/[^/[:space:]]+/\.claude/projects/-[^/[:space:
 #       which directory it reads;
 #   dev/plans/prompts/00-handoff-execute.md, 0.8.x-RELEASE-ORCHESTRATOR-HANDOFF.md
 #       hand-off prompts that TELL the next agent where the memory index is;
-#   scripts/repo-prune/measurements/memory-clarity/{baseline,post}.{json,md}
-#       before/after snapshots of a prune of that same store;
 #   dev/notes/performance-whitepaper-notes.md
 #       a note citing one persisted tool-result file by path;
 #   dev/plans/0.6.0-Phase-9-Pack-5-performance-diagnostics.md

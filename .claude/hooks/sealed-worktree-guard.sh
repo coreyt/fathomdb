@@ -52,11 +52,10 @@
 #     denies obvious upward escapes but cannot enumerate them all.
 #
 # THEREFORE IT IS NOT THE GUARANTEE. The guarantee is DETECTION:
-# `scripts/snapshot-tree.sh` hashes the primary before and after the run, and
-# the commissioning Steward compares them. The snapshot is independent of the
-# agent, cannot be reasoned around by anything the agent does, and is what the
-# acceptance criterion is actually written against. This hook exists to stop
-# the accidents; the snapshot exists to prove the absence of all of them.
+# hashing the primary checkout before and after the run (via git status/diff
+# and tree checksums) is independent of the agent, cannot be reasoned around by
+# anything the agent does, and proves the absence of mutations. This hook exists
+# to stop the accidents; post-run verification proves the absence of all of them.
 #
 # Anyone tempted to relax this hook to silence a false positive should instead
 # widen the sealed root, or ask why a sealed agent wants the primary at all.

@@ -3,7 +3,7 @@
 #
 # Measures the proxies for how much an agent must wade through to find CURRENT
 # state in dev/ (and the per-session memory surface). Run BEFORE and AFTER a
-# ledger prune (scripts/repo-prune/prompts/prune-docs.md) and diff the JSON snapshots for the delta.
+# docs/hygiene pass and diff the JSON snapshots for the delta.
 #
 # Usage:
 #   scripts/repo-prune/bin/context-clarity.sh [LABEL]
@@ -22,7 +22,7 @@ set -euo pipefail
 REPO_ROOT="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 LABEL="${1:-baseline}"
-OUT_DIR="scripts/repo-prune/measurements/context-clarity"
+OUT_DIR="${CONTEXT_CLARITY_OUT_DIR:-scripts/repo-prune/measurements/context-clarity}"
 mkdir -p "$OUT_DIR"
 JSON="$OUT_DIR/${LABEL}.json"
 MD="$OUT_DIR/${LABEL}.md"
@@ -36,7 +36,17 @@ PRUNE=(
 
 # --- helpers -------------------------------------------------------------
 # bytes of a set of files passed on stdin (one path per line); 0 if none.
-bytes_of() { local t=0 b; while IFS= read -r f; do [ -f "$f" ] || continue; b=$(wc -c <"$f"); t=$((t+b)); done; echo "$t"; }
+bytes_of() {
+  python3 -c '
+import os, sys
+total = 0
+for raw in sys.stdin:
+    p = raw.rstrip("\r\n")
+    if p and os.path.isfile(p):
+        total += os.path.getsize(p)
+print(total)
+'
+}
 count_of() { grep -c . || true; }                      # count nonempty stdin lines
 est_tokens() { echo $(( ($1 + 3) / 4 )); }             # ceil(bytes/4)
 
@@ -67,10 +77,14 @@ RUNS_ALL=$(all_under "$RUNS" | grep -c . || true)
 RUNS_B=$(all_under "$RUNS" | bytes_of)
 RUNS_MD=$(runs_count_ext md); RUNS_JSON=$(runs_count_ext json); RUNS_LOG=$(runs_count_ext log); RUNS_TXT=$(runs_count_ext txt)
 
-# --- 4. DOC-INDEX (the cold-start map) ----------------------------------
+# --- 4. DOC-INDEX (retired in 0.8.33; report 0 cleanly when absent) ------
 DI=dev/DOC-INDEX.md
-DI_B=$(wc -c <"$DI"); DI_T=$(est_tokens "$DI_B")
-DI_ROWS=$(grep -cE '^\| ' "$DI" || true)
+if [ -f "$DI" ]; then
+  DI_B=$(wc -c <"$DI"); DI_T=$(est_tokens "$DI_B")
+  DI_ROWS=$(grep -cE '^\| ' "$DI" || true)
+else
+  DI_B=0; DI_T=0; DI_ROWS=0
+fi
 
 # --- 5. cold-start orient set (what an agent reads to get current) -------
 # DOC-INDEX + every dev README + root contracts + interface contracts.
@@ -79,8 +93,8 @@ orient_list() {
     echo dev/README.md dev/architecture.md dev/requirements.md dev/acceptance.md \
          dev/test-plan.md dev/traceability.md | tr ' ' '\n'
     md_under dev/interfaces
-    md_under dev | grep '/README.md$'
-  } | sort -u | while IFS= read -r f; do [ -f "$f" ] && echo "$f"; done
+    md_under dev | grep '/README.md$' || true
+  } | sort -u | while IFS= read -r f; do if [ -f "$f" ]; then echo "$f"; fi; done
 }
 metric orient "orient_list";  ORIENT_C=$_CNT;  ORIENT_B=$_BYTES;  ORIENT_T=$_TOK
 

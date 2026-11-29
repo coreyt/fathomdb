@@ -24,10 +24,52 @@ trap cleanup EXIT
 
 if [ ! -x "$CHECKER" ]; then
   fail "the totality checker is executable at scripts/check-agent-test-tier-totality.sh"
-elif "$CHECKER" --script "$AGENT_TEST"; then
-  pass "the real agent-test registrations form an exact fast/heavy partition"
+elif "$CHECKER" --script "$AGENT_TEST" --repo-root "$REPO_ROOT"; then
+  pass "the real agent-test registrations form an exact fast/heavy partition and reach all scripts/tests/test_*"
 else
-  fail "the real agent-test registrations must form an exact fast/heavy partition"
+  fail "the real agent-test registrations must form an exact fast/heavy partition and reach all scripts/tests/test_*"
+fi
+
+# Mutation: unwired scripts/tests/test_*.{sh,py} files must hard-fail even when
+# agent-test.sh uses `-s tests/other -p 'test_*.py'` or a wired test echoes/comments
+# the orphan name (no cross-dir glob leakage, no transitive string spoofing).
+UNWIRED_REPO="$TMPROOT/unwired-repo"
+mkdir -p "$UNWIRED_REPO/scripts/tests" "$UNWIRED_REPO/tests/other"
+git -C "$UNWIRED_REPO" init -q
+git -C "$UNWIRED_REPO" config user.email test@example.com
+git -C "$UNWIRED_REPO" config user.name Test
+cat >"$UNWIRED_REPO/scripts/agent-test.sh" <<'EOF'
+#!/usr/bin/env bash
+run_tier_suite() {
+  local registration_tier="$1" label="$2"; shift 2
+  run_suite "$label" "$@"
+}
+run_tier_suite fast test-wired bash scripts/tests/test_wired.sh
+run_tier_suite fast test-other-dir python3 -m unittest discover -s tests/other -p 'test_*.py'
+run_tier_suite heavy test-heavy true
+EOF
+cat >"$UNWIRED_REPO/scripts/tests/test_wired.sh" <<'EOF'
+#!/usr/bin/env bash
+echo "never ran bash scripts/tests/test_spoofed_orphan.sh"
+# bash test_unwired_orphan.py
+exit 0
+EOF
+printf '#!/usr/bin/env bash\nexit 0\n' >"$UNWIRED_REPO/scripts/tests/test_unwired_orphan.sh"
+printf 'if __name__ == "__main__": pass\n' >"$UNWIRED_REPO/scripts/tests/test_unwired_orphan.py"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$UNWIRED_REPO/scripts/tests/test_spoofed_orphan.sh"
+git -C "$UNWIRED_REPO" add -A
+git -C "$UNWIRED_REPO" commit -q -m "seed unwired fixture"
+set +e
+UNWIRED_OUT="$("$CHECKER" --script "$UNWIRED_REPO/scripts/agent-test.sh" --repo-root "$UNWIRED_REPO" 2>&1)"
+UNWIRED_RC=$?
+set -e
+if [ "$UNWIRED_RC" -ne 0 ] \
+  && grep -qF 'unwired test script scripts/tests/test_unwired_orphan.sh' <<<"$UNWIRED_OUT" \
+  && grep -qF 'unwired test script scripts/tests/test_unwired_orphan.py' <<<"$UNWIRED_OUT" \
+  && grep -qF 'unwired test script scripts/tests/test_spoofed_orphan.sh' <<<"$UNWIRED_OUT"; then
+  pass "mutation: unwired .sh/.py and spoofed-echo scripts/tests/test_* hard-fail reachability"
+else
+  fail "mutation: unwired .sh/.py and spoofed scripts must hard-fail: rc=$UNWIRED_RC out=$UNWIRED_OUT"
 fi
 
 UNASSIGNED="$TMPROOT/agent-test-unassigned.sh"

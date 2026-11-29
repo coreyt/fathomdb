@@ -14,7 +14,7 @@ source_sha="$4"
 expected_binary_sha="$5"
 expected_input_sha="$6"
 runner_root=$(cd "$(dirname "$0")/../.." && pwd)
-scanner="${SLICE80_AC081_SCANNER:-$runner_root/dev/tools/slice80_read_acceptance.py}"
+scanner="${SLICE80_AC081_SCANNER:-$runner_root/scripts/perf-experiments/slice80_read_acceptance.py}"
 if [ ! -f "$scanner" ]; then
   echo "Slice 80 scanner is unavailable: $scanner" >&2
   exit 2

@@ -211,17 +211,12 @@ reject_ratchet_growth() {
 }
 
 # ---------------------------------------------------------------------------
-# leg 1 — shellcheck default ruleset over the whole tree.
-# ---------------------------------------------------------------------------
-if ! "$shellcheck_bin" --severity=style \
-  --exclude="SC2312,$DEFERRED_CHECKS" \
-  -- "${shell_files[@]}"; then
-  printf 'FAIL lint-shell: shellcheck reported findings above (default ruleset, --severity=style).\n' >&2
-  rc=1
-fi
-
-# ---------------------------------------------------------------------------
-# leg 2 — shellcheck SC2312 over the ratcheted file set.
+# legs 1 & 2 — single-pass parallel shellcheck over all tracked *.sh files.
+# Running ONE sharded --format=json1 pass across up to 8 workers checks leg 1
+# (default ruleset, --severity=style), leg 2 covered (SC2312 on non-ratchet
+# files), and leg 2 ratchet shrinkage simultaneously without parsing every file
+# three times single-threaded. Any failing file is re-run through shellcheck's
+# default tty/text formatter so diagnostics remain verbatim.
 # ---------------------------------------------------------------------------
 read_ratchet "$SC2312_RATCHET" || exit 1
 sc2312_ratchet=("${ratchet[@]+"${ratchet[@]}"}")
@@ -237,30 +232,143 @@ if [ "${#covered[@]}" -eq 0 ]; then
   exit 1
 fi
 
-if ! "$shellcheck_bin" --severity=style --include=SC2312 -- "${covered[@]}"; then
-  printf 'FAIL lint-shell: SC2312 (masked-return class) findings above.\n' >&2
-  printf 'Fix the site — do NOT add the file to %s. That list only shrinks.\n' "$SC2312_RATCHET" >&2
-  rc=1
-fi
-
+valid_sc2312_ratchet=()
 for entry in "${sc2312_ratchet[@]+"${sc2312_ratchet[@]}"}"; do
   case "$tracked_index" in
-    *" $entry "*) ;;
+    *" $entry "*) valid_sc2312_ratchet+=("$entry") ;;
     *)
       printf 'FAIL lint-shell: %s lists "%s", which is not a tracked *.sh file. Remove the stale line.\n' \
         "$SC2312_RATCHET" "$entry" >&2
       rc=1
-      continue
       ;;
   esac
-  # The ratchet may only shrink: a listed file that has become clean must be
-  # removed, otherwise the exemption rots into a permanent hole.
-  if "$shellcheck_bin" --severity=style --include=SC2312 --format=quiet -- "$entry"; then
-    printf 'FAIL lint-shell: %s is now SC2312-clean. Delete its line from %s (the ratchet only shrinks).\n' \
-      "$entry" "$SC2312_RATCHET" >&2
-    rc=1
-  fi
 done
+
+set +e
+python3 - "$shellcheck_bin" "$DEFERRED_CHECKS" "$SC2312_RATCHET" \
+  "${#shell_files[@]}" "${shell_files[@]}" \
+  "${#valid_sc2312_ratchet[@]}" "${valid_sc2312_ratchet[@]+"${valid_sc2312_ratchet[@]}"}" <<'PY_SC_ALL'
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+import subprocess
+import sys
+
+shellcheck_bin = sys.argv[1]
+deferred_checks = sys.argv[2]
+ratchet_path = sys.argv[3]
+n_files = int(sys.argv[4])
+shell_files = sys.argv[5 : 5 + n_files]
+n_ratchet = int(sys.argv[5 + n_files])
+valid_ratchet = sys.argv[6 + n_files : 6 + n_files + n_ratchet]
+ratchet_set = set(valid_ratchet)
+
+workers = min(max(1, os.cpu_count() or 1), 16, len(shell_files))
+# Longest-processing-time-first (size-descending) bin packing balances large
+# test scripts across workers so no single shard dominates wall-clock latency.
+sized = sorted(shell_files, key=lambda p: os.path.getsize(p) if os.path.isfile(p) else 0, reverse=True)
+shards: list[list[str]] = [[] for _ in range(workers)]
+shard_loads = [0] * workers
+for path in sized:
+    lightest = min(range(workers), key=shard_loads.__getitem__)
+    shards[lightest].append(path)
+    shard_loads[lightest] += os.path.getsize(path) if os.path.isfile(path) else 1
+
+
+def run_shard(shard: list[str]) -> list[dict]:
+    cmd = [
+        shellcheck_bin,
+        "--severity=style",
+        "--enable=check-extra-masked-returns",
+        f"--exclude={deferred_checks}",
+        "--format=json1",
+        "--",
+        *shard,
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if proc.returncode > 1:
+        sys.stderr.write(proc.stderr)
+        raise RuntimeError(f"shellcheck failed with exit {proc.returncode}")
+    payload = json.loads(proc.stdout)
+    return payload.get("comments", [])
+
+
+comments: list[dict] = []
+try:
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for chunk in pool.map(run_shard, shards):
+            comments.extend(chunk)
+except Exception as exc:
+    print(f"FAIL lint-shell: {exc}", file=sys.stderr)
+    raise SystemExit(2)
+
+leg1_dirty: set[str] = set()
+sc2312_dirty: set[str] = set()
+for item in comments:
+    if not isinstance(item, dict):
+        continue
+    file_path = item.get("file")
+    code = item.get("code")
+    if not isinstance(file_path, str):
+        continue
+    if code == 2312:
+        sc2312_dirty.add(file_path)
+    else:
+        leg1_dirty.add(file_path)
+
+rc = 0
+if leg1_dirty:
+    failing = sorted(leg1_dirty)
+    subprocess.run(
+        [
+            shellcheck_bin,
+            "--severity=style",
+            f"--exclude=SC2312,{deferred_checks}",
+            "--",
+            *failing,
+        ],
+        check=False,
+    )
+    print(
+        "FAIL lint-shell: shellcheck reported findings above (default ruleset, --severity=style).",
+        file=sys.stderr,
+    )
+    rc = 1
+
+sc2312_covered_dirty = sorted(f for f in sc2312_dirty if f not in ratchet_set)
+if sc2312_covered_dirty:
+    subprocess.run(
+        [
+            shellcheck_bin,
+            "--severity=style",
+            "--include=SC2312",
+            "--",
+            *sc2312_covered_dirty,
+        ],
+        check=False,
+    )
+    print("FAIL lint-shell: SC2312 (masked-return class) findings above.", file=sys.stderr)
+    print(
+        f"Fix the site — do NOT add the file to {ratchet_path}. That list only shrinks.",
+        file=sys.stderr,
+    )
+    rc = 1
+
+for entry in valid_ratchet:
+    if entry not in sc2312_dirty:
+        print(
+            f"FAIL lint-shell: {entry} is now SC2312-clean. Delete its line from {ratchet_path} (the ratchet only shrinks).",
+            file=sys.stderr,
+        )
+        rc = 1
+
+raise SystemExit(rc)
+PY_SC_ALL
+sc_all_rc=$?
+set -e
+if [ "$sc_all_rc" -ne 0 ]; then
+  rc=1
+fi
 
 # ---------------------------------------------------------------------------
 # leg 3 — early-exiting-consumer detector over its own ratcheted file set.
@@ -279,42 +387,89 @@ if [ "${#early_covered[@]}" -eq 0 ]; then
   exit 1
 fi
 
-early_hit=0
-for file in "${early_covered[@]}"; do
-  hits="$(detect_early_consumer "$file")"
-  [ -n "$hits" ] || continue
-  if [ "$early_hit" -eq 0 ]; then
-    printf 'FAIL lint-shell: a producer is piped into an early-exiting consumer under pipefail.\n' >&2
-    printf 'The consumer (`head`, `grep -q`) closes the pipe while the producer is still\n' >&2
-    printf 'writing; the producer dies of SIGPIPE and pipefail poisons the rc. Inside an\n' >&2
-    printf '`if` condition `set -e` is suspended, so the guard silently fails OPEN.\n' >&2
-    printf 'Use `grep -m1` (the producer stops itself), or read the producer to completion\n' >&2
-    printf 'into a variable and test the value.\n' >&2
-    early_hit=1
-  fi
-  printf -- '--- %s\n%s\n' "$file" "$hits" >&2
-done
-if [ "$early_hit" -ne 0 ]; then
-  printf 'Fix the site — do NOT add the file to %s. That list only shrinks.\n' "$EARLY_CONSUMER_RATCHET" >&2
-  rc=1
-fi
-
+valid_early_ratchet=()
 for entry in "${early_ratchet[@]+"${early_ratchet[@]}"}"; do
   case "$tracked_index" in
-    *" $entry "*) ;;
+    *" $entry "*) valid_early_ratchet+=("$entry") ;;
     *)
       printf 'FAIL lint-shell: %s lists "%s", which is not a tracked *.sh file. Remove the stale line.\n' \
         "$EARLY_CONSUMER_RATCHET" "$entry" >&2
       rc=1
-      continue
       ;;
   esac
-  entry_hits="$(detect_early_consumer "$entry")"
-  if [ -z "$entry_hits" ]; then
-    printf 'FAIL lint-shell: %s no longer pipes into an early-exiting consumer. Delete its line from %s (the ratchet only shrinks).\n' \
-      "$entry" "$EARLY_CONSUMER_RATCHET" >&2
-    rc=1
-  fi
 done
+
+# Single-process batched equivalent of scripts/lib/shell-early-consumer.sh
+# (inline here so isolated temp-repo test fixtures stay self-contained).
+set +e
+python3 - "$EARLY_CONSUMER_RATCHET" "${#early_covered[@]}" "${early_covered[@]}" "${valid_early_ratchet[@]+"${valid_early_ratchet[@]}"}" <<'PY_EARLY'
+import re
+import sys
+
+ratchet_path = sys.argv[1]
+covered_count = int(sys.argv[2])
+covered_files = sys.argv[3 : 3 + covered_count]
+ratchet_files = sys.argv[3 + covered_count :]
+
+# Exact regex parity with scripts/lib/shell-early-consumer.sh:detect_early_consumer.
+EARLY_RE = re.compile(
+    r"(^|[^|])\|&?[ \t]*(head([ \t]|$)|grep([ \t]+[^| \t]+)*[ \t]+(-[A-Za-z0-9]*q[A-Za-z0-9]*|--quiet)([ \t]|$))"
+)
+COMMENT_RE = re.compile(r"^[ \t]*#")
+
+
+def scan_file(path: str) -> list[str]:
+    hits: list[str] = []
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for lineno, raw in enumerate(fh, 1):
+            line = raw.rstrip("\r\n")
+            if COMMENT_RE.match(line):
+                continue
+            if EARLY_RE.search(line):
+                hits.append(f"{lineno}:{line}")
+    return hits
+
+
+failed = 0
+early_hit = False
+for path in covered_files:
+    hits = scan_file(path)
+    if not hits:
+        continue
+    if not early_hit:
+        print(
+            "FAIL lint-shell: a producer is piped into an early-exiting consumer under pipefail.\n"
+            "The consumer (`head`, `grep -q`) closes the pipe while the producer is still\n"
+            "writing; the producer dies of SIGPIPE and pipefail poisons the rc. Inside an\n"
+            "`if` condition `set -e` is suspended, so the guard silently fails OPEN.\n"
+            "Use `grep -m1` (the producer stops itself), or read the producer to completion\n"
+            "into a variable and test the value.",
+            file=sys.stderr,
+        )
+        early_hit = True
+    print(f"--- {path}\n" + "\n".join(hits), file=sys.stderr)
+
+if early_hit:
+    print(
+        f"Fix the site — do NOT add the file to {ratchet_path}. That list only shrinks.",
+        file=sys.stderr,
+    )
+    failed = 1
+
+for entry in ratchet_files:
+    if not scan_file(entry):
+        print(
+            f"FAIL lint-shell: {entry} no longer pipes into an early-exiting consumer. Delete its line from {ratchet_path} (the ratchet only shrinks).",
+            file=sys.stderr,
+        )
+        failed = 1
+
+raise SystemExit(failed)
+PY_EARLY
+early_batch_rc=$?
+set -e
+if [ "$early_batch_rc" -ne 0 ]; then
+  rc=1
+fi
 
 exit "$rc"

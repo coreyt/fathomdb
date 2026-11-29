@@ -1,5 +1,6 @@
 """Bounded architectural witnesses, compiled together then checked in isolation."""
 from pathlib import Path
+import os
 import shutil
 import subprocess
 import sys
@@ -126,8 +127,8 @@ case("field-map", "Engine field map missing reader_pool",
      ("@delete-policy", "field reader_pool reader_pool"), kind="policy")
 
 
-def run(command, cwd):
-    completed = subprocess.run(command, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+def run(command, cwd, env=None):
+    completed = subprocess.run(command, cwd=cwd, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     return completed.returncode, completed.stdout
 
 
@@ -153,8 +154,18 @@ with tempfile.TemporaryDirectory(prefix="fathomdb-boundary-qualification-") as t
     for file in ["Cargo.toml", "Cargo.lock"]:
         shutil.copy2(root / file, fixture / file)
     shutil.copytree(root / "src/rust", fixture / "src/rust")
+    if (root / "src/inspector").exists():
+        shutil.copytree(
+            root / "src/inspector",
+            fixture / "src/inspector",
+            ignore=shutil.ignore_patterns("node_modules", "target", "dist"),
+        )
+    if (root / "src/conformance").exists():
+        shutil.copytree(root / "src/conformance", fixture / "src/conformance")
     shutil.copytree(root / "tests/fixtures", fixture / "tests/fixtures")
     shutil.copytree(root / "dev/fixtures", fixture / "dev/fixtures")
+    if (root / "dev/vector-bench-corpora").exists():
+        shutil.copytree(root / "dev/vector-bench-corpora", fixture / "dev/vector-bench-corpora")
     (fixture / policy.parent).mkdir(parents=True, exist_ok=True)
     restore(fixture)
     # All architectural bodies exist simultaneously in the compilation receipt.
@@ -163,8 +174,10 @@ with tempfile.TemporaryDirectory(prefix="fathomdb-boundary-qualification-") as t
         if kind == "compiled":
             edit_fixture(fixture, edits)
     command = ["cargo", "check", "--quiet", "--locked", "-p", "fathomdb-engine", "--tests", "--features", features]
+    cargo_env = dict(os.environ)
+    cargo_env["CARGO_TARGET_DIR"] = str(root / "target/boundary-qualification")
     print(f"compile witnesses: --tests features={features}", flush=True)
-    rc, output = run(command, fixture)
+    rc, output = run(command, fixture, env=cargo_env)
     if rc:
         sys.stderr.write(output)
         raise SystemExit(rc)

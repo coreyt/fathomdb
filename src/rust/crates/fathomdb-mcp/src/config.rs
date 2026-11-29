@@ -1182,3 +1182,16 @@ fn parse_roots(value: Option<&Value>, base_dir: &Path) -> Result<Vec<Root>, Conf
 pub(crate) fn snippet_head_bytes(snippet_bytes: u32) -> u32 {
     48.min(snippet_bytes / 2)
 }
+
+#[cfg(test)]
+mod default_timeout_contract_tests {
+    use super::Config;
+
+    #[test]
+    fn default_timeouts_match_production_contract() {
+        let cfg = Config::default();
+        assert_eq!(cfg.idle_timeout_secs, 60);
+        assert_eq!(cfg.call_deadline_ms, 10_000);
+        assert_eq!(cfg.run_limit_ms, 30_000);
+    }
+}

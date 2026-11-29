@@ -8,6 +8,8 @@ or comment fails closed rather than pretending the remaining text is code.
 from functools import lru_cache
 import re
 
+_RAW_STRING_RE = re.compile(r'(?:br|cr|r)(?P<hashes>#*)"')
+
 
 def _blank(source: str) -> str:
     return "".join("\n" if char == "\n" else " " for char in source)
@@ -42,10 +44,10 @@ def rust_mask(source: str, *, literals: bool) -> str:
                 raise ValueError("unterminated Rust block comment")
             result[start:index] = _blank(source[start:index])
             continue
-        raw = re.match(r'(?:br|cr|r)(?P<hashes>#*)"', source[index:])
+        raw = _RAW_STRING_RE.match(source, index)
         if raw and (index == 0 or not (source[index - 1].isalnum() or source[index - 1] == "_")):
             terminator = '"' + raw.group("hashes")
-            end = source.find(terminator, index + raw.end())
+            end = source.find(terminator, raw.end())
             if end < 0:
                 raise ValueError("unterminated Rust raw string")
             end += len(terminator)

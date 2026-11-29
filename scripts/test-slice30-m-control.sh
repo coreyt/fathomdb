@@ -12,8 +12,8 @@ if [ -L .venv ] || [ ! -x .venv/bin/python ]; then
   printf 'M live guardian control requires this checkout-owned .venv.\n' >&2
   exit 1
 fi
-FATHOMDB_SLICE30_M_CLI="$S30_TASK/target-providerfree/release/fathomdb-mcp"
-FATHOMDB_SLICE30_M_HELPER="$S30_TASK/target-helper/release/examples/slice30_m_helper"
+FATHOMDB_SLICE30_M_CLI="$S30_TASK/target/release/fathomdb-mcp"
+FATHOMDB_SLICE30_M_HELPER="$S30_TASK/target/release/examples/slice30_m_helper"
 if [ ! -x "$FATHOMDB_SLICE30_M_CLI" ] || [ ! -x "$FATHOMDB_SLICE30_M_HELPER" ]; then
   printf 'M live dispatch control requires the owned artifacts from scripts/test-slice30-m-cli.sh first.\n' >&2
   exit 1

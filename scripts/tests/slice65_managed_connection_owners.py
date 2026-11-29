@@ -3,6 +3,10 @@
 
 import argparse
 from collections import Counter
+from functools import lru_cache
+import hashlib
+import json
+import os
 from pathlib import Path
 import re
 
@@ -76,17 +80,47 @@ def production(source: str) -> str:
     return re.sub(r"(?m)//[^\n]*", "", source)
 
 
-def source_inventory(src: Path, overrides: dict[str, Path] | None = None) -> dict[str, str]:
+def source_inventory(
+    src: Path,
+    overrides: dict[str, Path] | None = None,
+    cache_file: Path | None = None,
+) -> dict[str, str]:
     overrides = overrides or {}
+    cache: dict[str, str] = {}
+    cache_dirty = False
+    if cache_file is not None and cache_file.is_file():
+        try:
+            loaded = json.loads(cache_file.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                cache = loaded
+        except (OSError, json.JSONDecodeError):
+            cache = {}
+
     root = overrides.get("lib.rs", src / "lib.rs").read_text()
     test_modules = set(re.findall(r"#\[cfg\(test\)\]\s*\nmod\s+(\w+);", root))
     excluded = {f"{name}.rs" for name in test_modules}
-    return {
-        rel: production(overrides.get(rel, path).read_text())
-        for path in sorted(src.rglob("*.rs"))
-        if (rel := path.relative_to(src).as_posix()) not in excluded
-        and not ("unit_tests" in test_modules and rel.startswith("unit_tests/"))
-    }
+    result: dict[str, str] = {}
+    for path in sorted(src.rglob("*.rs")):
+        rel = path.relative_to(src).as_posix()
+        if rel in excluded or ("unit_tests" in test_modules and rel.startswith("unit_tests/")):
+            continue
+        raw = overrides.get(rel, path).read_text()
+        if cache_file is not None:
+            digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+            cached = cache.get(digest)
+            if cached is None:
+                cached = production(raw)
+                cache[digest] = cached
+                cache_dirty = True
+            result[rel] = cached
+        else:
+            result[rel] = production(raw)
+
+    if cache_file is not None and cache_dirty:
+        tmp = cache_file.with_name(f"{cache_file.name}.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(cache), encoding="utf-8")
+        tmp.replace(cache_file)
+    return result
 
 
 def raw_call_args(source: str, start: int) -> str:
@@ -99,6 +133,35 @@ def raw_call_args(source: str, start: int) -> str:
             depth -= 1
         end += 1
     return re.sub(r"\s+", "", source[start:end - 1])
+
+
+@lru_cache(maxsize=512)
+def _scan_file_calls(
+    path: str, source: str
+) -> tuple[tuple[tuple[str, str, str], ...], tuple[tuple[str, str, str, str], ...], tuple[str, ...]]:
+    matched_starts = set()
+    calls: list[tuple[str, str, str]] = []
+    raw_sites: list[tuple[str, str, str, str]] = []
+    file_errors: list[str] = []
+    for match in CLASSIFIED_CALL.finditer(source):
+        prefix = source[max(0, match.start() - 16):match.start()]
+        if re.search(r"\bfn\s*$", prefix):
+            continue
+        opener = match.group(1) or match.group(2)
+        role = match.group(3) or match.group(4)
+        calls.append((path, opener, role))
+        matched_starts.add(match.start())
+    for match in CALL.finditer(source):
+        prefix = source[max(0, match.start() - 16):match.start()]
+        if re.search(r"\bfn\s*$", prefix):
+            continue
+        if match.start() not in matched_starts:
+            file_errors.append(f"unclassified managed opener call in {path}")
+    for match in RAW_OPEN.finditer(source):
+        functions = list(FUNCTION.finditer(source, 0, match.start()))
+        function = functions[-1].group(1) if functions else "<module>"
+        raw_sites.append((path, function, match.group(1), raw_call_args(source, match.end())))
+    return tuple(calls), tuple(raw_sites), tuple(file_errors)
 
 
 def owner_errors(sources: dict[str, str]) -> list[str]:
@@ -129,25 +192,10 @@ def owner_errors(sources: dict[str, str]) -> list[str]:
     calls = Counter()
     raw_sites = Counter()
     for path, source in sources.items():
-        matched_starts = set()
-        for match in CLASSIFIED_CALL.finditer(source):
-            prefix = source[max(0, match.start() - 16):match.start()]
-            if re.search(r"\bfn\s*$", prefix):
-                continue
-            opener = match.group(1) or match.group(2)
-            role = match.group(3) or match.group(4)
-            calls[path, opener, role] += 1
-            matched_starts.add(match.start())
-        for match in CALL.finditer(source):
-            prefix = source[max(0, match.start() - 16):match.start()]
-            if re.search(r"\bfn\s*$", prefix):
-                continue
-            if match.start() not in matched_starts:
-                errors.append(f"unclassified managed opener call in {path}")
-        for match in RAW_OPEN.finditer(source):
-            functions = list(FUNCTION.finditer(source, 0, match.start()))
-            function = functions[-1].group(1) if functions else "<module>"
-            raw_sites[path, function, match.group(1), raw_call_args(source, match.end())] += 1
+        file_calls, file_raw_sites, file_errors = _scan_file_calls(path, source)
+        calls.update(file_calls)
+        raw_sites.update(file_raw_sites)
+        errors.extend(file_errors)
     if calls != EXPECTED_CALLS:
         missing = EXPECTED_CALLS - calls
         unexpected = calls - EXPECTED_CALLS
@@ -163,6 +211,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("src", type=Path)
     parser.add_argument("--override", action="append", default=[], metavar="RELATIVE=PATH")
+    parser.add_argument("--cache-file", type=Path, default=None)
     args = parser.parse_args()
     overrides = {}
     for item in args.override:
@@ -170,7 +219,7 @@ def main() -> int:
         if not sep:
             parser.error(f"invalid override {item!r}")
         overrides[name] = Path(path)
-    errors = owner_errors(source_inventory(args.src, overrides))
+    errors = owner_errors(source_inventory(args.src, overrides, cache_file=args.cache_file))
     for error in errors:
         print(error)
     return bool(errors)

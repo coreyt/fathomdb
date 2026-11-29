@@ -7,13 +7,13 @@ runner="$root/scripts/perf-experiments/run-slice80-ac072-cell.sh"
 
 test -x "$runner"
 grep -F 'ac_013_vector_retrieval_latency' "$runner" >/dev/null
-if rg -n 'cargo (test|build)|rustc|run-ac013.sh' "$runner"; then
+if grep -En 'cargo (test|build)|rustc|run-ac013\.sh' "$runner"; then
   echo "prebuilt AC-072 route must not invoke a build wrapper" >&2
   exit 1
 fi
-grep -F 'run-slice80-ac072-cell' "$root/dev/tools/slice80_read_acceptance.py" >/dev/null
+grep -F 'run-slice80-ac072-cell' "$root/scripts/perf-experiments/slice80_read_acceptance.py" >/dev/null
 
-temp_dir=$(mktemp -d /tmp/fathomdb-slice80-prebuilt.XXXXXX)
+temp_dir=$(mktemp -d "${TMPDIR:-/tmp}/fathomdb-slice80-prebuilt.XXXXXX")
 cleanup() { rm -rf "$temp_dir"; }
 trap cleanup EXIT
 source_sha=$(git -C "$root" rev-parse HEAD)
@@ -41,7 +41,7 @@ for command in cargo rustc; do
 done
 binary_sha=$(sha256sum "$temp_dir/fake-test" | awk '{print $1}')
 runner_sha=$(sha256sum "$runner" | awk '{print $1}')
-scanner_sha=$(sha256sum "$root/dev/tools/slice80_read_acceptance.py" | awk '{print $1}')
+scanner_sha=$(sha256sum "$root/scripts/perf-experiments/slice80_read_acceptance.py" | awk '{print $1}')
 PATH="$temp_dir/bin:$PATH" FAKE_CAPTURE="$capture" "$runner" "$root" "$temp_dir/fake-test" \
   "$temp_dir/smoke.log" "$source_sha" "$binary_sha" "$input_sha" smoke 10 "$runner_sha" "$scanner_sha"
 captured_args=$(tr '\n' ' ' <"$capture/args")

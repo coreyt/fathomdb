@@ -7,9 +7,13 @@ import json
 import math
 import re
 from pathlib import Path
+import sys
 from typing import Any
 
-from dev.tools.slice80_read_acceptance import qualify_environment
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+from slice80_read_acceptance import qualify_environment  # noqa: E402
 
 
 IDENTITY_PREFIX = "SLICE80_AC072_IDENTITY"

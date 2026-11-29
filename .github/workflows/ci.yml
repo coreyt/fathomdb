@@ -42,6 +42,11 @@ jobs:
       # Shallow checkout: the current-tree scan reads `git ls-files`, not
       # history, so the full fetch is not needed here.
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Cache pinned Gitleaks binary
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/bin/gitleaks
+          key: gitleaks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/lib/gitleaks-version.sh', 'scripts/install-gitleaks.sh') }}
       - name: Install pinned Gitleaks
         run: bash scripts/install-gitleaks.sh
       - name: Scan current tracked tree
@@ -333,6 +338,26 @@ jobs:
           toolchain: "1.95.0"
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - name: Cache pinned Gitleaks binary
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/bin/gitleaks
+          key: gitleaks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/lib/gitleaks-version.sh', 'scripts/install-gitleaks.sh') }}
+      - name: Cache pinned Actionlint binary
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/bin/actionlint
+          key: actionlint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/lib/actionlint-version.sh', 'scripts/install-actionlint.sh') }}
+      - name: Cache pinned ShellCheck archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/fathomdb/shellcheck
+          key: shellcheck-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/lib/shellcheck-version.sh', 'scripts/install-shellcheck.sh') }}
+      - name: Cache Lychee binary
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/lychee
+          key: lychee-${{ runner.os }}-${{ runner.arch }}-1.95.0-${{ hashFiles('scripts/bootstrap.sh') }}
       - name: Bootstrap dev tooling
         run: bash scripts/bootstrap.sh --tools-only
       - name: agent-verify fast (lint -> typecheck -> security -> cheap suites)
@@ -415,6 +440,16 @@ jobs:
           toolchain: "1.95.0"
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - name: Cache pinned Actionlint binary
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/bin/actionlint
+          key: actionlint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/lib/actionlint-version.sh', 'scripts/install-actionlint.sh') }}
+      - name: Cache pinned ShellCheck archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/fathomdb/shellcheck
+          key: shellcheck-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/lib/shellcheck-version.sh', 'scripts/install-shellcheck.sh') }}
       - name: Bootstrap heavy test dependencies
         run: bash scripts/bootstrap-heavy.sh
       - name: agent-verify heavy (Rust -> Python -> TypeScript)

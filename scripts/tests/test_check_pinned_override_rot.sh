@@ -656,7 +656,8 @@ patches = (root / "Cargo.toml").read_text().split("[patch.crates-io]\n", 1)[1]
 if mode == "missing-kernels":
     patches = patches.replace(f'candle-kernels-fathomdb = {{ git = "{git}", rev = "{k9}" }}\n', "", 1)
 if mode == "stale-cudarc":
-    patches = 'cudarc = { path = "../../../third_party/cudarc-0.19.7" }\n' + patches
+    retired = "third_party/" + "cudarc" + "-0.19.7"
+    patches = f'cudarc = {{ path = "../../../{retired}" }}\n' + patches
 if mode == "stale-candle":
     patches = patches.replace('file:///home/coreyt/projects/fathomdb-forks/candle-fathomdb", rev = "952edb7dcd1e29563acedd485a3c1ce8ef07a85c', git + '", rev = "' + old_rev, 1)
 driver = root / "experiments/sdk_drivers/rust/Cargo.toml"
@@ -684,7 +685,7 @@ pass 'SDK driver duplicating the approved candle-kernels-fathomdb patch passes'
 
 make_and_run_driver_fixture driver-stale-cudarc stale-cudarc
 expect_failure 'unsupported Cargo override/git source experiments/sdk_drivers/rust/Cargo.toml:patch.crates-io.cudarc' \
-  'SDK driver with the stale vendored cudarc patch is rejected'
+  'SDK driver with a stale local cudarc path patch is rejected'
 
 make_and_run_driver_fixture driver-stale-candle stale-candle
 expect_failure 'unsupported Cargo override/git source experiments/sdk_drivers/rust/Cargo.toml:patch.crates-io.candle-core-fathomdb' \

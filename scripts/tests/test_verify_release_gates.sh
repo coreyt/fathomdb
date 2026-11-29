@@ -9,29 +9,53 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-VRG="$REPO_ROOT/scripts/verify-release-gates.sh"
+SRC_REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 # The ordinary tag-gate cases below must not inherit a workflow-dispatch
 # context from the CI job that happens to execute this test. Individual
 # dispatch cases override this value explicitly.
 export GITHUB_EVENT_NAME=push
 
-CARGO="$REPO_ROOT/Cargo.toml"
-
 FAILED=0
 TMPDIR_ROOT="$(mktemp -d)"
 SNAP="$TMPDIR_ROOT/snap"
 mkdir -p "$SNAP"
-TEMP_TAGS=()
 
-cleanup_temp_tags() {
-  for tag in "${TEMP_TAGS[@]}"; do
-    git -C "$REPO_ROOT" tag -d "$tag" >/dev/null 2>&1 || true
-  done
-}
+trap 'rm -rf "$TMPDIR_ROOT"' EXIT
 
-trap 'cleanup_temp_tags; restore; rm -rf "$TMPDIR_ROOT"' EXIT
+# Build a throwaway git fixture so release-gate tests never mutate live
+# checkout manifests or write temporary tags into the shared .git metadata.
+REPO_ROOT="$TMPDIR_ROOT/repo"
+mkdir -p "$REPO_ROOT/scripts" "$REPO_ROOT/src/python/fathomdb" \
+  "$REPO_ROOT/src/python-cli" "$REPO_ROOT/src/python-mcp" \
+  "$REPO_ROOT/src/ts" "$REPO_ROOT/src/rust/crates"
+cp "$SRC_REPO_ROOT/scripts/set-version.sh" "$REPO_ROOT/scripts/set-version.sh"
+cp "$SRC_REPO_ROOT/scripts/verify-release-gates.sh" "$REPO_ROOT/scripts/verify-release-gates.sh"
+chmod +x "$REPO_ROOT/scripts/set-version.sh" "$REPO_ROOT/scripts/verify-release-gates.sh"
+cp "$SRC_REPO_ROOT/Cargo.toml" "$SRC_REPO_ROOT/Cargo.lock" "$REPO_ROOT/"
+cp "$SRC_REPO_ROOT/src/python/pyproject.toml" "$REPO_ROOT/src/python/pyproject.toml"
+cp "$SRC_REPO_ROOT/src/python/fathomdb/__init__.py" "$REPO_ROOT/src/python/fathomdb/__init__.py"
+cp "$SRC_REPO_ROOT/src/python-cli/pyproject.toml" "$REPO_ROOT/src/python-cli/pyproject.toml"
+cp "$SRC_REPO_ROOT/src/python-mcp/pyproject.toml" "$REPO_ROOT/src/python-mcp/pyproject.toml"
+cp "$SRC_REPO_ROOT/src/ts/package.json" "$SRC_REPO_ROOT/src/ts/package-lock.json" "$REPO_ROOT/src/ts/"
+if [ -d "$SRC_REPO_ROOT/src/ts/npm" ]; then
+  cp -R "$SRC_REPO_ROOT/src/ts/npm" "$REPO_ROOT/src/ts/npm"
+fi
+for _crate_toml in "$SRC_REPO_ROOT"/src/rust/crates/*/Cargo.toml; do
+  _crate_name="$(basename "$(dirname "$_crate_toml")")"
+  mkdir -p "$REPO_ROOT/src/rust/crates/$_crate_name"
+  cp "$_crate_toml" "$REPO_ROOT/src/rust/crates/$_crate_name/Cargo.toml"
+done
+git -C "$REPO_ROOT" init -q
+git -C "$REPO_ROOT" config user.email "release-gate-test@example.com"
+git -C "$REPO_ROOT" config user.name "Release Gate Test"
+git -C "$REPO_ROOT" add Cargo.toml
+git -C "$REPO_ROOT" commit -qm "fixture base commit"
+git -C "$REPO_ROOT" add .
+git -C "$REPO_ROOT" commit -qm "fixture head commit"
+
+VRG="$REPO_ROOT/scripts/verify-release-gates.sh"
+CARGO="$REPO_ROOT/Cargo.toml"
 
 # set-version.sh owns all Axis-W manifests, runtimes, lockfiles, and platform
 # packages.  This fixture deliberately drives synthetic versions through that
@@ -377,7 +401,6 @@ else
   bash "$REPO_ROOT/scripts/set-version.sh" --workspace "$CHECKOUT_OK_VERSION" >/dev/null
   printf '# Changelog\n\n## %s\n' "$CHECKOUT_OK_VERSION" > "$CL_PATH"
   git -C "$REPO_ROOT" tag "$CHECKOUT_OK_TAG" HEAD
-  TEMP_TAGS+=("$CHECKOUT_OK_TAG")
   if out="$(GITHUB_EVENT_NAME="workflow_dispatch" DRY_RUN="false" \
       RELEASE_GATES_REQUIRE_TAG_CHECKOUT=1 \
       RELEASE_CONFIRM_VERSION="$CHECKOUT_OK_VERSION" \
@@ -394,7 +417,6 @@ else
   bash "$REPO_ROOT/scripts/set-version.sh" --workspace "$CHECKOUT_BAD_VERSION" >/dev/null
   printf '# Changelog\n\n## %s\n' "$CHECKOUT_BAD_VERSION" > "$CL_PATH"
   git -C "$REPO_ROOT" tag "$CHECKOUT_BAD_TAG" HEAD^
-  TEMP_TAGS+=("$CHECKOUT_BAD_TAG")
   if out="$(GITHUB_EVENT_NAME="workflow_dispatch" DRY_RUN="false" \
       RELEASE_GATES_REQUIRE_TAG_CHECKOUT=1 \
       RELEASE_CONFIRM_VERSION="$CHECKOUT_BAD_VERSION" \

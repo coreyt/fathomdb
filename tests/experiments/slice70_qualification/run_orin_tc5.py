@@ -14,7 +14,9 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "dev/tools"))
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
 import slice50_orin_profile as guard  # noqa: E402
 
 GROUP_SPEC = importlib.util.spec_from_file_location(

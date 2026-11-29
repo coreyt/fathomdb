@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Verify that agent-test registrations form a total, disjoint fast/heavy set.
+# Verify that agent-test registrations form a total, disjoint fast/heavy set
+# and (when a repo root is inspected) reach every tracked scripts/tests/test_* file.
 set -euo pipefail
 
 usage() {
-  printf 'Usage: check-agent-test-tier-totality.sh [--script PATH]\n' >&2
+  printf 'Usage: check-agent-test-tier-totality.sh [--script PATH] [--repo-root PATH]\n' >&2
 }
 
 SCRIPT=""
+REPO_ROOT=""
+EXPLICIT_SCRIPT=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --script)
@@ -16,6 +19,15 @@ while [ "$#" -gt 0 ]; do
         exit 2
       fi
       SCRIPT="$1"
+      EXPLICIT_SCRIPT=1
+      ;;
+    --repo-root)
+      shift
+      if [ "$#" -eq 0 ] || [ -z "$1" ]; then
+        usage
+        exit 2
+      fi
+      REPO_ROOT="$1"
       ;;
     *)
       usage
@@ -25,8 +37,14 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -z "$SCRIPT" ]; then
-  SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/agent-test.sh"
+  if [ -n "$REPO_ROOT" ]; then
+    SCRIPT="$REPO_ROOT/scripts/agent-test.sh"
+  else
+    SCRIPT="$SCRIPT_DIR/agent-test.sh"
+    REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+  fi
 fi
 if [ ! -f "$SCRIPT" ]; then
   printf 'FAIL agent-test tier totality: script not found: %s\n' "$SCRIPT" >&2
@@ -103,3 +121,105 @@ awk '
     exit failed ? 1 : 0
   }
 ' "$SCRIPT"
+
+# Repo-wide scripts/tests/test_* reachability guard: enabled when --repo-root is
+# passed or when checking the default repo scripts/agent-test.sh without --script.
+if [ -n "$REPO_ROOT" ] || [ "$EXPLICIT_SCRIPT" -eq 0 ]; then
+  python3 - "$REPO_ROOT" "$SCRIPT" <<'PY'
+import fnmatch
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+repo_root = Path(sys.argv[1]).resolve()
+agent_test_path = Path(sys.argv[2]).resolve()
+
+# Sole deliberate LOCAL-ONLY test allowlist (G1-01): test_check_design_refs.sh
+# asserts it is absent from scripts/agent-test.sh and .github/**.
+LOCAL_ONLY_ALLOWLIST = {
+    # G1-01 local-only design-ref verifier (manual/operator use).
+    "scripts/tests/test_check_design_refs.sh",
+    # Bare-metal perf-host readiness probe (requires >=8 CPUs, `performance`
+    # CPU governor, and an idle host with zero concurrent cargo/rustc; cannot
+    # pass on 4-vCPU CI runners or inside a parallel test pool).
+    "scripts/tests/test_slice80_collector_readiness.sh",
+}
+
+proc = subprocess.run(
+    ["git", "-C", str(repo_root), "ls-files", "-z", "--", "scripts/tests/test_*"],
+    check=False,
+    capture_output=True,
+    text=True,
+)
+if proc.returncode != 0:
+    print(
+        f"FAIL agent-test tier totality: git ls-files failed (rc={proc.returncode}): {proc.stderr.strip()}",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+
+tracked_tests = sorted(p for p in proc.stdout.split("\0") if p)
+if not tracked_tests:
+    print("FAIL agent-test tier totality: 0 tracked scripts/tests/test_* files found", file=sys.stderr)
+    raise SystemExit(1)
+
+# Strip comments and join backslash-continued commands so every registered
+# run_tier_suite / run_tier_maybe_suite invocation is inspected as one logical
+# command line (preventing cross-directory `-p` glob leakage or comment/string
+# spoofing inside child test files).
+raw_lines = agent_test_path.read_text(encoding="utf-8", errors="replace").splitlines()
+active_lines = [line for line in raw_lines if not line.lstrip().startswith("#")]
+joined_text = re.sub(r"\\\n[ \t]*", " ", "\n".join(active_lines))
+
+# Extract only registered suite commands (`run_tier_suite` / `run_tier_maybe_suite`)
+# including multi-line bash -c '...' blocks that immediately follow.
+registered_blocks: list[str] = []
+in_quoted_cmd = False
+for line in joined_text.splitlines():
+    stripped = line.strip()
+    if re.match(r"^run_tier_(?:maybe_)?suite\s+(?:fast|heavy)\s+", stripped):
+        registered_blocks.append(line)
+        if stripped.endswith("bash -c '"):
+            in_quoted_cmd = True
+    elif in_quoted_cmd:
+        registered_blocks.append(line)
+        if stripped == "'":
+            in_quoted_cmd = False
+
+registered_text = "\n".join(registered_blocks)
+
+# Direct references to scripts/tests/test_* inside registered suite commands.
+direct_refs = set(re.findall(r"(?<![A-Za-z0-9_./-])scripts/tests/(test_[A-Za-z0-9_.-]+)", registered_text))
+
+# `unittest discover` globs scoped STRICTLY to `-s scripts/tests`.
+glob_patterns: list[str] = []
+for m in re.finditer(
+    r"""unittest\s+discover\b[^\n]*?(?:-s\s+["']?scripts/tests["']?\s+-p\s+["']?(test_[^"'\s]+)["']?|-p\s+["']?(test_[^"'\s]+)["']?\s+-s\s+["']?scripts/tests["']?)""",
+    registered_text,
+):
+    pat = m.group(1) or m.group(2)
+    if pat:
+        glob_patterns.append(pat)
+
+reachable: set[str] = set()
+for rel in tracked_tests:
+    name = Path(rel).name
+    if name in direct_refs or any(fnmatch.fnmatch(name, pat) for pat in glob_patterns):
+        reachable.add(rel)
+
+unwired = [
+    rel for rel in tracked_tests
+    if rel not in reachable and rel not in LOCAL_ONLY_ALLOWLIST
+]
+if unwired:
+    for rel in unwired:
+        print(f"FAIL agent-test tier totality: unwired test script {rel}", file=sys.stderr)
+    raise SystemExit(1)
+
+print(
+    f"ok agent-test test reachability: {len(reachable)}/{len(tracked_tests)} tracked scripts/tests/test_* reachable "
+    f"(allowlisted local-only={len(LOCAL_ONLY_ALLOWLIST & set(tracked_tests))})"
+)
+PY
+fi

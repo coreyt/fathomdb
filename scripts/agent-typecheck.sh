@@ -45,12 +45,19 @@ run_capped typecheck-rust cargo check --workspace --quiet
 # a debug-only or feature-gated `Engine` hook. Pin the default-feature debug
 # test build and the release-profile (debug_assertions off) test build.
 # RUSTFLAGS appends to the caller's flags rather than overwriting them, so an
-# invoking harness's own -D/-A flags survive.
+# invoking harness's own -D/-A flags survive. Isolate the `-Dwarnings` checks
+# into a gitignored subdirectory under `target/` so their distinct RUSTFLAGS
+# do not invalidate the main incremental cache or dirty `git status`.
+_typecheck_base_target="${CARGO_TARGET_DIR:-$PWD/target}"
+_typecheck_warnings_target="${_typecheck_base_target%/}/typecheck-warnings"
+
 run_capped typecheck-rust-engine-default-tests \
-  env RUSTFLAGS="${RUSTFLAGS:-} -Dwarnings" cargo check -p fathomdb-engine --all-targets
+  env CARGO_TARGET_DIR="$_typecheck_warnings_target" RUSTFLAGS="${RUSTFLAGS:-} -Dwarnings" \
+  cargo check -p fathomdb-engine --all-targets
 
 run_capped typecheck-rust-engine-release-tests \
-  env RUSTFLAGS="${RUSTFLAGS:-} -Dwarnings" cargo check --release -p fathomdb-engine --lib --tests
+  env CARGO_TARGET_DIR="$_typecheck_warnings_target" RUSTFLAGS="${RUSTFLAGS:-} -Dwarnings" \
+  cargo check --release -p fathomdb-engine --lib --tests
 
 # The release-profile check above uses default features, which misses
 # debug-only `Engine::*_for_test` hooks that a `test-hooks`/`operator`-gated
@@ -60,7 +67,8 @@ run_capped typecheck-rust-engine-release-tests \
 # disappears but the calling test cfg didn't require it). Pin the combined
 # feature set that surfaced the break.
 run_capped typecheck-rust-engine-release-test-hooks-tests \
-  env RUSTFLAGS="${RUSTFLAGS:-} -Dwarnings" cargo check --release -p fathomdb-engine --lib --tests --features test-hooks,operator
+  env CARGO_TARGET_DIR="$_typecheck_warnings_target" RUSTFLAGS="${RUSTFLAGS:-} -Dwarnings" \
+  cargo check --release -p fathomdb-engine --lib --tests --features test-hooks,operator
 
 # Standalone release smoke fixture (not a workspace member) must stay in sync
 # with fathomdb-sdk's public structs so post-publish-smoke (crates-sdk) never

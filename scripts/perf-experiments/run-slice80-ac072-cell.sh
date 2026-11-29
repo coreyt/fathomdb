@@ -53,7 +53,7 @@ if [ "$actual_source_sha" != "$source_sha" ] || [ "$actual_binary_sha" != "$expe
   exit 2
 fi
 runner_sha=$(sha256sum "$runner_root/scripts/perf-experiments/run-slice80-ac072-cell.sh" | awk '{print $1}')
-scanner_sha=$(sha256sum "$runner_root/dev/tools/slice80_read_acceptance.py" | awk '{print $1}')
+scanner_sha=$(sha256sum "$runner_root/scripts/perf-experiments/slice80_read_acceptance.py" | awk '{print $1}')
 if [ "$runner_sha" != "$expected_runner_sha" ] || [ "$scanner_sha" != "$expected_scanner_sha" ]; then
   echo "Slice 80 AC-072 collector identity drift" >&2
   exit 2
@@ -80,7 +80,7 @@ snapshot() {
   grandparent=$(ps -o ppid= -p "$PPID" | tr -d ' ')
   great_grandparent=$(ps -o ppid= -p "$grandparent" | tr -d ' ')
   competing=$(snapshot_subshell_pid=$BASHPID
-    ps -eo pid=,comm=,args= | PYTHONDONTWRITEBYTECODE=1 python3 "$runner_root/dev/tools/slice80_read_acceptance.py" scan-processes \
+    ps -eo pid=,comm=,args= | PYTHONDONTWRITEBYTECODE=1 python3 "$runner_root/scripts/perf-experiments/slice80_read_acceptance.py" scan-processes \
       --exclude-pids "$$,$PPID,$grandparent,$great_grandparent,$snapshot_subshell_pid")
   python3 - "$phase" "$load" "$memory" "$swap_in" "$swap_out" "$temperature" "$competing" "$affinity" "$quota" <<'PY'
 import glob, json, os, pathlib, sys

@@ -6,7 +6,7 @@
 # is a per-turn token tax and its staleness is an act-on-wrong-fact risk. Measures
 # not just bytes but redirects (pointers vs duplicated knowledge), staleness
 # (dead repo refs, superseded markers), link health, index integrity, and dup
-# clusters. Run BEFORE and AFTER a memory prune (scripts/repo-prune/prompts/prune-memory.md) and diff JSON.
+# clusters. Run BEFORE and AFTER a memory hygiene pass and diff the JSON output.
 #
 # Usage: scripts/repo-prune/bin/memory-clarity.sh [LABEL]   (LABEL default "baseline")
 #   Writes scripts/repo-prune/measurements/memory-clarity/<LABEL>.{json,md}
@@ -16,8 +16,10 @@ REPO_ROOT="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 cd "$REPO_ROOT" || exit 1
 LABEL="${1:-baseline}"
 MEM="${CLAUDE_MEMORY_DIR:-$HOME/.claude/projects/-home-coreyt-projects-fathomdb/memory}"
-OUT="scripts/repo-prune/measurements/memory-clarity"; mkdir -p "$OUT"
+OUT="${MEMORY_CLARITY_OUT_DIR:-scripts/repo-prune/measurements/memory-clarity}"; mkdir -p "$OUT"
 JSON="$OUT/${LABEL}.json"; MD="$OUT/${LABEL}.md"
+MEM_NAMES_TMP="$(mktemp)"
+trap 'rm -f "$MEM_NAMES_TMP"' EXIT
 est() { echo $(( ($1 + 3) / 4 )); }
 
 [ -f "$MEM/MEMORY.md" ] || { echo "no MEMORY.md at $MEM" >&2; exit 1; }
@@ -49,12 +51,12 @@ for f in "${FILES[@]}"; do b=$(basename "$f" .md); ok=1
 done
 
 # --- link health (wikilinks; dotted filename-style OR dashed name-style) ---
-grep -h '^name:' "$MEM"/*.md | sed 's/name: *//;s/[[:space:]]*$//' | sort -u > /tmp/_mem_names.txt
+grep -h '^name:' "$MEM"/*.md | sed 's/name: *//;s/[[:space:]]*$//' | sort -u > "$MEM_NAMES_TMP"
 WL_TOTAL=$(grep -rhoE '\[\[[a-z0-9._-]+\]\]' "$MEM"/*.md | wc -l)
 WL_DISTINCT=$(grep -rhoE '\[\[[a-z0-9._-]+\]\]' "$MEM"/*.md | sort -u | wc -l)
 WL_BROKEN=0; WL_BROKEN_LIST=""
 while read -r t; do [ -z "$t" ] && continue
-  { [ -f "$MEM/$t.md" ] || grep -qx "${t//./-}" /tmp/_mem_names.txt; } || { WL_BROKEN=$((WL_BROKEN+1)); WL_BROKEN_LIST="$WL_BROKEN_LIST $t"; }
+  { [ -f "$MEM/$t.md" ] || grep -qx "${t//./-}" "$MEM_NAMES_TMP"; } || { WL_BROKEN=$((WL_BROKEN+1)); WL_BROKEN_LIST="$WL_BROKEN_LIST $t"; }
 done < <(grep -rhoE '\[\[[a-z0-9._-]+\]\]' "$MEM"/*.md | sed 's/\[\[//;s/\]\]//' | sort -u)
 
 # --- redirects (pointer-ness): files that defer to a durable source ---

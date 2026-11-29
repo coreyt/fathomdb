@@ -145,7 +145,14 @@ if [ "$verify_tier" != "heavy" ]; then
   # the userns-unavailable downgrade for that ONE layer without failing verify —
   # while a real egress VIOLATION, a catch failure, or any other toolchain
   # BLOCKER still fails this gate. See scripts/security/lib-gate-policy.sh.
-  STRICT=1 AC037_LIVE_OPTIONAL=1 bash "$SCRIPT_DIR/agent-security.sh" || exit 1
+  if [ "$verify_tier" = "all" ]; then
+    # In --tier=all, agent-test.sh runs the full workspace Rust suite (including
+    # fathomdb-engine --test fts5_injection_safety) immediately after security.
+    # Keep AC-038 enabled on --tier=fast and standalone agent-security.sh.
+    STRICT=1 AC037_LIVE_OPTIONAL=1 AGENT_SECURITY_SKIP_FTS5=1 bash "$SCRIPT_DIR/agent-security.sh" || exit 1
+  else
+    STRICT=1 AC037_LIVE_OPTIONAL=1 bash "$SCRIPT_DIR/agent-security.sh" || exit 1
+  fi
 fi
 
 if ! bash "$SCRIPT_DIR/agent-test.sh" "--tier=$verify_tier"; then

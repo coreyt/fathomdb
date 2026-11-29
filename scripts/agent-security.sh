@@ -73,7 +73,12 @@ run_gate "AC-036 no-listen-syscall"   0           bash "$SEC/check-no-listen.sh"
 run_gate "AC-037 netns-deny-egress"   "$AC037_OPT" bash "$SEC/check-netns-deny-egress.sh"
 run_gate "AC-037 catch (demonstrate)" 0           bash "$SEC/check-netns-deny-egress-catch.sh"
 run_gate "AC-037 policy self-test"    0           bash "$SEC/lib-gate-policy.test.sh"
-run_gate "AC-038 FTS5-injection-safe" 0           cargo test -p fathomdb-engine --test fts5_injection_safety --quiet
+if [ "${AGENT_SECURITY_SKIP_FTS5:-0}" = "1" ]; then
+    echo "==> AC-038 FTS5-injection-safe"
+    echo "    SKIP (covered by subsequent agent-test.sh --tier=all in agent-verify.sh)"
+else
+    run_gate "AC-038 FTS5-injection-safe" 0           cargo test -p fathomdb-engine --test fts5_injection_safety --quiet
+fi
 run_gate "AC-050a ast-scan rust"      0           python3 "$SEC/ast_scan.py" --language rust
 run_gate "AC-050a ast-scan python"    0           python3 "$SEC/ast_scan.py" --language python
 run_gate "AC-050a ast-scan ts"        0           python3 "$SEC/ast_scan.py" --language ts

@@ -6,7 +6,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 campaign="$root/scripts/perf-experiments/run-slice80-ac072-campaign.sh"
 test -x "$campaign"
 
-temp_dir=$(mktemp -d /tmp/fathomdb-slice80-dispatch.XXXXXX)
+temp_dir=$(mktemp -d "${TMPDIR:-/tmp}/fathomdb-slice80-dispatch.XXXXXX")
 cleanup() { rm -rf "$temp_dir"; }
 trap cleanup EXIT
 cat >"$temp_dir/runner" <<'EOF'
@@ -24,7 +24,7 @@ EOF
 chmod +x "$temp_dir/runner"
 chmod 600 "$temp_dir/validator"
 runner_sha=$(sha256sum "$temp_dir/runner" | awk '{print $1}')
-scanner_sha=$(sha256sum "$root/dev/tools/slice80_read_acceptance.py" | awk '{print $1}')
+scanner_sha=$(sha256sum "$root/scripts/perf-experiments/slice80_read_acceptance.py" | awk '{print $1}')
 validator_sha=$(sha256sum "$temp_dir/validator" | awk '{print $1}')
 dispatcher_sha=$(sha256sum "$campaign" | awk '{print $1}')
 if DISPATCH_MARKER="$temp_dir/labels" VALIDATOR_MARKER="$temp_dir/validator-marker" SLICE80_AC072_RUNNER="$temp_dir/runner" \
@@ -48,11 +48,11 @@ validator_marker=$(cat "$temp_dir/validator-marker")
 test "$validator_marker" = invoked
 
 missing_verdict="$temp_dir/missing.json"
-if PYTHONPATH="$root" python3 "$root/dev/tools/slice80_ac072_acceptance.py" validate-cell --log "$temp_dir/missing.log" \
+if PYTHONPATH="$root" python3 "$root/scripts/perf-experiments/slice80_ac072_acceptance.py" validate-cell --log "$temp_dir/missing.log" \
   --label R1 --purpose acceptance >"$missing_verdict"; then
   echo "missing raw log must fail closed" >&2
   exit 1
 fi
-rg -F '"status": "INCOMPLETE"' "$missing_verdict" >/dev/null
+grep -Fq '"status": "INCOMPLETE"' "$missing_verdict"
 
 echo "ok test_slice80_ac072_campaign_stop"

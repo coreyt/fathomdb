@@ -15,7 +15,7 @@ grep -F 'SLICE80_AC072_IDENTITY source_sha=%s binary_sha256=%s input_sha256=%s' 
 
 rows=$'13 bash bash scripts/perf-experiments/run-slice80-ac072-cell.sh . /tmp/current.log\n14 bash bash scripts/perf-experiments/run-slice80-ac072-cell.sh . /tmp/other.log\n'
 found=$(printf '%s' "$rows" | PYTHONDONTWRITEBYTECODE=1 \
-  python3 "$root/dev/tools/slice80_read_acceptance.py" scan-processes --exclude-pids 13)
+  python3 "$root/scripts/perf-experiments/slice80_read_acceptance.py" scan-processes --exclude-pids 13)
 if [ "${found%% *}" != 14 ]; then
   echo "AC-072 census must exclude only the current command-substitution shell" >&2
   exit 1

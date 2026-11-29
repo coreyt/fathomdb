@@ -266,8 +266,8 @@ def _plan_ac072(
     runner = _required_repo_file(
         repo_root, "scripts/perf-experiments/run-slice80-ac072-cell.sh"
     )
-    scanner = _required_repo_file(repo_root, "dev/tools/slice80_read_acceptance.py")
-    validator = _required_repo_file(repo_root, "dev/tools/slice80_ac072_acceptance.py")
+    scanner = _required_repo_file(repo_root, "scripts/perf-experiments/slice80_read_acceptance.py")
+    validator = _required_repo_file(repo_root, "scripts/perf-experiments/slice80_ac072_acceptance.py")
     raw_root = output_root / "cells" / "ac072" / "campaign"
     commit = _source_commit(resolved)
     argv = [
@@ -323,7 +323,7 @@ def _plan_ac081(
     adapter = _required_repo_file(
         repo_root, "scripts/perf-experiments/run-slice80-ac081-cell.sh"
     )
-    scanner = _required_repo_file(repo_root, "dev/tools/slice80_read_acceptance.py")
+    scanner = _required_repo_file(repo_root, "scripts/perf-experiments/slice80_read_acceptance.py")
     raw_root = output_root / "cells" / "ac081"
     commit = _source_commit(resolved)
     invocations = []

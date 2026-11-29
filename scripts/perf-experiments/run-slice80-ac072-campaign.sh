@@ -19,10 +19,10 @@ expected_validator_sha="$9"
 expected_dispatcher_sha="${10}"
 root=$(cd "$(dirname "$0")/../.." && pwd)
 runner="${SLICE80_AC072_RUNNER:-$root/scripts/perf-experiments/run-slice80-ac072-cell.sh}"
-validator="${SLICE80_AC072_VALIDATOR:-$root/dev/tools/slice80_ac072_acceptance.py}"
+validator="${SLICE80_AC072_VALIDATOR:-$root/scripts/perf-experiments/slice80_ac072_acceptance.py}"
 
 actual_runner_sha=$(sha256sum "$runner" | awk '{print $1}')
-actual_scanner_sha=$(sha256sum "$root/dev/tools/slice80_read_acceptance.py" | awk '{print $1}')
+actual_scanner_sha=$(sha256sum "$root/scripts/perf-experiments/slice80_read_acceptance.py" | awk '{print $1}')
 actual_validator_sha=$(sha256sum "$validator" | awk '{print $1}')
 actual_dispatcher_sha=$(sha256sum "$root/scripts/perf-experiments/run-slice80-ac072-campaign.sh" | awk '{print $1}')
 if [ "$actual_runner_sha" != "$expected_runner_sha" ] || [ "$actual_scanner_sha" != "$expected_scanner_sha" ] || \

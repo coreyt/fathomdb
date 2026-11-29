@@ -105,10 +105,11 @@
 # shipping another would be worse than shipping nothing.)
 #
 # GREEN ON THE TREE, HONESTLY STATED. The FOREIGN class has ZERO matches across
-# every tracked file, which is why this gate can be always-on. The OWN class has
-# SIXTEEN, in eleven files, all of them deliberate citations of this project's own
-# memory store. Those are printed as WARN on every run; the earlier claim that the
-# pattern had "zero matches across every tracked file" was true only of the
+# every tracked file, which is why this gate can be always-on. Any remaining OWN
+# matches are deliberate citations of this project's own memory store (at
+# `seq-130` there were sixteen across eleven files, before historical snapshots
+# were pruned). Those are printed as WARN on every run; the earlier claim that
+# the pattern had "zero matches across every tracked file" was true only of the
 # narrower pre-fix-1 pattern and is corrected here rather than left standing.
 #
 # ============================= FIXING A FAILURE ==============================

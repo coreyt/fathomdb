@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# scripts/lib/agent-suite-run.sh — collect-all recording wrapper.
+# scripts/lib/agent-suite-run.sh — collect-all recording wrapper with bounded
+# parallel execution for fast-tier suites (AGENT_FAST_JOBS, default 8).
 #
 # Sourced by scripts/agent-test.sh ONLY. See
 # scripts/tests/test_agent_test_collect_all.sh arm D for the static assertion
@@ -13,14 +14,18 @@ set -u
 
 _PLANNED_LABELS=()
 _PLANNED_MODES=()
+_PLANNED_TIERS=()
 _PLANNED_ARG_COUNTS=()
 _PLANNED_ARGS=()
+_AGENT_NEXT_SUITE_TIER=""
 
 _register_suite() {
-  local mode="$1" label="$2"
+  local mode="$1" label="$2" tier="${_AGENT_NEXT_SUITE_TIER:-heavy}"
+  _AGENT_NEXT_SUITE_TIER=""
   shift 2
   _PLANNED_LABELS+=("$label")
   _PLANNED_MODES+=("$mode")
+  _PLANNED_TIERS+=("$tier")
   _PLANNED_ARG_COUNTS+=("$#")
   _PLANNED_ARGS+=("$@")
 }
@@ -159,17 +164,150 @@ _execute_suite() {
   fi
 }
 
+# Execute a contiguous slice of fast-tier suites [batch_start, batch_end) using
+# up to $max_jobs concurrent workers, then replay every outcome in exact
+# registration order in the parent shell (preserving single redacted
+# _agent_live_failure under AGENT_CI_LIVE=1 and exact _SUITE_LABELS ordering).
+_execute_fast_batch() {
+  local batch_start="$1" batch_end="$2" batch_offset="$3" max_jobs="$4"
+  local spill_dir="${AGENT_LOG_DIR:-/tmp}"
+  if [[ "$spill_dir" != /* ]] || [ ! -d "$spill_dir" ] || [ -L "$spill_dir" ]; then
+    printf 'run_capped: spill directory must be an existing absolute regular directory: %s\n' "$spill_dir" >&2
+    exit 2
+  fi
+
+  local meta_dir
+  meta_dir="$(mktemp -d)"
+  local -a pids=()
+  local i offset="$batch_offset" count label mode spill meta_file
+  local active=0 finished_pid
+
+  for ((i = batch_start; i < batch_end; i++)); do
+    count="${_PLANNED_ARG_COUNTS[$i]}"
+    label="${_PLANNED_LABELS[$i]}"
+    mode="${_PLANNED_MODES[$i]}"
+
+    if ! _is_excluded "$label" && [ "$mode" = run ]; then
+      while [ "$active" -ge "$max_jobs" ]; do
+        wait -n 2>/dev/null || true
+        active=$((active - 1))
+      done
+
+      spill="$spill_dir/fathomdb-agent-${label}-$$-${i}.log"
+      meta_file="$meta_dir/${i}.meta"
+      (
+        local start_ms elapsed_ms rc=0
+        start_ms="$(agent_monotonic_ms)" || start_ms=""
+        set +e
+        (unset AGENT_CI_LIVE; "${_PLANNED_ARGS[@]:offset:count}") >"$spill" 2>&1
+        rc=$?
+        set -e
+        elapsed_ms="$(agent_elapsed_ms "$start_ms")"
+        printf '%s %s %s\n' "$rc" "$elapsed_ms" "$spill" >"$meta_file"
+      ) &
+      pids+=("$!")
+      active=$((active + 1))
+    fi
+    offset=$((offset + count))
+  done
+
+  for finished_pid in "${pids[@]+"${pids[@]}"}"; do
+    wait "$finished_pid" || true
+  done
+
+  # Replay all batch members in strict registration order.
+  offset="$batch_offset"
+  local rc elapsed_ms duration total_lines
+  for ((i = batch_start; i < batch_end; i++)); do
+    count="${_PLANNED_ARG_COUNTS[$i]}"
+    label="${_PLANNED_LABELS[$i]}"
+    mode="${_PLANNED_MODES[$i]}"
+
+    if _is_excluded "$label"; then
+      _EXCLUDED_MATCHED+=("$label")
+      _record "$label" EXCL "-" 0
+    elif [ "$mode" = skip ]; then
+      skip_notice "$label" "${_PLANNED_ARGS[@]:offset:count}"
+      _record "$label" SKIP 0 0
+    else
+      if agent_ci_live; then
+        printf 'SUITE START %s\n' "$label"
+      fi
+      meta_file="$meta_dir/${i}.meta"
+      if [ -f "$meta_file" ]; then
+        read -r rc elapsed_ms spill <"$meta_file"
+      else
+        rc=1
+        elapsed_ms=unavailable
+        spill="$spill_dir/fathomdb-agent-${label}-$$-${i}.log"
+      fi
+      duration="$(agent_format_elapsed "$elapsed_ms")"
+      if [ "$rc" -eq 0 ]; then
+        if [ "${AGENT_VERBOSE:-0}" = "1" ]; then
+          printf 'ok %s %s\n' "$label" "$duration"
+        fi
+        rm -f "$spill"
+        _record "$label" PASS 0 "$elapsed_ms"
+      else
+        printf 'FAIL %s (exit=%d, %s)\n' "$label" "$rc" "$duration"
+        if agent_ci_live; then
+          if [ "${_agent_first_failure_emitted:-0}" -eq 0 ]; then
+            _agent_first_failure_emitted=1
+            if ! _agent_live_failure "$spill"; then
+              printf 'Could not stream the redacted failure diagnostic.\n' >&2
+            fi
+          fi
+          printf 'full log: %s\n' "$spill"
+        else
+          total_lines="$(wc -l <"$spill" 2>/dev/null || echo 0)"
+          total_lines="${total_lines//[[:space:]]/}"
+          printf -- '----\n'
+          head -n 200 "$spill" 2>/dev/null || true
+          printf -- '----\n'
+          if [ "$total_lines" -gt 200 ]; then
+            printf 'output truncated (%s lines total); full log: %s\n' "$total_lines" "$spill"
+          else
+            printf 'full log: %s\n' "$spill"
+          fi
+        fi
+        _record "$label" FAIL "$rc" "$elapsed_ms"
+      fi
+    fi
+    offset=$((offset + count))
+  done
+
+  rm -rf "$meta_dir"
+}
+
 _execute_plan() {
-  local i count offset=0 label
+  local i=0 count offset=0 label n="${#_PLANNED_LABELS[@]}"
+  local fast_jobs="${AGENT_FAST_JOBS:-8}"
+  if ! [[ "$fast_jobs" =~ ^[1-9][0-9]*$ ]]; then
+    printf 'agent-test.sh: usage error: AGENT_FAST_JOBS must be a positive integer (got %s)\n' "$fast_jobs" >&2
+    exit 2
+  fi
+
   if agent_ci_live; then
     for label in "${_PLANNED_LABELS[@]}"; do
       printf 'SUITE PLAN %s\n' "$label"
     done
   fi
-  for ((i = 0; i < ${#_PLANNED_LABELS[@]}; i++)); do
-    count="${_PLANNED_ARG_COUNTS[$i]}"
-    _execute_suite "${_PLANNED_MODES[$i]}" "${_PLANNED_LABELS[$i]}" "${_PLANNED_ARGS[@]:offset:count}"
-    offset=$((offset + count))
+
+  while [ "$i" -lt "$n" ]; do
+    if [ "$fast_jobs" -gt 1 ] && [ "${_PLANNED_TIERS[$i]}" = "fast" ]; then
+      local batch_start="$i" batch_offset="$offset" batch_end="$i"
+      while [ "$batch_end" -lt "$n" ] && [ "${_PLANNED_TIERS[$batch_end]}" = "fast" ]; do
+        offset=$((offset + _PLANNED_ARG_COUNTS[batch_end]))
+        batch_end=$((batch_end + 1))
+      done
+      _execute_fast_batch "$batch_start" "$batch_end" "$batch_offset" "$fast_jobs"
+      i="$batch_end"
+    else
+      count="${_PLANNED_ARG_COUNTS[$i]}"
+      _execute_suite "${_PLANNED_MODES[$i]}" "${_PLANNED_LABELS[$i]}" "${_PLANNED_ARGS[@]:offset:count}"
+      offset=$((offset + count))
+      i=$((i + 1))
+    fi
   done
 }
 

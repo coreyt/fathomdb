@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Explicit production qualification; intentionally absent from fast/heavy/all.
+# Production qualification for the module-boundary gate (wired in heavy tier).
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 "$REPO_ROOT/scripts/check-module-boundaries.sh"

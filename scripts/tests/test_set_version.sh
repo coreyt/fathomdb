@@ -4,7 +4,35 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+SRC_REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+
+FAILED=0
+TMPDIR_ROOT="$(mktemp -d)"
+trap 'rm -rf "$TMPDIR_ROOT"' EXIT
+
+# Copy the versioned manifests and scripts/set-version.sh into an isolated
+# temporary repo so parallel test workers never race on live checkout files.
+REPO_ROOT="$TMPDIR_ROOT/repo"
+mkdir -p "$REPO_ROOT/scripts" "$REPO_ROOT/src/python/fathomdb" \
+  "$REPO_ROOT/src/python-cli" "$REPO_ROOT/src/python-mcp" \
+  "$REPO_ROOT/src/ts" "$REPO_ROOT/src/rust/crates"
+cp "$SRC_REPO_ROOT/scripts/set-version.sh" "$REPO_ROOT/scripts/set-version.sh"
+chmod +x "$REPO_ROOT/scripts/set-version.sh"
+cp "$SRC_REPO_ROOT/Cargo.toml" "$SRC_REPO_ROOT/Cargo.lock" "$REPO_ROOT/"
+cp "$SRC_REPO_ROOT/src/python/pyproject.toml" "$REPO_ROOT/src/python/pyproject.toml"
+cp "$SRC_REPO_ROOT/src/python/fathomdb/__init__.py" "$REPO_ROOT/src/python/fathomdb/__init__.py"
+cp "$SRC_REPO_ROOT/src/python-cli/pyproject.toml" "$REPO_ROOT/src/python-cli/pyproject.toml"
+cp "$SRC_REPO_ROOT/src/python-mcp/pyproject.toml" "$REPO_ROOT/src/python-mcp/pyproject.toml"
+cp "$SRC_REPO_ROOT/src/ts/package.json" "$SRC_REPO_ROOT/src/ts/package-lock.json" "$REPO_ROOT/src/ts/"
+if [ -d "$SRC_REPO_ROOT/src/ts/npm" ]; then
+  cp -R "$SRC_REPO_ROOT/src/ts/npm" "$REPO_ROOT/src/ts/npm"
+fi
+for _crate_toml in "$SRC_REPO_ROOT"/src/rust/crates/*/Cargo.toml; do
+  _crate_name="$(basename "$(dirname "$_crate_toml")")"
+  mkdir -p "$REPO_ROOT/src/rust/crates/$_crate_name"
+  cp "$_crate_toml" "$REPO_ROOT/src/rust/crates/$_crate_name/Cargo.toml"
+done
+
 SV="$REPO_ROOT/scripts/set-version.sh"
 
 CARGO="$REPO_ROOT/Cargo.toml"
@@ -20,11 +48,7 @@ EMBAPI="$REPO_ROOT/src/rust/crates/fathomdb-embedder-api/Cargo.toml"
 # `version` in lockstep with Axis W, so the test must snapshot/restore them too.
 NPM_PLATFORM_DIR="$REPO_ROOT/src/ts/npm"
 
-FAILED=0
-TMPDIR_ROOT="$(mktemp -d)"
-trap 'restore; rm -rf "$TMPDIR_ROOT"' EXIT
-
-# Snapshot the four manifests so the test never leaves the tree dirty.
+# Snapshot the manifests inside the isolated fixture for per-case restore().
 SNAP="$TMPDIR_ROOT/snap"
 mkdir -p "$SNAP"
 cp "$CARGO" "$SNAP/Cargo.toml"

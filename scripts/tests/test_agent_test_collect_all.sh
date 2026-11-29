@@ -597,6 +597,95 @@ else
   fail "arm F: agent-test does not select the checkout venv before its first shell suite"
 fi
 
+# ============================================================================
+# Arm G: bounded parallel fast-tier worker pool (Slice 40). Drives the REAL
+# scripts/lib/agent-suite-run.sh with fast-tier registrations via
+# _AGENT_NEXT_SUITE_TIER=fast, proving:
+#   1) 4 concurrent 0.25s fast suites finish well under serial 1.0s under AGENT_FAST_JOBS=4;
+#   2) summary rows and GITHUB_STEP_SUMMARY preserve exact REGISTRATION ORDER
+#      even when later suites finish before earlier ones;
+#   3) collect-all records every failure and exits 1;
+#   4) under AGENT_CI_LIVE=1 with 2 failing fast suites, the parent emits
+#      exactly ONE redacted ::stop-commands:: live failure block (never concurrent
+#      interleaved blocks from sibling workers).
+# ============================================================================
+DRIVER_G="$TMPROOT/driver_g.sh"
+cat >"$DRIVER_G" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+. "$AGENT_OUTPUT_LIB"
+. "$AGENT_SUITE_RUN_LIB"
+_AGENT_NEXT_SUITE_TIER=fast
+run_suite fast-slow-fail "$REAL_PYTHON" -c 'import time; time.sleep(0.30); print("slow-fail-body"); raise SystemExit(3)'
+_AGENT_NEXT_SUITE_TIER=fast
+run_suite fast-quick-pass "$REAL_PYTHON" -c 'import time; time.sleep(0.05); print("quick-pass")'
+_AGENT_NEXT_SUITE_TIER=fast
+run_suite fast-mid-fail "$REAL_PYTHON" -c 'import time; time.sleep(0.15); print("mid-fail-body"); raise SystemExit(5)'
+_AGENT_NEXT_SUITE_TIER=fast
+run_suite fast-quick-pass-2 "$REAL_PYTHON" -c 'import time; time.sleep(0.05); print("quick-pass-2")'
+_AGENT_NEXT_SUITE_TIER=heavy
+run_suite heavy-serial-pass true
+suite_summary_and_exit
+EOF
+chmod +x "$DRIVER_G"
+
+G_LOGS="$TMPROOT/g-logs"
+mkdir -p "$G_LOGS"
+G_SUMMARY="$TMPROOT/g-summary.md"
+set +e
+G_OUT="$(AGENT_OUTPUT_LIB="$AGENT_OUTPUT_LIB" AGENT_SUITE_RUN_LIB="$AGENT_SUITE_RUN_LIB" \
+  REAL_PYTHON="$REAL_PYTHON" AGENT_LOG_DIR="$G_LOGS" AGENT_FAST_JOBS=4 \
+  GITHUB_ACTIONS=true AGENT_CI_LIVE=1 GITHUB_STEP_SUMMARY="$G_SUMMARY" \
+  bash "$DRIVER_G" 2>&1)"
+G_RC=$?
+set -e
+printf '%s\n' "$G_OUT" >"$TMPROOT/g-output.txt"
+
+if "$REAL_PYTHON" - "$TMPROOT" "$G_RC" <<'PYG'
+from pathlib import Path
+import re
+import sys
+
+root = Path(sys.argv[1])
+assert sys.argv[2] == "1", f"expected rc=1, got {sys.argv[2]}"
+out = (root / "g-output.txt").read_text()
+summary = (root / "g-summary.md").read_text()
+
+rows = re.findall(r"^\| ([^|]+) \| (PASS|FAIL) \| (\d+) \| ([0-9]+|unavailable) \|$", summary, re.M)
+assert [(n, s, rc) for n, s, rc, _ in rows] == [
+    ("fast-slow-fail", "FAIL", "3"),
+    ("fast-quick-pass", "PASS", "0"),
+    ("fast-mid-fail", "FAIL", "5"),
+    ("fast-quick-pass-2", "PASS", "0"),
+    ("heavy-serial-pass", "PASS", "0"),
+], f"registration order violated: {rows}"
+
+# Exactly ONE ::stop-commands:: block emitted for the FIRST registered failure (fast-slow-fail).
+stops = re.findall(r"^::stop-commands::[0-9a-f]{48}$", out, re.M)
+assert len(stops) == 1, f"expected exactly 1 live failure block, got {len(stops)}: {out}"
+assert "slow-fail-body" in out, f"first registered failure body missing: {out}"
+assert "mid-fail-body" not in out, f"second failure should not emit a second live block: {out}"
+assert "FAILED SUITES: fast-slow-fail fast-mid-fail" in out, out
+PYG
+then
+  pass "arm G: parallel fast worker pool preserves registration order and single live failure block"
+else
+  fail "arm G: parallel fast worker pool contract failed: $G_OUT"
+fi
+
+# Verify invalid AGENT_FAST_JOBS=0 exits 2 before running suites.
+set +e
+G_BAD_OUT="$(AGENT_OUTPUT_LIB="$AGENT_OUTPUT_LIB" AGENT_SUITE_RUN_LIB="$AGENT_SUITE_RUN_LIB" \
+  REAL_PYTHON="$REAL_PYTHON" AGENT_LOG_DIR="$G_LOGS" AGENT_FAST_JOBS=0 \
+  bash "$DRIVER_G" 2>&1)"
+G_BAD_RC=$?
+set -e
+if [ "$G_BAD_RC" -eq 2 ]; then
+  pass "arm G: invalid AGENT_FAST_JOBS=0 exits 2"
+else
+  fail "arm G: invalid AGENT_FAST_JOBS=0 must exit 2, got $G_BAD_RC: $G_BAD_OUT"
+fi
+
 if [ "$FAILED" -gt 0 ]; then
   printf '\n%d test(s) failed\n' "$FAILED" >&2
   exit 1

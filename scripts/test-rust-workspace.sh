@@ -27,6 +27,7 @@ cd "$REPO_ROOT"
 
 case "$1" in
   --serial)
+    cargo test --workspace --quiet --no-run
     exec cargo test --workspace --quiet --no-fail-fast --jobs 1 -- --test-threads=1
     ;;
   --parallel-report)
