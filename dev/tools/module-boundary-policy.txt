@@ -154,6 +154,7 @@ reported temporal
 reported test_hooks
 reported test_hooks::evidence_linearization_hooks
 reported test_hooks::explanation_finalization_hooks
+reported test_hooks::explanation_finalization_hooks::tests
 reported test_hooks::physical_erasure_hooks
 reported test_hooks::frozen_after_validation_hook
 reported test_hooks::reader_search_hook

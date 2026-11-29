@@ -8,7 +8,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::acknowledge_projection_stop_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/tc91_projection_commit_hardening.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/tc91_projection_commit_hardening.rs"
       ]
     },
     {
@@ -28,7 +28,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::canonical_rows_with_row_kind_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/exp_s_substrate.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/exp_s_substrate.rs"
       ]
     },
     {
@@ -38,86 +38,86 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::configure_vector_kind_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice135_vector_row_error.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc90_transition_write_race.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr_g12_recency.rs",
-        "src/rust/crates/fathomdb-engine/tests/eu5a2_machinery.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice30_embedding_readiness.rs",
-        "src/rust/crates/fathomdb-engine/tests/vector_quant_pack1.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice35_frozen_read.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice50_evidence.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/slice135_vector_row_error.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/tc90_transition_write_race.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/pr_g12_recency.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/eu5a2_machinery.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/slice30_embedding_readiness.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/vector_quant_pack1.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice35_frozen_read.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice50_evidence.rs",
         "src/rust/crates/fathomdb-engine/tests/perf_gates.rs",
         "src/rust/crates/fathomdb-engine/tests/tc68_probe_fingerprint_cache.rs",
-        "src/rust/crates/fathomdb-engine/tests/opp12_lifecycle_verbs.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/opp12_lifecycle_verbs.rs",
         "src/rust/crates/fathomdb-engine/tests/gen_cross_backend_mean_fixture.rs",
-        "src/rust/crates/fathomdb-engine/tests/excise_source.rs",
-        "src/rust/crates/fathomdb-engine/tests/telemetry_capture.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice45_pagination.rs",
-        "src/rust/crates/fathomdb-engine/tests/rebuild_projections.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr9_embed_serialization.rs",
-        "src/rust/crates/fathomdb-engine/tests/exp_s_substrate.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice90_foreground_dispatch.rs",
-        "src/rust/crates/fathomdb-engine/tests/projection_runtime.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc57_worker_commit_pressure.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc33_fix6_edge_vector_prune.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice18_retrieval_result_limits.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice35_actuation_spike.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc91_projection_commit_hardening.rs",
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/excise_source.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/telemetry_capture.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice45_pagination.rs",
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/rebuild_projections.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/pr9_embed_serialization.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/exp_s_substrate.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice90_foreground_dispatch.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/projection_runtime.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/tc57_worker_commit_pressure.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/tc33_fix6_edge_vector_prune.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice18_retrieval_result_limits.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice35_actuation_spike.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/tc91_projection_commit_hardening.rs",
         "src/rust/crates/fathomdb-engine/tests/slice15_byo_llm_ingest.rs",
-        "src/rust/crates/fathomdb-engine/tests/vector_equivalence_probe.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice21_projection_runtime_state.rs",
-        "src/rust/crates/fathomdb-engine/tests/erasure_projection_registry.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice90_projection_dispatch.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/vector_equivalence_probe.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice21_projection_runtime_state.rs",
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/erasure_projection_registry.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice90_projection_dispatch.rs",
         "src/rust/crates/fathomdb-engine/tests/slice20_dense_readiness.rs",
-        "src/rust/crates/fathomdb-engine/tests/eu5a1_plumbing.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr9_embed_watchdog.rs",
-        "src/rust/crates/fathomdb-engine/tests/batch_write_per_row_cursor.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice30_dependency_closure.rs",
-        "src/rust/crates/fathomdb-engine/tests/vector_contracts.rs",
-        "src/rust/crates/fathomdb-engine/tests/erasure_drain_ordering.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/eu5a1_plumbing.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/pr9_embed_watchdog.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/batch_write_per_row_cursor.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice30_dependency_closure.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/vector_contracts.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/erasure_drain_ordering.rs",
         "src/rust/crates/fathomdb-engine/tests/slice15b_search_validity_recall.rs",
         "src/rust/crates/fathomdb-engine/tests/eu7_real_corpus_ac.rs",
         "src/rust/crates/fathomdb-engine/tests/slice90_runtime_matrix.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice20c_flush_barrier.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice20c_flush_barrier.rs",
         "src/rust/crates/fathomdb-engine/tests/tc5_vector_stage.rs",
-        "src/rust/crates/fathomdb-engine/tests/ir_c_fusion_experiment.rs",
-        "src/rust/crates/fathomdb-engine/tests/ir_c_recall_run.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr_g1_search_hits.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr_g10_filtered_knn.rs",
-        "src/rust/crates/fathomdb-engine/tests/corpus_vector.rs",
-        "src/rust/crates/fathomdb-engine/tests/ir_c_cdf_run.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr_g9_rrf_fusion.rs",
-        "src/rust/crates/fathomdb-engine/tests/exp_obs_explain.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_default_embedder/ir_c_fusion_experiment.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_default_embedder/ir_c_recall_run.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/pr_g1_search_hits.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/pr_g10_filtered_knn.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/corpus_vector.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/ir_c_cdf_run.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/pr_g9_rrf_fusion.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/exp_obs_explain.rs",
         "src/rust/crates/fathomdb-engine/tests/tc76_vec0_long_metadata_delete.rs",
-        "src/rust/crates/fathomdb-engine/tests/f9_importance_ranking.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice135_vector_hydration_error.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc31_source_id_on_every_hit.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/f9_importance_ranking.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/slice135_vector_hydration_error.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/tc31_source_id_on_every_hit.rs",
         "src/rust/crates/fathomdb-engine/tests/tc57_governed_write_race.rs",
         "src/rust/crates/fathomdb-engine/tests/slice135_persistent_provider.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr2b_mean_recompute.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice40_filter_unification.rs",
-        "src/rust/crates/fathomdb-engine/tests/rebuild_report.rs",
-        "src/rust/crates/fathomdb-engine/tests/cursors.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/pr2b_mean_recompute.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice40_filter_unification.rs",
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/rebuild_report.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/cursors.rs",
         "src/rust/crates/fathomdb-engine/tests/slice75_schema26_upgrade.rs",
         "src/rust/crates/fathomdb-engine/tests/eu5b_lockflip.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice90_projection_capacity.rs",
-        "src/rust/crates/fathomdb-engine/tests/rebuild_vec0.rs",
-        "src/rust/crates/fathomdb-engine/tests/opp12_existence_axis.rs",
-        "src/rust/crates/fathomdb-engine/tests/ga2_vector_stage_seam.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice60_graph_expand.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice90_projection_capacity.rs",
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/rebuild_vec0.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/opp12_existence_axis.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/ga2_vector_stage_seam.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice60_graph_expand.rs",
         "src/rust/crates/fathomdb-engine/tests/slice75_feature_interactions.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice70_projection_commit_residue.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc71_fix1_inert_enrolment_reconcile.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice70_projection_commit_residue.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/tc71_fix1_inert_enrolment_reconcile.rs",
         "src/rust/crates/fathomdb-engine/tests/slice71_search_statement_trace.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice55_data_plane_integrity.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice35_remaining_arm_matrix.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc91_duplicate_embeds_and_silent_commit_loss.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice15e_prekn_filterable.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr9_concurrent_embed.rs",
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/slice55_data_plane_integrity.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice35_remaining_arm_matrix.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/tc91_duplicate_embeds_and_silent_commit_loss.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice15e_prekn_filterable.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_default_embedder/pr9_concurrent_embed.rs",
         "src/rust/crates/fathomdb-engine/tests/slice40_projection_generation.rs",
-        "src/rust/crates/fathomdb-engine/tests/eu8_ir_validation.rs",
-        "src/rust/crates/fathomdb-engine/tests/eu5f_production_pin.rs",
-        "src/rust/crates/fathomdb-engine/tests/dump_profile.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_default_embedder/eu8_ir_validation.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/eu5f_production_pin.rs",
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/dump_profile.rs",
         "src/rust/crates/fathomdb-engine/tests/support/corpus_subset.rs",
         "src/rust/crates/fathomdb-engine/tests/support/corpus_harness.rs",
         "src/rust/crates/fathomdb-engine/tests/support/slice72_gpu_telemetry.rs"
@@ -130,7 +130,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::default_embedder_profile_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/vector_contracts.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/vector_contracts.rs"
       ]
     },
     {
@@ -140,9 +140,9 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::drain_mean_centering_events_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/tc91_projection_commit_hardening.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/tc91_projection_commit_hardening.rs",
         "src/rust/crates/fathomdb-engine/tests/eu5b_lockflip.rs",
-        "src/rust/crates/fathomdb-engine/tests/eu5f_production_pin.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/eu5f_production_pin.rs"
       ]
     },
     {
@@ -153,24 +153,24 @@
       "expression": "fathomdb_engine::Engine::execute_for_test",
       "integration_callers": [
         "src/rust/crates/fathomdb/tests/governed_surface.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice90_engine_configuration.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice55_explanation.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice135_robustness_first.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice60_fix5_provenance.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice90_engine_configuration.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice55_explanation.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice135_robustness_first.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice60_fix5_provenance.rs",
         "src/rust/crates/fathomdb-engine/tests/slice20_graph_evidence.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice35_after_validation_races.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice55_dependency_trace.rs",
-        "src/rust/crates/fathomdb-engine/tests/write_boundary_atomicity.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice35_after_validation_races.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice55_dependency_trace.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/write_boundary_atomicity.rs",
         "src/rust/crates/fathomdb-engine/tests/lifecycle_observability.rs",
         "src/rust/crates/fathomdb-engine/tests/slice25_registration_identity_inert.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice135_importance_explanation_row_error.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr_g10_filtered_knn.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice135_node_fts_missing_canonical.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice60_fix4_dependency.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice135_importance_explanation_row_error.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/pr_g10_filtered_knn.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/slice135_node_fts_missing_canonical.rs",
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/slice60_fix4_dependency.rs",
         "src/rust/crates/fathomdb-engine/tests/slice75_feature_interactions.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice55_data_plane_integrity.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice35_remaining_arm_matrix.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice135_edge_fts_missing_table.rs"
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/slice55_data_plane_integrity.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice35_remaining_arm_matrix.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/slice135_edge_fts_missing_table.rs"
       ]
     },
     {
@@ -180,7 +180,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::explain_graph_expand_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice60_graph_expand.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice60_graph_expand.rs",
         "src/rust/crates/fathomdb-engine/tests/slice60_fix2_runtime.rs"
       ]
     },
@@ -191,7 +191,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::explain_graph_neighbors_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice20_graph_traversal.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice20_graph_traversal.rs"
       ]
     },
     {
@@ -201,8 +201,8 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::force_actuation_failure_after_operation_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice35_actuation_spike.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice25_fix1_red.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice35_actuation_spike.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice25_fix1_red.rs"
       ]
     },
     {
@@ -212,12 +212,12 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::force_next_commit_failure_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice135_robustness_first.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice35_actuation_spike.rs",
-        "src/rust/crates/fathomdb-engine/tests/write_boundary_atomicity.rs",
-        "src/rust/crates/fathomdb-engine/tests/cursors.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice25_fix1_red.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice25_actuation_verification.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice135_robustness_first.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice35_actuation_spike.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/write_boundary_atomicity.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/cursors.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice25_fix1_red.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice25_actuation_verification.rs"
       ]
     },
     {
@@ -227,9 +227,9 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::force_next_projection_commit_failure_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice35_actuation_spike.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc91_projection_commit_hardening.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice70_projection_commit_residue.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice35_actuation_spike.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/tc91_projection_commit_hardening.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice70_projection_commit_residue.rs"
       ]
     },
     {
@@ -239,7 +239,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::force_next_projection_storage_failure_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/tc91_projection_commit_hardening.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/tc91_projection_commit_hardening.rs"
       ]
     },
     {
@@ -249,7 +249,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::force_next_recompute_failure_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/pr2b_mean_recompute.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/pr2b_mean_recompute.rs"
       ]
     },
     {
@@ -259,18 +259,18 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::has_vector_for_cursor_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/rebuild_projections.rs",
-        "src/rust/crates/fathomdb-engine/tests/projection_runtime.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice35_actuation_spike.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc91_projection_commit_hardening.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice90_projection_dispatch.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr9_embed_watchdog.rs",
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/rebuild_projections.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/projection_runtime.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice35_actuation_spike.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/tc91_projection_commit_hardening.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice90_projection_dispatch.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/pr9_embed_watchdog.rs",
         "src/rust/crates/fathomdb-engine/tests/slice90_runtime_matrix.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice40_projection_generation_races.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice40_projection_generation_races.rs",
         "src/rust/crates/fathomdb-engine/tests/slice135_persistent_provider.rs",
-        "src/rust/crates/fathomdb-engine/tests/cursors.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice90_projection_capacity.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice70_projection_commit_residue.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/cursors.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice90_projection_capacity.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice70_projection_commit_residue.rs"
       ]
     },
     {
@@ -280,7 +280,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::has_vector_row_for_cursor_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice30_dependency_closure.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice30_dependency_closure.rs",
         "src/rust/crates/fathomdb-engine/tests/slice75_schema26_upgrade.rs"
       ]
     },
@@ -301,7 +301,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::next_reader_worker_index_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice80_reader_transaction_release.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice80_reader_transaction_release.rs",
         "src/rust/crates/fathomdb-engine/tests/reader_pool.rs"
       ]
     },
@@ -312,8 +312,8 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::oldest_provenance_record_key_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice90_engine_configuration.rs",
-        "src/rust/crates/fathomdb-engine/tests/projection_runtime.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice90_engine_configuration.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/projection_runtime.rs"
       ]
     },
     {
@@ -323,84 +323,84 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "|p: std::path::PathBuf, e: std::sync::Arc<dyn fathomdb_embedder_api::Embedder>| fathomdb_engine::Engine::open_with_embedder_for_test(p, e)",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice135_vector_row_error.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc90_transition_write_race.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr_g12_recency.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice30_embedding_readiness.rs",
-        "src/rust/crates/fathomdb-engine/tests/vector_quant_pack1.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice35_frozen_read.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice50_evidence.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/slice135_vector_row_error.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/tc90_transition_write_race.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/pr_g12_recency.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/slice30_embedding_readiness.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/vector_quant_pack1.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice35_frozen_read.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice50_evidence.rs",
         "src/rust/crates/fathomdb-engine/tests/perf_gates.rs",
         "src/rust/crates/fathomdb-engine/tests/tc68_probe_fingerprint_cache.rs",
-        "src/rust/crates/fathomdb-engine/tests/opp12_lifecycle_verbs.rs",
-        "src/rust/crates/fathomdb-engine/tests/excise_source.rs",
-        "src/rust/crates/fathomdb-engine/tests/telemetry_capture.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice45_pagination.rs",
-        "src/rust/crates/fathomdb-engine/tests/search_result_shape.rs",
-        "src/rust/crates/fathomdb-engine/tests/rebuild_projections.rs",
-        "src/rust/crates/fathomdb-engine/tests/exp_s_substrate.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice40_mutation_projection_status.rs",
-        "src/rust/crates/fathomdb-engine/tests/projection_runtime.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/opp12_lifecycle_verbs.rs",
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/excise_source.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/telemetry_capture.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice45_pagination.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/search_result_shape.rs",
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/rebuild_projections.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/exp_s_substrate.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice40_mutation_projection_status.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/projection_runtime.rs",
         "src/rust/crates/fathomdb-engine/tests/slice20_graph_evidence.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc57_worker_commit_pressure.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc33_fix6_edge_vector_prune.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice18_retrieval_result_limits.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice35_actuation_spike.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc91_projection_commit_hardening.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/tc57_worker_commit_pressure.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/tc33_fix6_edge_vector_prune.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice18_retrieval_result_limits.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice35_actuation_spike.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/tc91_projection_commit_hardening.rs",
         "src/rust/crates/fathomdb-engine/tests/slice15_byo_llm_ingest.rs",
-        "src/rust/crates/fathomdb-engine/tests/vector_equivalence_probe.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice21_projection_runtime_state.rs",
-        "src/rust/crates/fathomdb-engine/tests/erasure_projection_registry.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice90_projection_dispatch.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/vector_equivalence_probe.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice21_projection_runtime_state.rs",
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/erasure_projection_registry.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice90_projection_dispatch.rs",
         "src/rust/crates/fathomdb-engine/tests/slice20_dense_readiness.rs",
-        "src/rust/crates/fathomdb-engine/tests/write_boundary_atomicity.rs",
-        "src/rust/crates/fathomdb-engine/tests/f5_bm25f.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice135_deferred_text_identity_error.rs",
-        "src/rust/crates/fathomdb-engine/tests/batch_write_per_row_cursor.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice30_dependency_closure.rs",
-        "src/rust/crates/fathomdb-engine/tests/vector_contracts.rs",
-        "src/rust/crates/fathomdb-engine/tests/erasure_drain_ordering.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice135_soft_fallback_probe_error.rs",
-        "src/rust/crates/fathomdb-engine/tests/verify_embedder.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/write_boundary_atomicity.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/f5_bm25f.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice135_deferred_text_identity_error.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/batch_write_per_row_cursor.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice30_dependency_closure.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/vector_contracts.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/erasure_drain_ordering.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice135_soft_fallback_probe_error.rs",
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/verify_embedder.rs",
         "src/rust/crates/fathomdb-engine/tests/slice15b_search_validity_recall.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice20c_flush_barrier.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice20c_flush_barrier.rs",
         "src/rust/crates/fathomdb-engine/tests/tc5_vector_stage.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice21c_vector_role_gate.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr_g1_search_hits.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr_g10_filtered_knn.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr_g9_rrf_fusion.rs",
-        "src/rust/crates/fathomdb-engine/tests/exp_obs_explain.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice40_projection_generation_races.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice21c_vector_role_gate.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/pr_g1_search_hits.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/pr_g10_filtered_knn.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/pr_g9_rrf_fusion.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/exp_obs_explain.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice40_projection_generation_races.rs",
         "src/rust/crates/fathomdb-engine/tests/tc76_vec0_long_metadata_delete.rs",
-        "src/rust/crates/fathomdb-engine/tests/f9_importance_ranking.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice135_vector_hydration_error.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc31_source_id_on_every_hit.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/f9_importance_ranking.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/slice135_vector_hydration_error.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/tc31_source_id_on_every_hit.rs",
         "src/rust/crates/fathomdb-engine/tests/tc57_governed_write_race.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice40_projection_completion.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice40_projection_completion.rs",
         "src/rust/crates/fathomdb-engine/tests/slice135_persistent_provider.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice40_filter_unification.rs",
-        "src/rust/crates/fathomdb-engine/tests/rebuild_report.rs",
-        "src/rust/crates/fathomdb-engine/tests/cursors.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice40_filter_unification.rs",
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/rebuild_report.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/cursors.rs",
         "src/rust/crates/fathomdb-engine/tests/slice75_schema26_upgrade.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice22_projection_status.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice25_fix1_red.rs",
-        "src/rust/crates/fathomdb-engine/tests/rebuild_vec0.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc67_unsupported_vector_kind_report.rs",
-        "src/rust/crates/fathomdb-engine/tests/opp12_existence_axis.rs",
-        "src/rust/crates/fathomdb-engine/tests/ga2_vector_stage_seam.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice60_graph_expand.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice22_projection_status.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice25_fix1_red.rs",
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/rebuild_vec0.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/tc67_unsupported_vector_kind_report.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/opp12_existence_axis.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/ga2_vector_stage_seam.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice60_graph_expand.rs",
         "src/rust/crates/fathomdb-engine/tests/slice75_feature_interactions.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice70_projection_commit_residue.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc71_fix1_inert_enrolment_reconcile.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice70_projection_commit_residue.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/tc71_fix1_inert_enrolment_reconcile.rs",
         "src/rust/crates/fathomdb-engine/tests/slice71_search_statement_trace.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice15_identity_provenance.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice35_remaining_arm_matrix.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc91_duplicate_embeds_and_silent_commit_loss.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice15e_prekn_filterable.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice15_identity_provenance.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice35_remaining_arm_matrix.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/tc91_duplicate_embeds_and_silent_commit_loss.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice15e_prekn_filterable.rs",
         "src/rust/crates/fathomdb-engine/tests/slice40_projection_generation.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc45_supersession_terminal.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/tc45_supersession_terminal.rs",
         "src/rust/crates/fathomdb-engine/tests/slice40_status_performance.rs",
-        "src/rust/crates/fathomdb-engine/tests/dump_profile.rs",
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/dump_profile.rs",
         "src/rust/crates/fathomdb-engine/tests/support/corpus_subset.rs",
         "src/rust/crates/fathomdb-engine/tests/support/corpus_harness.rs"
       ]
@@ -423,26 +423,26 @@
       "expression": "|p: std::path::PathBuf| fathomdb_engine::Engine::open_without_embedder_for_test(p)",
       "integration_callers": [
         "src/rust/crates/fathomdb-engine/tests/provenance_mandatory.rs",
-        "src/rust/crates/fathomdb-engine/tests/elps_conformance_golden.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc33_edge_temporal_epoch.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/elps_conformance_golden.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/tc33_edge_temporal_epoch.rs",
         "src/rust/crates/fathomdb-engine/tests/perf_gates.rs",
         "src/rust/crates/fathomdb-engine/tests/slice15_byo_llm_ingest.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice5_provider_seam.rs",
-        "src/rust/crates/fathomdb-engine/tests/consolidation_value_test.rs",
-        "src/rust/crates/fathomdb-engine/tests/vector_contracts.rs",
-        "src/rust/crates/fathomdb-engine/tests/erasure_drain_ordering.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice5_provider_seam.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/consolidation_value_test.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/vector_contracts.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/erasure_drain_ordering.rs",
         "src/rust/crates/fathomdb-engine/tests/slice25_registration_identity_inert.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr_g1_search_hits.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr_g9_rrf_fusion.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc47_timestamp_round_trip.rs",
-        "src/rust/crates/fathomdb-engine/tests/consolidate_provider.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc33_fix3_consolidation_timestamp_taxonomy.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc31_source_id_on_every_hit.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice135_node_fts_missing_canonical.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc33_fix5_iso8601_shape_gate.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc8_idspace_swap.rs",
-        "src/rust/crates/fathomdb-engine/tests/qd_envelope_deserialize.rs",
-        "src/rust/crates/fathomdb-engine/tests/multidoc_extractor_provenance.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/pr_g1_search_hits.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/pr_g9_rrf_fusion.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/tc47_timestamp_round_trip.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/consolidate_provider.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/tc33_fix3_consolidation_timestamp_taxonomy.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/tc31_source_id_on_every_hit.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/slice135_node_fts_missing_canonical.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/tc33_fix5_iso8601_shape_gate.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/tc8_idspace_swap.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/qd_envelope_deserialize.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/multidoc_extractor_provenance.rs"
       ]
     },
     {
@@ -452,9 +452,9 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::pause_projection_commit_failure_cleanup_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/tc91_projection_commit_hardening.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice40_projection_completion.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice70_projection_commit_residue.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/tc91_projection_commit_hardening.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice40_projection_completion.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice70_projection_commit_residue.rs"
       ]
     },
     {
@@ -464,9 +464,9 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::pause_projection_worker_after_wal_transaction_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice30_dependency_closure.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice40_projection_generation_races.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice40_projection_completion.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice30_dependency_closure.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice40_projection_generation_races.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice40_projection_completion.rs"
       ]
     },
     {
@@ -494,14 +494,14 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::projection_failure_count_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/rebuild_projections.rs",
-        "src/rust/crates/fathomdb-engine/tests/projection_runtime.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice35_actuation_spike.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc91_projection_commit_hardening.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr9_embed_watchdog.rs",
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/rebuild_projections.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/projection_runtime.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice35_actuation_spike.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/tc91_projection_commit_hardening.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/pr9_embed_watchdog.rs",
         "src/rust/crates/fathomdb-engine/tests/slice135_persistent_provider.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice90_projection_capacity.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice70_projection_commit_residue.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice90_projection_capacity.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice70_projection_commit_residue.rs"
       ]
     },
     {
@@ -511,8 +511,8 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::projection_scheduler_pending_scan_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice40_projection_completion.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice22_projection_status.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice40_projection_completion.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice22_projection_status.rs"
       ]
     },
     {
@@ -522,15 +522,15 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::projection_status_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/rebuild_projections.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr9_embed_serialization.rs",
-        "src/rust/crates/fathomdb-engine/tests/projection_runtime.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice90_projection_dispatch.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr9_embed_watchdog.rs",
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/rebuild_projections.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/pr9_embed_serialization.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/projection_runtime.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice90_projection_dispatch.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/pr9_embed_watchdog.rs",
         "src/rust/crates/fathomdb-engine/tests/slice135_persistent_provider.rs",
         "src/rust/crates/fathomdb-engine/tests/slice75_schema26_upgrade.rs",
-        "src/rust/crates/fathomdb-engine/tests/rebuild_vec0.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr9_concurrent_embed.rs"
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/rebuild_vec0.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_default_embedder/pr9_concurrent_embed.rs"
       ]
     },
     {
@@ -540,8 +540,8 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::provenance_row_count_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice90_engine_configuration.rs",
-        "src/rust/crates/fathomdb-engine/tests/projection_runtime.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice90_engine_configuration.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/projection_runtime.rs",
         "src/rust/crates/fathomdb-engine/tests/erasure_completeness.rs"
       ]
     },
@@ -552,13 +552,13 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::query_i64_col_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice135_robustness_first.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice30_dependency_closure.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice135_robustness_first.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice30_dependency_closure.rs",
         "src/rust/crates/fathomdb-engine/tests/tc76_vec0_long_metadata_delete.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice135_node_fts_missing_canonical.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/slice135_node_fts_missing_canonical.rs",
         "src/rust/crates/fathomdb-engine/tests/slice75_schema26_upgrade.rs",
         "src/rust/crates/fathomdb-engine/tests/slice75_feature_interactions.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice15e_prekn_filterable.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice15e_prekn_filterable.rs"
       ]
     },
     {
@@ -569,7 +569,7 @@
       "expression": "fathomdb_engine::Engine::query_text_col_for_test",
       "integration_callers": [
         "src/rust/crates/fathomdb-engine/tests/tc76_vec0_long_metadata_delete.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice15e_prekn_filterable.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice15e_prekn_filterable.rs"
       ]
     },
     {
@@ -579,7 +579,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::read_vector_bin_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice15e_prekn_filterable.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice15e_prekn_filterable.rs"
       ]
     },
     {
@@ -589,10 +589,10 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::read_vector_blob_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/eu5a2_machinery.rs",
-        "src/rust/crates/fathomdb-engine/tests/vector_contracts.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice90_projection_capacity.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr9_concurrent_embed.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/eu5a2_machinery.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/vector_contracts.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice90_projection_capacity.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_default_embedder/pr9_concurrent_embed.rs"
       ]
     },
     {
@@ -622,7 +622,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::reader_secure_delete_enabled_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/opp12_lifecycle_verbs.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/opp12_lifecycle_verbs.rs"
       ]
     },
     {
@@ -632,7 +632,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::reader_worker_count_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice80_reader_transaction_release.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice80_reader_transaction_release.rs",
         "src/rust/crates/fathomdb-engine/tests/perf_gates.rs",
         "src/rust/crates/fathomdb-engine/tests/reader_pool.rs"
       ]
@@ -654,7 +654,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::runtime_secure_delete_enabled_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/opp12_lifecycle_verbs.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/opp12_lifecycle_verbs.rs"
       ]
     },
     {
@@ -664,7 +664,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::secure_delete_enabled_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/opp12_lifecycle_verbs.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/opp12_lifecycle_verbs.rs"
       ]
     },
     {
@@ -674,7 +674,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::set_actuation_after_initial_lookup_delay_ms_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice25_fix1_red.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice25_fix1_red.rs"
       ]
     },
     {
@@ -684,7 +684,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::set_embed_timeout_ms_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice90_projection_capacity.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice90_projection_capacity.rs"
       ]
     },
     {
@@ -694,7 +694,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::set_importance_reweight_enabled_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/f9_importance_ranking.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/f9_importance_ranking.rs"
       ]
     },
     {
@@ -704,7 +704,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::set_legacy_projection_search_subobjects_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice23_spec_validation_reject.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice23_spec_validation_reject.rs"
       ]
     },
     {
@@ -714,9 +714,9 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::set_legacy_projection_vector_declared_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice21c_vector_role_gate.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice22_projection_status.rs",
-        "src/rust/crates/fathomdb-engine/tests/tc71_fix1_inert_enrolment_reconcile.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice21c_vector_role_gate.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice22_projection_status.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/tc71_fix1_inert_enrolment_reconcile.rs"
       ]
     },
     {
@@ -726,16 +726,16 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::set_projection_retry_delays_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice30_embedding_readiness.rs",
-        "src/rust/crates/fathomdb-engine/tests/rebuild_projections.rs",
-        "src/rust/crates/fathomdb-engine/tests/projection_runtime.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice90_projection_dispatch.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/slice30_embedding_readiness.rs",
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/rebuild_projections.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/projection_runtime.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice90_projection_dispatch.rs",
         "src/rust/crates/fathomdb-engine/tests/slice20_dense_readiness.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr9_embed_watchdog.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice20c_flush_barrier.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/pr9_embed_watchdog.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice20c_flush_barrier.rs",
         "src/rust/crates/fathomdb-engine/tests/slice135_persistent_provider.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice90_projection_capacity.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice70_projection_commit_residue.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice90_projection_capacity.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice70_projection_commit_residue.rs"
       ]
     },
     {
@@ -745,20 +745,20 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::set_projection_scheduler_frozen_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice40_mutation_projection_status.rs",
-        "src/rust/crates/fathomdb-engine/tests/projection_runtime.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice90_projection_dispatch.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice40_mutation_projection_status.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/projection_runtime.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice90_projection_dispatch.rs",
         "src/rust/crates/fathomdb-engine/tests/slice20_dense_readiness.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice30_dependency_closure.rs",
-        "src/rust/crates/fathomdb-engine/tests/ir_c_fusion_experiment.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr_g9_rrf_fusion.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice40_projection_generation_races.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice40_projection_completion.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice22_projection_status.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice90_projection_capacity.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice30_dependency_closure.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_default_embedder/ir_c_fusion_experiment.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/pr_g9_rrf_fusion.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice40_projection_generation_races.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice40_projection_completion.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice22_projection_status.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice90_projection_capacity.rs",
         "src/rust/crates/fathomdb-engine/tests/slice75_feature_interactions.rs",
         "src/rust/crates/fathomdb-engine/tests/slice40_status_performance.rs",
-        "src/rust/crates/fathomdb-engine/tests/ir_c_gold_diagnostics.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/ir_c_gold_diagnostics.rs"
       ]
     },
     {
@@ -768,7 +768,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::set_provenance_row_cap_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/projection_runtime.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/projection_runtime.rs",
         "src/rust/crates/fathomdb-engine/tests/erasure_completeness.rs"
       ]
     },
@@ -779,7 +779,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::set_recency_reweight_enabled_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/pr_g12_recency.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/pr_g12_recency.rs"
       ]
     },
     {
@@ -790,8 +790,8 @@
       "expression": "fathomdb_engine::Engine::set_search_limit_for_test",
       "integration_callers": [
         "src/rust/crates/fathomdb-engine/tests/eu7_real_corpus_ac.rs",
-        "src/rust/crates/fathomdb-engine/tests/ir_c_fusion_experiment.rs",
-        "src/rust/crates/fathomdb-engine/tests/ir_c_cdf_run.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_default_embedder/ir_c_fusion_experiment.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/ir_c_cdf_run.rs",
         "src/rust/crates/fathomdb-engine/tests/support/ir_eval.rs"
       ]
     },
@@ -802,12 +802,12 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::set_vector_stage_only_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice50_evidence.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice50_evidence.rs",
         "src/rust/crates/fathomdb-engine/tests/slice15b_search_validity_recall.rs",
         "src/rust/crates/fathomdb-engine/tests/eu7_real_corpus_ac.rs",
-        "src/rust/crates/fathomdb-engine/tests/ir_c_fusion_experiment.rs",
-        "src/rust/crates/fathomdb-engine/tests/ir_c_cdf_run.rs",
-        "src/rust/crates/fathomdb-engine/tests/ga2_vector_stage_seam.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_default_embedder/ir_c_fusion_experiment.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/ir_c_cdf_run.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/ga2_vector_stage_seam.rs",
         "src/rust/crates/fathomdb-engine/tests/support/ir_eval.rs"
       ]
     },
@@ -819,15 +819,15 @@
       "expression": "fathomdb_engine::Engine::vector_row_count_for_test",
       "integration_callers": [
         "src/rust/crates/fathomdb-engine/tests/perf_gates.rs",
-        "src/rust/crates/fathomdb-engine/tests/batch_write_per_row_cursor.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice30_dependency_closure.rs",
-        "src/rust/crates/fathomdb-engine/tests/vector_contracts.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/batch_write_per_row_cursor.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice30_dependency_closure.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/vector_contracts.rs",
         "src/rust/crates/fathomdb-engine/tests/eu7_real_corpus_ac.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr2b_mean_recompute.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/pr2b_mean_recompute.rs",
         "src/rust/crates/fathomdb-engine/tests/slice75_schema26_upgrade.rs",
-        "src/rust/crates/fathomdb-engine/tests/rebuild_vec0.rs",
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/rebuild_vec0.rs",
         "src/rust/crates/fathomdb-engine/tests/slice75_feature_interactions.rs",
-        "src/rust/crates/fathomdb-engine/tests/pr9_concurrent_embed.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_default_embedder/pr9_concurrent_embed.rs"
       ]
     },
     {
@@ -838,7 +838,7 @@
       "expression": "fathomdb_engine::Engine::write_canonical_row_with_kind_for_test",
       "integration_callers": [
         "src/rust/crates/fathomdb-engine/tests/provenance_mandatory.rs",
-        "src/rust/crates/fathomdb-engine/tests/exp_s_substrate.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/exp_s_substrate.rs",
         "src/rust/crates/fathomdb-engine/tests/slice25_registration_identity_inert.rs"
       ]
     },
@@ -849,13 +849,13 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::Engine::write_vector_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/eu5a2_machinery.rs",
-        "src/rust/crates/fathomdb-engine/tests/vector_quant_pack1.rs",
-        "src/rust/crates/fathomdb-engine/tests/eu5a1_plumbing.rs",
-        "src/rust/crates/fathomdb-engine/tests/vector_contracts.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice35_virtual_mutation_manifest.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/eu5a2_machinery.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/vector_quant_pack1.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/eu5a1_plumbing.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/vector_contracts.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice35_virtual_mutation_manifest.rs",
         "src/rust/crates/fathomdb-engine/tests/eu5b_lockflip.rs",
-        "src/rust/crates/fathomdb-engine/tests/eu5f_production_pin.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/eu5f_production_pin.rs"
       ]
     },
     {
@@ -881,7 +881,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::arm_evidence_before_resolve_return_hook_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice50_evidence.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice50_evidence.rs"
       ]
     },
     {
@@ -891,7 +891,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::arm_evidence_before_sidecar_hook_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice50_evidence.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice50_evidence.rs"
       ]
     },
     {
@@ -901,8 +901,8 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::arm_frozen_after_validation_hook_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice50_evidence.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice35_after_validation_races.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice50_evidence.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_debug/slice35_after_validation_races.rs"
       ]
     },
     {
@@ -912,7 +912,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::arm_page_after_validation_hook_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice45_pagination.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice45_pagination.rs"
       ]
     },
     {
@@ -922,9 +922,9 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::arm_reader_search_hook_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice35_frozen_read_races.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice50_evidence.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice15e_prekn_filterable.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice35_frozen_read_races.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_projections/slice50_evidence.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice15e_prekn_filterable.rs"
       ]
     },
     {
@@ -944,7 +944,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::mean_centering_internals_for_test::accumulator_add",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/eu5a2_machinery.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/eu5a2_machinery.rs"
       ]
     },
     {
@@ -954,7 +954,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::mean_centering_internals_for_test::accumulator_count",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/eu5a2_machinery.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/eu5a2_machinery.rs"
       ]
     },
     {
@@ -964,7 +964,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::mean_centering_internals_for_test::accumulator_materialize",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/eu5a2_machinery.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/eu5a2_machinery.rs"
       ]
     },
     {
@@ -974,7 +974,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::mean_centering_internals_for_test::new_mean_accumulator",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/eu5a2_machinery.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/eu5a2_machinery.rs"
       ]
     },
     {
@@ -984,7 +984,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::mean_centering_internals_for_test::run_requantize_pass",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/eu5a2_machinery.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/eu5a2_machinery.rs"
       ]
     },
     {
@@ -994,7 +994,7 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::slice35_ranked_eligibility_sql_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/slice35_eligibility_pretruncation.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice35_eligibility_pretruncation.rs"
       ]
     },
     {
@@ -1004,8 +1004,8 @@
       "new_cfg": "any(test, feature = \"test-hooks\")",
       "expression": "fathomdb_engine::vector_phase1_sql_for_test",
       "integration_callers": [
-        "src/rust/crates/fathomdb-engine/tests/pr_g10_filtered_knn.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice15e_prekn_filterable.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/pr_g10_filtered_knn.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice15e_prekn_filterable.rs"
       ]
     },
     {

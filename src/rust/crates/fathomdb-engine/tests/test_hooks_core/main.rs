@@ -1,0 +1,43 @@
+#[allow(dead_code)]
+#[path = "../support/child_test.rs"]
+pub(crate) mod child_test;
+
+mod batch_write_per_row_cursor;
+mod consolidate_provider;
+mod consolidation_value_test;
+mod cursors;
+mod elps_conformance_golden;
+mod ep03_degradation_bytes;
+mod erasure_drain_ordering;
+mod eu5a1_plumbing;
+mod eu5a2_machinery;
+mod eu5f_production_pin;
+mod exp_obs_explain;
+mod exp_s_substrate;
+mod multidoc_extractor_provenance;
+mod opp12_existence_axis;
+mod opp12_lifecycle_verbs;
+mod pr2b_mean_recompute;
+mod pr_g10_filtered_knn;
+mod pr_g12_recency;
+mod projection_runtime;
+mod provider_admission;
+mod qd_envelope_deserialize;
+mod slice15_identity_provenance;
+mod slice15e_prekn_filterable;
+mod slice18_retrieval_result_limits;
+mod slice20_graph_traversal;
+mod slice20c_flush_barrier;
+mod slice23_spec_validation_reject;
+mod slice23_text_limit_prefix_stability;
+mod slice25_actuation_verification;
+mod slice25_fix1_red;
+mod slice30_cuda_error_kinds;
+mod slice30_dependency_closure;
+mod slice35_actuation_performance;
+mod slice35_actuation_spike;
+mod slice35_eligibility_pretruncation;
+mod slice35_frozen_read;
+mod slice35_frozen_read_races;
+mod slice35_remaining_arm_matrix;
+mod slice35_virtual_mutation_manifest;

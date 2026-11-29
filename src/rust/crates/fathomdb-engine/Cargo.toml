@@ -87,10 +87,6 @@ slice72-test-hooks = []
 slice72-gpu-tests = ["embed-cuda", "rerank-cuda", "slice72-test-hooks"]
 
 [[test]]
-name = "slice50_prefix"
-required-features = ["test-hooks"]
-
-[[test]]
 name = "slice50_lightweight_controls"
 required-features = ["test-hooks"]
 
@@ -98,31 +94,11 @@ required-features = ["test-hooks"]
 name = "slice50_lightweight_hydration"
 required-features = ["test-hooks"]
 
-[[test]]
-name = "slice82_physical_erasure"
-required-features = ["test-hooks", "operator"]
-
-[[test]]
-name = "slice82_telemetry"
-required-features = ["test-hooks", "operator"]
-
-[[test]]
-name = "slice82_batch"
-required-features = ["test-hooks", "operator"]
-
-[[test]]
-name = "slice82_recovery"
-required-features = ["test-hooks", "operator"]
-
 # The corpus-ingest example calls the operator-seam `trace_source_ref`, so it
 # only builds when the `operator` feature is enabled (skipped on default builds).
 [[example]]
 name = "ingest_corpus"
 required-features = ["operator"]
-
-[[test]]
-name = "vec1bench_corpora"
-required-features = ["test-hooks"]
 
 # Slice 27 fix-2: these integration-test targets exercise the operator/recovery
 # `Engine` methods that fix-1 gated behind `operator`. They are PURE-operator
@@ -132,71 +108,7 @@ required-features = ["test-hooks"]
 # method. (The mixed `pr2b_mean_recompute.rs` is NOT here — its non-operator
 # carve-out test stays default-runnable via per-fn `#[cfg(feature = "operator")]`.)
 [[test]]
-name = "check_integrity"
-required-features = ["operator"]
-
-[[test]]
-name = "slice60_graph_expand"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice20_graph_evidence"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice60_fix1_wire"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice60_fix2_global_leak"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice60_fix2_hooks"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice60_fix2_runtime"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice60_fix3_projection_states"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice60_fix3_runtime"
-required-features = ["test-hooks", "operator"]
-
-[[test]]
-name = "slice60_fix4_dependency"
-required-features = ["test-hooks", "operator"]
-
-[[test]]
-name = "slice60_fix4_projection"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice60_fix4_rss"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "dump_profile"
-required-features = ["operator", "test-hooks"]
-
-[[test]]
-name = "dump_row_counts"
-required-features = ["operator"]
-
-[[test]]
-name = "dump_schema"
-required-features = ["operator"]
-
-[[test]]
 name = "eu7_real_corpus_ac"
-required-features = ["operator", "test-hooks"]
-
-[[test]]
-name = "erasure_projection_registry"
 required-features = ["operator", "test-hooks"]
 
 [[test]]
@@ -212,56 +124,20 @@ name = "slice75_schema26_upgrade"
 required-features = ["operator", "test-hooks", "migration-test-hooks"]
 
 [[test]]
-name = "excise_source"
-required-features = ["operator", "test-hooks"]
-
-[[test]]
-name = "rebuild_projections"
-required-features = ["operator", "test-hooks"]
-
-[[test]]
 name = "slice135_persistent_provider"
 required-features = ["operator", "test-hooks"]
-
-[[test]]
-name = "rebuild_report"
-required-features = ["operator", "test-hooks"]
-
-[[test]]
-name = "rebuild_vec0"
-required-features = ["operator", "test-hooks"]
-
-[[test]]
-name = "safe_export"
-required-features = ["operator"]
-
-[[test]]
-name = "trace_source_ref"
-required-features = ["operator"]
 
 [[test]]
 name = "truncate_wal"
 required-features = ["operator"]
 
-[[test]]
-name = "verify_embedder"
-required-features = ["operator", "test-hooks"]
-
 # 0.8.2 Slice E1: the CE-reorders test exercises the real reranker, so the whole
 # target only compiles/runs under `--features default-reranker`. The default
 # build skips it (and the soft-fallback identity tests in `pr_g10_reranker.rs`
 # stay default-runnable).
-[[test]]
-name = "pr_g10_reranker_ce"
-required-features = ["default-reranker"]
-
 # 0.8.2 Slice E2: the standalone-rerank helper (`rerank_passages`) reorder test
 # exercises the real reranker, so the whole target only compiles/runs under
 # `--features default-reranker` (same gate as `pr_g10_reranker_ce`).
-[[test]]
-name = "pr_e2_rerank_passages"
-required-features = ["default-reranker"]
-
 [[test]]
 name = "slice71_rerank_policy"
 required-features = ["default-reranker"]
@@ -274,19 +150,8 @@ required-features = ["default-reranker"]
 name = "slice72_concurrent_gpu"
 required-features = ["slice72-gpu-tests", "test-hooks"]
 
-[[test]]
-name = "slice72_telemetry_contract"
-required-features = ["default-embedder", "default-reranker", "slice72-test-hooks", "test-hooks"]
-
-[[test]]
-name = "slice72_review_contract"
-required-features = ["default-embedder", "default-reranker", "slice72-test-hooks", "test-hooks"]
-
 # 0.8.2 Slice E2 fix-1 [P2]: is_finite guard tests — no feature gate because the
 # guard fires before the CE model path (depth/feature state irrelevant).
-[[test]]
-name = "pr_e2_rerank_nonfinite"
-
 # Slice 70: the strict default-embedder CPU/CUDA policy is exercised against
 # a default-embedder build, but its forced-CUDA case fails before weight loading.
 [[test]]
@@ -314,104 +179,12 @@ name = "slice40_reader_page_cache"
 required-features = ["test-hooks"]
 
 [[test]]
-name = "slice40_vector_pool"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice30_cuda_error_kinds"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice55_data_plane_integrity"
-required-features = ["operator", "test-hooks"]
-
-[[test]]
-name = "slice55_wire"
-required-features = ["operator", "test-hooks"]
-
-[[test]]
-name = "slice55_explanation"
-required-features = ["test-hooks"]
-
-[[test]]
 name = "pr_g1_tokenizer_recall"
 required-features = ["migration-test-hooks"]
 
-[[test]]
-name = "pr_g1_tokenizer_crash_recovery"
-required-features = ["migration-test-hooks"]
-
-[[test]]
-name = "slice19_measurement"
-required-features = ["migration-test-hooks"]
-
-
-[[test]]
-name = "batch_write_per_row_cursor"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "consolidate_provider"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "consolidation_value_test"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "corpus_vector"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "cursors"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "elps_conformance_golden"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "erasure_drain_ordering"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "eu5a1_plumbing"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "eu5a2_machinery"
-required-features = ["test-hooks"]
 
 [[test]]
 name = "eu5b_lockflip"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "eu5f_production_pin"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "eu8_ir_validation"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "exp_obs_explain"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "exp_s_substrate"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "f5_bm25f"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "f9_importance_ranking"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "ga2_vector_stage_seam"
 required-features = ["test-hooks"]
 
 [[test]]
@@ -419,35 +192,7 @@ name = "gen_cross_backend_mean_fixture"
 required-features = ["test-hooks"]
 
 [[test]]
-name = "ir_c_cdf_run"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "ir_c_fusion_experiment"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "ir_c_gold_diagnostics"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "ir_c_recall_run"
-required-features = ["test-hooks"]
-
-[[test]]
 name = "lifecycle_observability"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "multidoc_extractor_provenance"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "opp12_existence_axis"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "opp12_lifecycle_verbs"
 required-features = ["test-hooks"]
 
 [[test]]
@@ -455,87 +200,7 @@ name = "perf_gates"
 required-features = ["test-hooks"]
 
 [[test]]
-name = "pr2b_mean_recompute"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "pr9_concurrent_embed"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "pr9_embed_serialization"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "pr9_embed_watchdog"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "pr_g10_filtered_knn"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "pr_g12_recency"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "pr_g1_search_hits"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "pr_g9_rrf_fusion"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "projection_runtime"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "qd_envelope_deserialize"
-required-features = ["test-hooks"]
-
-[[test]]
 name = "reader_pool"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "reader_dispatch"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "search_result_shape"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice135_deferred_text_identity_error"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice135_edge_fts_missing_table"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice135_importance_explanation_row_error"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice135_node_fts_missing_canonical"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice135_robustness_first"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice135_soft_fallback_probe_error"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice135_vector_hydration_error"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice135_vector_row_error"
 required-features = ["test-hooks"]
 
 [[test]]
@@ -543,141 +208,17 @@ name = "slice15_byo_llm_ingest"
 required-features = ["test-hooks"]
 
 [[test]]
-name = "slice15_identity_provenance"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice15b_search_validity_recall"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice15e_prekn_filterable"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice18_retrieval_result_limits"
-required-features = ["test-hooks"]
-
-[[test]]
 name = "slice20_dense_readiness"
 
 [[test]]
-name = "slice20_graph_traversal"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice20c_flush_barrier"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice21_projection_runtime_state"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice21c_vector_role_gate"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice22_projection_status"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice23_spec_validation_reject"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice25_actuation_verification"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice25_fix1_red"
-required-features = ["test-hooks"]
-
-[[test]]
 name = "slice25_registration_identity_inert"
-
-[[test]]
-name = "slice30_dependency_closure"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice30_embedding_readiness"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice35_actuation_spike"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice35_after_validation_races"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice35_eligibility_pretruncation"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice35_frozen_read"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice35_frozen_read_races"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice35_remaining_arm_matrix"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice35_virtual_mutation_manifest"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice40_filter_unification"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice40_mutation_projection_status"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice40_projection_completion"
-required-features = ["test-hooks"]
 
 [[test]]
 name = "slice40_projection_generation"
 required-features = ["test-hooks"]
 
 [[test]]
-name = "slice40_projection_generation_races"
-required-features = ["test-hooks"]
-
-[[test]]
 name = "slice40_status_performance"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice45_pagination"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice50_evidence"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice55_dependency_trace"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice5_provider_seam"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice60_fix5_provenance"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice70_projection_commit_residue"
 required-features = ["test-hooks"]
 
 [[test]]
@@ -689,63 +230,7 @@ name = "slice75_feature_interactions"
 required-features = ["test-hooks"]
 
 [[test]]
-name = "slice80_reader_transaction_release"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice90_engine_configuration"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice90_foreground_dispatch"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "ep03_embedder_overloaded"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "ep03_degradation_bytes"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice90_projection_capacity"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice90_projection_dispatch"
-required-features = ["test-hooks"]
-
-[[test]]
 name = "slice90_runtime_matrix"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "tc31_source_id_on_every_hit"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "tc33_edge_temporal_epoch"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "tc33_fix3_consolidation_timestamp_taxonomy"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "tc33_fix5_iso8601_shape_gate"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "tc33_fix6_edge_vector_prune"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "tc45_supersession_terminal"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "tc47_timestamp_round_trip"
 required-features = ["test-hooks"]
 
 [[test]]
@@ -753,89 +238,41 @@ name = "tc57_governed_write_race"
 required-features = ["test-hooks"]
 
 [[test]]
-name = "tc57_worker_commit_pressure"
+name = "tc76_vec0_long_metadata_delete"
 required-features = ["test-hooks"]
 
 [[test]]
-name = "tc67_unsupported_vector_kind_report"
+name = "slice15b_search_validity_recall"
+required-features = ["test-hooks"]
+
+[[test]]
+name = "slice20_graph_evidence"
+required-features = ["test-hooks"]
+
+[[test]]
+name = "snippet_cost_receipt"
+required-features = ["test-hooks"]
+
+[[test]]
+name = "snippet_search"
+required-features = ["test-hooks"]
+
+[[test]]
+name = "slice60_fix2_runtime"
+required-features = ["test-hooks"]
+
+[[test]]
+name = "slice60_fix3_runtime"
+required-features = ["operator", "test-hooks"]
+
+[[test]]
+name = "slice60_fix4_rss"
 required-features = ["test-hooks"]
 
 [[test]]
 name = "tc68_probe_fingerprint_cache"
 required-features = ["test-hooks"]
 
-[[test]]
-name = "tc71_fix1_inert_enrolment_reconcile"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "tc76_vec0_long_metadata_delete"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "tc8_idspace_swap"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "tc90_transition_write_race"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "tc91_duplicate_embeds_and_silent_commit_loss"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "tc91_projection_commit_hardening"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "telemetry_capture"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "vector_contracts"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "vector_equivalence_probe"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "vector_quant_pack1"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "write_boundary_atomicity"
-required-features = ["test-hooks"]
-
-
-[[test]]
-name = "corpus_fts"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "corpus_graph"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "corpus_harness"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "ir_c_pooling_floor_gate"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "ir_gold_resolved"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "ir_recall_eval"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "perf_gates_devloop"
-required-features = ["test-hooks"]
 
 [dev-dependencies]
 # Default integration tests need injected providers; normal builds exclude this dependency.
@@ -852,104 +289,8 @@ sha2 = "0.11"
 tempfile = "3"
 
 [[test]]
-name = "snippet_search"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "snippet_cost_receipt"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "provider_admission"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice23_text_limit_prefix_stability"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice35_actuation_performance"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice135_graph_arm_row_error"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice135_node_fts_error"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice135_edge_fts_error"
-required-features = ["test-hooks"]
-
-[[test]]
 name = "slice60_store_format"
 required-features = ["operator", "test-hooks"]
-
-[[test]]
-name = "slice70_native_eligibility"
-required-features = ["operator", "test-hooks"]
-
-[[test]]
-name = "slice80_history"
-required-features = ["test-hooks", "operator"]
-
-[[test]]
-name = "slice83_availability"
-required-features = ["test-hooks", "operator"]
-
-[[test]]
-name = "slice83_routes"
-required-features = ["test-hooks", "operator"]
-
-[[test]]
-name = "slice85_policy"
-required-features = ["test-hooks", "operator"]
-
-[[test]]
-name = "slice85_ownership"
-required-features = ["test-hooks", "operator"]
-
-[[test]]
-name = "slice85_callbacks"
-required-features = ["test-hooks", "operator"]
-
-[[test]]
-name = "slice85_queue"
-required-features = ["test-hooks", "operator"]
-
-[[test]]
-name = "slice85_owner_races"
-required-features = ["test-hooks", "operator"]
-
-[[test]]
-name = "slice85_physical"
-required-features = ["test-hooks", "operator"]
-
-[[test]]
-name = "slice85_provider"
-required-features = ["test-hooks", "operator"]
-
-[[test]]
-name = "slice85_crash"
-required-features = ["test-hooks", "operator"]
-
-[[test]]
-name = "slice85_scope"
-required-features = ["test-hooks", "operator"]
-
-[[test]]
-name = "slice85_qualification"
-required-features = ["test-hooks", "operator"]
-
-[[test]]
-name = "slice85_budget"
-required-features = ["test-hooks", "operator"]
-
-[[test]]
-name = "slice70_query_degradations"
-required-features = ["test-hooks"]
 
 [[test]]
 name = "slice30_g_observer"
@@ -988,31 +329,7 @@ name = "slice30_d_seed"
 required-features = ["slice30-observer", "test-hooks"]
 
 [[test]]
-name = "slice55_composed_integrity"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice38_properties_and_indexes"
-required-features = ["operator", "test-hooks"]
-
-[[test]]
-name = "slice38_vector_kinds"
-required-features = ["operator", "test-hooks"]
-
-[[test]]
 name = "slice38_query_plans"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice38_erasure_and_audit"
-required-features = ["operator", "test-hooks"]
-
-[[test]]
-name = "slice50_resolve_evidence_many"
-required-features = ["test-hooks"]
-
-[[test]]
-name = "slice50_search_hints"
 required-features = ["test-hooks"]
 
 [[test]]
@@ -1027,25 +344,12 @@ name = "slice20_migrate_38_to_39"
 required-features = ["operator", "migration-test-hooks", "test-hooks"]
 
 [[test]]
-name = "slice20_caller_scope_isolation"
-
-[[test]]
 name = "slice40_status_cache"
 required-features = ["test-hooks"]
 
 [[test]]
-name = "slice40_explain_cosine"
-
-[[test]]
-name = "slice41_purge_lineage"
-required-features = ["operator", "test-hooks"]
-
-[[test]]
 name = "slice41_query_scale"
 required-features = ["test-hooks"]
-
-[[test]]
-name = "slice41_evidence_property_predicates"
 
 [[test]]
 name = "slice41_frozen_read_stability"
@@ -1058,3 +362,45 @@ required-features = ["operator", "test-hooks"]
 [[test]]
 name = "slice50_fuzz_regressions"
 required-features = ["operator", "test-hooks"]
+
+# Slice 50 grouped integration test crates (tests/<group>/main.rs).
+
+[[test]]
+name = "default_reranker_suite"
+required-features = ["default-reranker"]
+
+[[test]]
+name = "migration_hooks_suite"
+required-features = ["migration-test-hooks"]
+
+[[test]]
+name = "op_hooks_suite"
+required-features = ["operator", "test-hooks"]
+
+[[test]]
+name = "operator_only"
+required-features = ["operator"]
+
+[[test]]
+name = "slice72_contracts"
+required-features = ["default-embedder", "default-reranker", "slice72-test-hooks", "test-hooks"]
+
+[[test]]
+name = "test_hooks_core"
+required-features = ["test-hooks"]
+
+[[test]]
+name = "test_hooks_debug"
+required-features = ["test-hooks"]
+
+[[test]]
+name = "test_hooks_default_embedder"
+required-features = ["test-hooks"]
+
+[[test]]
+name = "test_hooks_projections"
+required-features = ["test-hooks"]
+
+[[test]]
+name = "test_hooks_search_eval"
+required-features = ["test-hooks"]

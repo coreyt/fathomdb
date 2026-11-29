@@ -38,7 +38,7 @@
 #![allow(dead_code)] // helpers are referenced by sibling integration tests; cargo lints each in isolation
 
 #[path = "corpus_subset.rs"]
-mod corpus_subset;
+pub(crate) mod corpus_subset;
 
 // Re-export the seed surface so harness consumers have a single `use`.
 // Each test binary includes this module via `#[path]` and uses only a

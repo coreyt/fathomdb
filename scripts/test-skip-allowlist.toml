@@ -172,31 +172,31 @@ exclude = true
 reason = "Diagnostic that dumps Candle vectors for an offline agreement check; runs only with EU_DUMP set and prints 'EU_DUMP not set; skipping' otherwise."
 
 [[entry]]
-id = "fathomdb-engine::eu8_ir_validation::eu8_ir_validation"
+id = "fathomdb-engine::test_hooks_default_embedder::eu8_ir_validation::eu8_ir_validation"
 class = "opt-in-experiment"
 exclude = true
 reason = "EU-8 real-corpus IR-recall measurement: opt-in via AGENT_LONG=1 and needs the gitignored real corpus and gold chains."
 
 [[entry]]
-id = "fathomdb-engine::ir_c_fusion_experiment::ir_c_fusion_experiment"
+id = "fathomdb-engine::test_hooks_default_embedder::ir_c_fusion_experiment::ir_c_fusion_experiment"
 class = "opt-in-experiment"
 exclude = true
 reason = "IR-C fusion experiment: opt-in via IRC_RUN and needs gitignored real-corpus gold files."
 
 [[entry]]
-id = "fathomdb-engine::ir_c_recall_run::ir_c_recall_run"
+id = "fathomdb-engine::test_hooks_default_embedder::ir_c_recall_run::ir_c_recall_run"
 class = "opt-in-experiment"
 exclude = true
 reason = "IR-C real-corpus recall run: opt-in via IRC_RUN and needs gitignored real-corpus gold files."
 
 [[entry]]
-id = "fathomdb-engine::pr9_concurrent_embed::sustained_seed_default_pool_completes_and_is_correct"
+id = "fathomdb-engine::test_hooks_default_embedder::pr9_concurrent_embed::sustained_seed_default_pool_completes_and_is_correct"
 class = "opt-in-experiment"
 exclude = true
 reason = "PR-9 sustained real-corpus seed measurement (hours in debug): opt-in via AGENT_LONG=1 and needs the gitignored corpus."
 
 [[entry]]
-id = "fathomdb-engine::pr9_embed_microbench::pr9_microbench_watchdog_overhead"
+id = "fathomdb-engine::cfg_only_default_embedder::pr9_embed_microbench::pr9_microbench_watchdog_overhead"
 class = "opt-in-experiment"
 exclude = true
 reason = "PR-9 assertion-free timing diagnostic: it only prints embed timings and asserts nothing, so running it would measure nothing; excluded although the gate could provision its inputs (AGENT_LONG=1 and the pinned embedder)."
@@ -222,7 +222,7 @@ class = "ignored-by-design"
 reason = "#[ignore]: requires a guarded exclusive CUDA venue and actual pinned model files; run explicitly with -- --ignored during dedicated GPU release/reload verification."
 
 [[entry]]
-id = "fathomdb-engine::slice19_measurement::write_cursor_join_index_measurement"
+id = "fathomdb-engine::migration_hooks_suite::slice19_measurement::write_cursor_join_index_measurement"
 class = "ignored-by-design"
 reason = "#[ignore] measurement-only harness; writes raw JSON when FATHOMDB_SLICE19_MEASUREMENT_OUTPUT is set."
 
@@ -237,19 +237,19 @@ class = "ignored-by-design"
 reason = "Slice 72 60-second CUDA stress parent: #[ignore] and requires FATHOMDB_SLICE72_STRESS=1; run explicitly for stress evidence."
 
 [[entry]]
-id = "fathomdb-engine::corpus_harness::corpus_harness_real_embedder_smoke"
+id = "fathomdb-engine::test_hooks_search_eval::corpus_harness::corpus_harness_real_embedder_smoke"
 class = "opt-in-experiment"
 exclude = true
 reason = "Real-embedder corpus smoke over the gitignored corpus: opt-in via AGENT_LONG=1 ('SKIP: corpus_harness_real_embedder_smoke requires AGENT_LONG=1')."
 
 [[entry]]
-id = "fathomdb-engine::ir_c_cdf_run::cdf_runner_impl::ir_c_recall_cdf"
+id = "fathomdb-engine::test_hooks_search_eval::ir_c_cdf_run::cdf_runner_impl::ir_c_recall_cdf"
 class = "opt-in-experiment"
 exclude = true
 reason = "IR-C CDF run: opt-in via IRC_RUN and needs gitignored real-corpus gold files."
 
 [[entry]]
-id = "fathomdb-engine::ir_c_pooling_floor_gate::ir_c_pooling_floor_gate"
+id = "fathomdb-engine::test_hooks_search_eval::ir_c_pooling_floor_gate::ir_c_pooling_floor_gate"
 class = "opt-in-experiment"
 exclude = true
 reason = "IR-C pooling floor gate: opt-in via IRC_RUN and needs gitignored real-corpus gold files."

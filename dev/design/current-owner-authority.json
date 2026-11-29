@@ -16,7 +16,7 @@
         "dev/adr/ADR-0.8.32-frozen-read-additive-stability-and-evidence-eligibility.md",
         "dev/adr/ADR-0.8.32-mcp-read-write-and-distribution.md"
       ],
-      "implementation_witness": ["src/rust/crates/fathomdb-engine/tests/slice25_actuation.rs"],
+      "implementation_witness": ["src/rust/crates/fathomdb-engine/tests/default_core/slice25_actuation.rs"],
       "evidence_only": []
     },
     {
@@ -64,7 +64,7 @@
       "path": "dev/design/errors.md",
       "profile": "current",
       "semantic_authority": ["dev/adr/ADR-0.6.0-error-taxonomy.md"],
-      "implementation_witness": ["src/rust/crates/fathomdb-engine/tests/error_taxonomy.rs"],
+      "implementation_witness": ["src/rust/crates/fathomdb-engine/tests/default_core/error_taxonomy.rs"],
       "evidence_only": []
     },
     {
@@ -90,7 +90,7 @@
       ],
       "implementation_witness": [
         "src/rust/crates/fathomdb-engine/src/erasure_queue.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice85_physical.rs"
+        "src/rust/crates/fathomdb-engine/tests/op_hooks_suite/slice85_physical.rs"
       ],
       "evidence_only": [
         "dev/notes/erasure-optimization-sequence-findings.md"
@@ -173,7 +173,7 @@
       "path": "dev/design/op-store.md",
       "profile": "current",
       "semantic_authority": ["dev/adr/ADR-0.6.0-op-store-same-file.md"],
-      "implementation_witness": ["src/rust/crates/fathomdb-engine/tests/op_store.rs"],
+      "implementation_witness": ["src/rust/crates/fathomdb-engine/tests/default_core/op_store.rs"],
       "evidence_only": []
     },
     {
@@ -198,8 +198,8 @@
       "profile": "current",
       "semantic_authority": ["dev/adr/ADR-0.6.0-projection-model.md"],
       "implementation_witness": [
-        "src/rust/crates/fathomdb-engine/tests/projection_runtime.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice45_nested_source_projections.rs"
+        "src/rust/crates/fathomdb-engine/tests/default_slices/slice45_nested_source_projections.rs",
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/projection_runtime.rs"
       ],
       "evidence_only": []
     },
@@ -207,7 +207,7 @@
       "path": "dev/design/recovery-0.8.25.md",
       "profile": "current",
       "semantic_authority": ["dev/adr/ADR-0.8.26-cli-derived-maintenance-boundary.md"],
-      "implementation_witness": ["src/rust/crates/fathomdb-engine/tests/rebuild_projections.rs"],
+      "implementation_witness": ["src/rust/crates/fathomdb-engine/tests/op_hooks_suite/rebuild_projections.rs"],
       "evidence_only": []
     },
     {
@@ -245,7 +245,7 @@
       ],
       "implementation_witness": [
         "src/rust/crates/fathomdb-engine/src/lib.rs",
-        "src/rust/crates/fathomdb-engine/tests/slice18_retrieval_result_limits.rs"
+        "src/rust/crates/fathomdb-engine/tests/test_hooks_core/slice18_retrieval_result_limits.rs"
       ],
       "evidence_only": []
     },
@@ -253,14 +253,14 @@
       "path": "dev/design/scheduler.md",
       "profile": "current",
       "semantic_authority": ["dev/adr/ADR-0.6.0-scheduler-shape.md"],
-      "implementation_witness": ["src/rust/crates/fathomdb-engine/tests/projection_runtime.rs"],
+      "implementation_witness": ["src/rust/crates/fathomdb-engine/tests/test_hooks_core/projection_runtime.rs"],
       "evidence_only": []
     },
     {
       "path": "dev/design/vector.md",
       "profile": "current",
       "semantic_authority": ["dev/adr/ADR-0.6.0-vector-index-location.md"],
-      "implementation_witness": ["src/rust/crates/fathomdb-engine/tests/vector_contracts.rs"],
+      "implementation_witness": ["src/rust/crates/fathomdb-engine/tests/test_hooks_search_eval/vector_contracts.rs"],
       "evidence_only": []
     }
   ]

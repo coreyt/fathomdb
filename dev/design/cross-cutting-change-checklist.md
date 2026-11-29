@@ -49,7 +49,7 @@ or schema version:
    synchronized so erasure completeness, logical export/restore
    (`src/rust/crates/fathomdb-engine/tests/slice50_logical_export_and_rebuild.rs`),
    and `sqlite_master` audit tests
-   (`src/rust/crates/fathomdb-engine/tests/slice38_erasure_and_audit.rs`) cover
+   (`src/rust/crates/fathomdb-engine/tests/op_hooks_suite/slice38_erasure_and_audit.rs`) cover
    every object with zero uncategorized tables.
 3. Keep Schema 39 / `ADR #103` visibility, CLI migration, and Inspector
    admission touchpoints synchronized across crates:
@@ -107,7 +107,7 @@ error type across Rust, Python, and TypeScript:
      (`97`/`58`).
 3. **Full 7-layer typed error taxonomy chain (whenever adding/changing an error):**
    1. `dev/design/errors.md` (`49` classes = `1` base + `48` leaf)
-   2. `src/rust/crates/fathomdb-engine/src/errors.rs` + `src/rust/crates/fathomdb-engine/tests/error_taxonomy.rs`
+   2. `src/rust/crates/fathomdb-engine/src/errors.rs` + `src/rust/crates/fathomdb-engine/tests/default_core/error_taxonomy.rs`
    3. `src/rust/crates/fathomdb-sdk/src/error.rs` (`ErrorKind`) + `src/rust/crates/fathomdb-sdk/tests/surface.rs`
    4. `src/rust/crates/fathomdb-py/src/errors.rs` + `src/python/fathomdb/{errors.py,__init__.py}`
    5. `src/rust/crates/fathomdb-napi/src/errors.rs` + `src/ts/src/{errors.ts,index.ts}`

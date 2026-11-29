@@ -1,0 +1,41 @@
+#[allow(dead_code)]
+#[path = "../support/child_test.rs"]
+pub(crate) mod child_test;
+
+mod slice135_deferred_text_identity_error;
+mod slice135_graph_arm_row_error;
+mod slice135_importance_explanation_row_error;
+mod slice135_soft_fallback_probe_error;
+mod slice21_projection_runtime_state;
+mod slice22_projection_status;
+mod slice40_filter_unification;
+mod slice40_mutation_projection_status;
+mod slice45_pagination;
+mod slice50_evidence;
+mod slice50_prefix;
+mod slice50_resolve_evidence_many;
+mod slice55_composed_integrity;
+mod slice55_dependency_trace;
+mod slice55_explanation;
+mod slice5_provider_seam;
+mod slice60_fix1_wire;
+mod slice60_fix2_global_leak;
+mod slice60_fix2_hooks;
+mod slice60_fix3_projection_states;
+mod slice60_fix4_projection;
+mod slice60_fix5_provenance;
+mod slice60_graph_expand;
+mod slice80_reader_transaction_release;
+mod slice90_engine_configuration;
+mod slice90_foreground_dispatch;
+mod slice90_projection_capacity;
+mod slice90_projection_dispatch;
+mod tc31_source_id_on_every_hit;
+mod tc33_edge_temporal_epoch;
+mod tc33_fix3_consolidation_timestamp_taxonomy;
+mod tc33_fix5_iso8601_shape_gate;
+mod tc45_supersession_terminal;
+mod tc47_timestamp_round_trip;
+mod tc57_worker_commit_pressure;
+mod tc71_fix1_inert_enrolment_reconcile;
+mod tc8_idspace_swap;

@@ -753,61 +753,70 @@ pub fn arm_erasure_before_primary_lock_hook_for_test(hook: Box<dyn Fn() + Send>)
 
 #[cfg(feature = "test-hooks")]
 pub(crate) mod explanation_finalization_hooks {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::Mutex;
+    use std::cell::RefCell;
 
-    type ArmedHook = (std::thread::ThreadId, Box<dyn Fn() + Send>);
+    type Hook = Box<dyn Fn() + Send>;
 
-    struct OneShotHook {
-        armed: AtomicBool,
-        hook: Mutex<Option<ArmedHook>>,
+    thread_local! {
+        static BEFORE_TELEMETRY_LOCK: RefCell<Option<Hook>> = RefCell::new(None);
+        static AFTER_TELEMETRY_LOCK: RefCell<Option<Hook>> = RefCell::new(None);
     }
 
-    impl OneShotHook {
-        const fn new() -> Self {
-            Self { armed: AtomicBool::new(false), hook: Mutex::new(None) }
-        }
-
-        fn arm(&self, hook: Box<dyn Fn() + Send>) {
-            *self.hook.lock().expect("explanation finalization hook mutex") =
-                Some((std::thread::current().id(), hook));
-            self.armed.store(true, Ordering::SeqCst);
-        }
-
-        fn fire(&self) {
-            if !self.armed.load(Ordering::SeqCst) {
-                return;
-            }
-            let mut guard = self.hook.lock().expect("explanation finalization hook mutex");
-            if guard.as_ref().is_none_or(|(thread_id, _)| *thread_id != std::thread::current().id())
-            {
-                return;
-            }
-            self.armed.store(false, Ordering::SeqCst);
-            if let Some((_, hook)) = guard.take() {
-                drop(guard);
-                hook();
-            }
-        }
+    pub(crate) fn arm_before(hook: Hook) {
+        BEFORE_TELEMETRY_LOCK.with(|slot| *slot.borrow_mut() = Some(hook));
     }
 
-    static BEFORE_TELEMETRY_LOCK: OneShotHook = OneShotHook::new();
-    static AFTER_TELEMETRY_LOCK: OneShotHook = OneShotHook::new();
-
-    pub(crate) fn arm_before(hook: Box<dyn Fn() + Send>) {
-        BEFORE_TELEMETRY_LOCK.arm(hook);
-    }
-
-    pub(crate) fn arm_after(hook: Box<dyn Fn() + Send>) {
-        AFTER_TELEMETRY_LOCK.arm(hook);
+    pub(crate) fn arm_after(hook: Hook) {
+        AFTER_TELEMETRY_LOCK.with(|slot| *slot.borrow_mut() = Some(hook));
     }
 
     pub(crate) fn fire_before() {
-        BEFORE_TELEMETRY_LOCK.fire();
+        let hook = BEFORE_TELEMETRY_LOCK.with(|slot| slot.borrow_mut().take());
+        if let Some(hook) = hook {
+            hook();
+        }
     }
 
     pub(crate) fn fire_after() {
-        AFTER_TELEMETRY_LOCK.fire();
+        let hook = AFTER_TELEMETRY_LOCK.with(|slot| slot.borrow_mut().take());
+        if let Some(hook) = hook {
+            hook();
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use std::sync::{
+            atomic::{AtomicUsize, Ordering as AtomicOrdering},
+            Arc, Barrier,
+        };
+
+        #[test]
+        fn concurrent_threads_arm_and_fire_without_overwriting_each_other() {
+            let barrier = Arc::new(Barrier::new(2));
+            let fired = Arc::new(AtomicUsize::new(0));
+            let mut handles = Vec::new();
+            for _ in 0..2 {
+                let b = Arc::clone(&barrier);
+                let f = Arc::clone(&fired);
+                handles.push(std::thread::spawn(move || {
+                    arm_before(Box::new(move || {
+                        f.fetch_add(1, AtomicOrdering::SeqCst);
+                    }));
+                    b.wait();
+                    fire_before();
+                }));
+            }
+            for h in handles {
+                h.join().expect("hook thread");
+            }
+            assert_eq!(
+                fired.load(AtomicOrdering::SeqCst),
+                2,
+                "each thread's armed explanation finalization hook must fire independently"
+            );
+        }
     }
 }
 

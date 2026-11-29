@@ -161,7 +161,7 @@ and it is now written that way.** Inside `apply_projection_config` the split is:
   sub-objects *select* a sub-target of `searchable` and do not *confer* one, so
   without the role the declaration builds, embeds and enrols nothing. This is a
   malformed submitted shape, so it takes the decision-#18 family. Pinned by
-  `tests/slice23_spec_validation_reject.rs`, plus the Py/TS twins.
+  `tests/test_hooks_core/slice23_spec_validation_reject.rs`, plus the Py/TS twins.
 
 **Known cost of THIS reject, accepted and deferred (TC-95 / TC-98).**
 `configure_projections` takes a **list** of specs, and `WriteValidation` is a
@@ -177,7 +177,7 @@ still returns `InvalidArgument { msg }`. The rule above implies it should be
 `WriteValidation`. It is **shipped behaviour and deliberately untouched**:
 retro-classifying an existing rejection is outside `R-20-SV`'s scope, which is
 the new reject only. Asserted as-is in
-`tests/slice23_spec_validation_reject.rs::name_rejections_keep_invalid_argument_while_the_shape_reject_is_write_validation`
+`tests/test_hooks_core/slice23_spec_validation_reject.rs::name_rejections_keep_invalid_argument_while_the_shape_reject_is_write_validation`
 so the state of affairs is pinned rather than merely described.
 
 **One NAMED exception inside the boundary, retained deliberately.**
@@ -189,8 +189,8 @@ precisely because an unrenderable epoch renders to `null` on the consolidation
 wire and silently resurrects an invalidated edge, so the refusal must tell the
 caller WHICH field and WHICH bound. Collapsing it onto the message-less
 `WriteValidation` would destroy that diagnostic, so decision #18 does **not**
-touch it. It is pinned by `tests/tc33_fix1_unrenderable_epoch.rs` and asserted as
-a documented exception in `tests/error_taxonomy.rs`.
+touch it. It is pinned by `tests/default_slices/tc33_fix1_unrenderable_epoch.rs` and asserted as
+a documented exception in `tests/default_core/error_taxonomy.rs`.
 
 So the honest statement of the settled rule is: **the write-SHAPE boundary is one
 family (`WriteValidation`); the only `InvalidArgument` reachable from

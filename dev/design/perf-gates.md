@@ -10,7 +10,7 @@ different scales, with different jobs:
 
 | Tier | File | Runs | N | Job |
 |---|---|---|---|---|
-| **Devloop** | `crates/fathomdb-engine/tests/perf_gates_devloop.rs` | always, in `cargo test` | ≈1000 | fast inner-loop signal (seconds) |
+| **Devloop** | `crates/fathomdb-engine/tests/test_hooks_search_eval/perf_gates_devloop.rs` | always, in `cargo test` | ≈1000 | fast inner-loop signal (seconds) |
 | **Canonical** | `crates/fathomdb-engine/tests/perf_gates.rs` | `AGENT_LONG=1` only | 10k binding / 100k / 1M | ship verdict |
 
 The devloop tier is the subject of 0.7.2 PR-6. The canonical tier is the
