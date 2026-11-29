@@ -153,6 +153,8 @@ with tempfile.TemporaryDirectory(prefix="fathomdb-boundary-qualification-") as t
     fixture = Path(temporary)
     for file in ["Cargo.toml", "Cargo.lock"]:
         shutil.copy2(root / file, fixture / file)
+    if (root / ".cargo").exists():
+        shutil.copytree(root / ".cargo", fixture / ".cargo")
     shutil.copytree(root / "src/rust", fixture / "src/rust")
     if (root / "src/inspector").exists():
         shutil.copytree(
