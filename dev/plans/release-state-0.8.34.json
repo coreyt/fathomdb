@@ -5,8 +5,8 @@
   "plan": "dev/plans/0.8.34/plan.md",
   "master": "dev/plans/0.8.34/plan.md",
   "active_ref": "refs/heads/dev/0.8.34",
-  "schema_version": 39,
-  "schema_version_source": "pub const SCHEMA_VERSION in src/rust/crates/fathomdb-schema/src/lib.rs (39 baseline; bumps to 40 in Slice 20)",
+  "schema_version": 40,
+  "schema_version_source": "pub const SCHEMA_VERSION in src/rust/crates/fathomdb-schema/src/lib.rs (bumped 39 -> 40 in Slice 20)",
   "ladder": [
     {
       "slice": 10,
@@ -31,8 +31,8 @@
       "depends_on": [
         10
       ],
-      "status": "NOT_STARTED",
-      "sha": null,
+      "status": "LANDED",
+      "sha": "e0b7a88e1",
       "design_refs": [
         "dev/adr/ADR-0.8.34-standing-migration-and-day2-maintenance.md",
         "dev/design/schema-management/requirements-and-acceptance.md",
@@ -113,16 +113,16 @@
     }
   ],
   "landed": [
-    10
+    10,
+    20
   ],
   "remaining_ladder": [
-    20,
     30,
     40,
     50,
     60
   ],
-  "next_slice": 20,
+  "next_slice": 30,
   "decisions": {
     "ruled": [
       {

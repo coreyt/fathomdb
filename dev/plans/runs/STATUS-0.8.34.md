@@ -6,7 +6,7 @@ The [master plan](../0.8.34/plan.md), [scope](../0.8.34/scope.md), and [Slice 9 
 
 ## Current state
 
-<!-- BEGIN GENERATED release-state:0.8.34:status-current-state -->**Next is Slice 20 (SCHEMA40-MIGRATE), NOT_STARTED.** Completed on local `dev/0.8.34` per release state: 10 (`5b8e9d338`) — state-owned, not an `origin/main` claim.<!-- END GENERATED release-state:0.8.34:status-current-state -->
+<!-- BEGIN GENERATED release-state:0.8.34:status-current-state -->**Next is Slice 30 (LOGICAL-EXPORT-V2), NOT_STARTED.** Completed on local `dev/0.8.34` per release state: 10 (`5b8e9d338`) · 20 (`e0b7a88e1`) — state-owned, not an `origin/main` claim.<!-- END GENERATED release-state:0.8.34:status-current-state -->
 
 - **Phase A Prework Audits (`Slices 0–9`) — COMPLETE (`f1aa7dec6`, HITL Gate 1 & Gate 2 approved `2026-11-30`):**
   - Cut `dev/0.8.34` worktree at `/mnt/data/worktrees/fathomdb-0.8.34` from `origin/main` (`b454b9534`).
@@ -19,13 +19,14 @@ The [master plan](../0.8.34/plan.md), [scope](../0.8.34/scope.md), and [Slice 9 
     - **`HITL-5`:** Expose `Engine::backup` and `Engine::compact` on the full governed SDK surface (Rust/Python/TS; pre-authorized `governed-surface-pin.json` `58 -> 60` ops, `97 -> 99` allowlist; `restore` stays CLI-only).
     - **`HITL-6`:** Add weekly + PR `.github/workflows/security-audit.yml` AND enable GitHub Dependabot security updates via repo settings while keeping version-update PRs paused at `open-pull-requests-limit: 0`.
 - **Slice 10 (`PREWORK-PREP`) — LANDED (`5b8e9d338`):** Worktree `.venv` & `node_modules` provisioned; landed `ADR-0.8.34 #104`, release state, cruft/link cleanup, `PR-07` supply-chain CI, `golden-0.8.32-schema39.sqlite`, and zero-behavior-change crate splits.
+- **Slice 20 (`SCHEMA40-MIGRATE`) — LANDED (`e0b7a88e1`):** Schema `40` ledger (`_fathomdb_schema_migrations`), fresh `PRAGMA auto_vacuum = INCREMENTAL` bootstrap, `PR-06` `.lock` symlink/reparse hardening & refusal cleanup, un-gated `MigrationChainRunner` + CLI `migrate` + `doctor migration-history`, `HITL-1` opt-in SDK `Engine.open(..., migrate=True, migrate_backup_dir=...)` (Rust/Python/TS), and Rust-backed migration linter (`fathomdb_schema::lint_migrations`).
 
 ## Slice ladder
 
 | Slice | Codename | Title | Depends on | Status |
 | --- | --- | --- | --- | --- |
 | 10 | `PREWORK-PREP` | `ADR #104`, release state, zero-behavior-change crate splits, `PR-07` supply-chain CI, cruft/link cleanup, and golden `0.8.32` Schema-39 fixture | Prework `0–9` | `LANDED` (`5b8e9d338`) |
-| 20 | `SCHEMA40-MIGRATE` | Schema `40` ledger, fresh `auto_vacuum` bootstrap, `PR-06` `.lock` hardening, un-gated `MigrationChainRunner`, `HITL-1` SDK opt-in `migrate`, and Rust migration linter | 10 | `NOT_STARTED` |
+| 20 | `SCHEMA40-MIGRATE` | Schema `40` ledger, fresh `auto_vacuum` bootstrap, `PR-06` `.lock` hardening, un-gated `MigrationChainRunner`, `HITL-1` SDK opt-in `migrate`, and Rust migration linter | 10 | `LANDED` (`e0b7a88e1`) |
 | 30 | `LOGICAL-EXPORT-V2` | Streaming logical export & import `v2` container (`PR-01`, bounded RSS, mandatory closures, embed probe, `proptest`) | 20 | `NOT_STARTED` |
 | 40 | `DAY2-OPS` | Governed SDK hot backup (`PR-03` Phase A), online compaction (`PR-05`), and resumable/unbounded data-plane integrity (`PR-04`) | 20 | `NOT_STARTED` |
 | 50 | `QUALIFICATION-MATRIX` | QEMU/KVM `dm-flakey` mid-migrate cut, packaged CLI wheel smoke (`SM-AC-14`), and Postgres exit / multi-DB combine recipes | 30, 40 | `NOT_STARTED` |
@@ -33,4 +34,4 @@ The [master plan](../0.8.34/plan.md), [scope](../0.8.34/scope.md), and [Slice 9 
 
 ## Next action
 
-<!-- BEGIN GENERATED release-state:0.8.34:status-next-action -->**Commission Slice 20 (SCHEMA40-MIGRATE)** — Schema 40 ledger, fresh auto_vacuum bootstrap, PR-06 lock hardening, un-gated MigrationChainRunner, HITL-1 SDK opt-in migrate, and Rust migration linter. **Remaining ladder:** 20 → 30 → 40 → 50 → 60.<!-- END GENERATED release-state:0.8.34:status-next-action -->
+<!-- BEGIN GENERATED release-state:0.8.34:status-next-action -->**Commission Slice 30 (LOGICAL-EXPORT-V2)** — Streaming logical export and import v2 container (PR-01, bounded RSS, mandatory closures, embed probe, proptest). **Remaining ladder:** 30 → 40 → 50 → 60.<!-- END GENERATED release-state:0.8.34:status-next-action -->
