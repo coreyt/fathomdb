@@ -13,8 +13,8 @@
       "short": "PREWORK-PREP",
       "title": "Prework prep: ADR #104, release state, zero-behavior-change crate splits, PR-07 supply-chain CI, cruft/link cleanup, and golden 0.8.32 Schema-39 fixture",
       "depends_on": [],
-      "status": "IN_PROGRESS",
-      "sha": null,
+      "status": "LANDED",
+      "sha": "5b8e9d338",
       "design_refs": [
         "dev/adr/ADR-0.8.34-standing-migration-and-day2-maintenance.md",
         "dev/plans/0.8.34/prework/slice-9-triage.md",
@@ -112,16 +112,17 @@
       ]
     }
   ],
-  "landed": [],
+  "landed": [
+    10
+  ],
   "remaining_ladder": [
-    10,
     20,
     30,
     40,
     50,
     60
   ],
-  "next_slice": 10,
+  "next_slice": 20,
   "decisions": {
     "ruled": [
       {
