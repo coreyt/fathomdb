@@ -21,13 +21,16 @@ jsonschema = { version = "0.18", default-features = false }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 serde = "1"
 getrandom = "0.3"
-libc = { version = "0.2", optional = true }
 sha2 = "0.11"
 sqlite-vec = "=0.1.9"
 unicode-segmentation = "1.13"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies]
 dunce = "=1.0.5"
+windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem"] }
 
 [features]
 cuda-pool-observer = ["fathomdb-embedder/cuda-pool-observer"]
@@ -41,7 +44,7 @@ slice50-measurement = []
 tc5-benchmark = []
 # Slice 65: test-only rendezvous used by the disposable Python control wheel.
 # This feature is intentionally absent from every shipped-wheel feature list.
-test-hooks = ["rusqlite/hooks", "rusqlite/trace", "dep:libc"]
+test-hooks = ["rusqlite/hooks", "rusqlite/trace"]
 # Private migration seam for historical migration fixtures. Unlike `test-hooks`,
 # this is deliberately not forwarded by the facade or any language binding.
 migration-test-hooks = []

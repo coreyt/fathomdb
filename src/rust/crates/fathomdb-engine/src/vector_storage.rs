@@ -116,7 +116,6 @@ fn vector_partition_create_sql(
     vector_partition_create_sql_with_scope(dimension, if_not_exists, attr_cols, true)
 }
 
-#[cfg(any(test, feature = "test-hooks", feature = "operator"))]
 pub(crate) fn vector_partition_dimension(conn: &Connection) -> rusqlite::Result<Option<u32>> {
     let sql: Option<String> = conn
         .query_row(
@@ -518,7 +517,9 @@ fn reshape_vector_partition_nondestructive(
             write_stmt.execute(rusqlite::params_from_iter(binds.iter()))?;
         }
     }
-    conn.execute_batch("DROP TABLE _fathomdb_vector_reshape_stage;")?;
+    conn.execute_batch(
+        "DELETE FROM _fathomdb_vector_reshape_stage;\nDROP TABLE _fathomdb_vector_reshape_stage;",
+    )?;
     Ok(())
 }
 

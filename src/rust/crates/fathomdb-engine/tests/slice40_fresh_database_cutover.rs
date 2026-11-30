@@ -76,7 +76,7 @@ fn assert_incompatible(result: Result<fathomdb_engine::OpenedEngine, EngineOpenE
     match result.expect_err("non-current database must be refused") {
         EngineOpenError::IncompatibleSchemaVersion { seen: actual, supported } => {
             assert_eq!(actual, seen);
-            assert_eq!(supported, 39);
+            assert_eq!(supported, 40);
         }
         other => panic!("expected IncompatibleSchemaVersion, got {other:?}"),
     }
@@ -143,8 +143,8 @@ fn slice40_fresh_process_open_child() {
     match mode.as_str() {
         "open-current" => {
             let opened = Engine::open(path).unwrap();
-            assert_eq!(opened.report.schema_version_before, 39);
-            assert_eq!(opened.report.schema_version_after, 39);
+            assert_eq!(opened.report.schema_version_before, 40);
+            assert_eq!(opened.report.schema_version_after, 40);
             assert!(opened.report.migration_steps.is_empty());
             opened.engine.close().unwrap();
         }
@@ -153,7 +153,7 @@ fn slice40_fresh_process_open_child() {
             let fresh_path = PathBuf::from(std::env::var_os(OPEN_CHILD_SECOND_PATH).unwrap());
             let opened = Engine::open(fresh_path).unwrap();
             assert_eq!(opened.report.schema_version_before, 0);
-            assert_eq!(opened.report.schema_version_after, 39);
+            assert_eq!(opened.report.schema_version_after, 40);
             opened.engine.close().unwrap();
         }
         other => panic!("unknown open child mode: {other}"),
@@ -179,7 +179,7 @@ fn fresh_process_reopens_current_wal_with_and_without_shm() {
         connection.pragma_update(None, "journal_mode", "DELETE").unwrap();
         connection.pragma_update(None, "user_version", 33).unwrap();
         connection.close().unwrap();
-        run_wal_child(&db, 39);
+        run_wal_child(&db, 40);
         if remove_shm {
             fs::remove_file(sidecar(&db, "-shm")).unwrap();
         }
@@ -200,21 +200,21 @@ fn schema_33_refusal_does_not_poison_fresh_open_in_same_process() {
 
 #[test]
 fn schema_38_bootstraps_fresh_and_reopens_without_migration() {
-    assert_eq!(SCHEMA_VERSION, 39);
-    assert_eq!(MIGRATIONS.last().map(|migration| migration.step_id), Some(39));
-    assert_eq!(MIGRATIONS.len(), 39);
+    assert_eq!(SCHEMA_VERSION, 40);
+    assert_eq!(MIGRATIONS.last().map(|migration| migration.step_id), Some(40));
+    assert_eq!(MIGRATIONS.len(), 40);
 
     let dir = TempDir::new().unwrap();
     let db = path(&dir, "fresh");
     let fresh = Engine::open(&db).unwrap();
     assert_eq!(fresh.report.schema_version_before, 0);
-    assert_eq!(fresh.report.schema_version_after, 39);
-    assert_eq!(fresh.report.migration_steps.last().map(|step| step.step_id), Some(39));
+    assert_eq!(fresh.report.schema_version_after, 40);
+    assert_eq!(fresh.report.migration_steps.last().map(|step| step.step_id), Some(40));
     fresh.engine.close().unwrap();
 
     let reopened = Engine::open(&db).unwrap();
-    assert_eq!(reopened.report.schema_version_before, 39);
-    assert_eq!(reopened.report.schema_version_after, 39);
+    assert_eq!(reopened.report.schema_version_before, 40);
+    assert_eq!(reopened.report.schema_version_after, 40);
     assert!(reopened.report.migration_steps.is_empty());
     reopened.engine.close().unwrap();
 }
@@ -240,21 +240,20 @@ fn schema_33_public_opens_refuse_without_any_durable_change() {
 }
 
 #[test]
-fn schema_33_without_a_lock_sidecar_creates_only_the_persistent_lock_namespace() {
+fn schema_33_without_a_lock_sidecar_cleans_up_created_lock_on_refusal() {
     let dir = TempDir::new().unwrap();
     let db = path(&dir, "old-no-lock");
     create_versioned_sqlite(&db, 33);
     let before = directory_bytes(&dir);
 
     assert_incompatible(Engine::open(&db), 33);
-    let mut after = directory_bytes(&dir);
-    assert_eq!(after.remove("old-no-lock.sqlite.lock"), Some(Vec::new()));
+    let after = directory_bytes(&dir);
     assert_eq!(after, before);
 }
 
 #[test]
 fn future_and_nonempty_zero_version_databases_are_refused() {
-    for (name, version) in [("prior", 38), ("future", 40), ("foreign", 0)] {
+    for (name, version) in [("prior", 39), ("future", 41), ("foreign", 0)] {
         let dir = TempDir::new().unwrap();
         let db = path(&dir, name);
         create_versioned_sqlite(&db, version);
@@ -276,13 +275,13 @@ fn current_wal_state_is_admitted_with_and_without_shm() {
         connection.pragma_update(None, "journal_mode", "DELETE").unwrap();
         connection.pragma_update(None, "user_version", 33).unwrap();
         connection.close().unwrap();
-        run_wal_child(&db, 39);
+        run_wal_child(&db, 40);
         if remove_shm {
             fs::remove_file(sidecar(&db, "-shm")).unwrap();
         }
 
         let recovered = Engine::open(&db).unwrap();
-        assert_eq!(recovered.report.schema_version_before, 39);
+        assert_eq!(recovered.report.schema_version_before, 40);
         assert!(recovered.report.migration_steps.is_empty());
         recovered.engine.close().unwrap();
     }
@@ -308,16 +307,15 @@ fn refused_prior_schema_wal_state_restores_existing_or_missing_shm() {
                 if remove_shm {
                     fs::remove_file(sidecar(&db, "-shm")).unwrap();
                 }
-                let mut before = directory_bytes(&dir);
+                let before = directory_bytes(&dir);
 
                 assert_incompatible(Engine::open(&db), version);
-                let mut after = directory_bytes(&dir);
+                let after = directory_bytes(&dir);
                 let lock_name = format!("{name}.sqlite.lock");
                 if include_lock {
                     assert_eq!(after.get(&lock_name), Some(&b"historical-lock-bytes".to_vec()));
                 } else {
-                    assert_eq!(after.remove(&lock_name), Some(Vec::new()));
-                    before.remove(&lock_name);
+                    assert!(!after.contains_key(&lock_name));
                 }
                 assert_eq!(after, before);
             }

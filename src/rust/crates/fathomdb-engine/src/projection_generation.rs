@@ -1233,7 +1233,6 @@ pub(crate) fn current_generation(connection: &Connection) -> Result<GenerationRo
 ///
 /// Must only be called inside the migration transaction after the pre-upgrade
 /// Schema-37 serving generation was already validated by [`current_generation`].
-#[cfg(feature = "operator")]
 pub(crate) fn rehash_serving_declaration_for_schema_38(
     connection: &Connection,
 ) -> Result<(), EngineError> {

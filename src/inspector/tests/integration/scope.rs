@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 #[test]
 fn table_manifest_drives_schema_39_admission_for_every_manifest_table() {
-    assert_eq!(fathomdb_schema::SCHEMA_VERSION, 39);
+    assert_eq!(fathomdb_schema::SCHEMA_VERSION, 40);
     assert_eq!(fathomdb_schema::TABLE_MANIFEST.len(), 36);
     let dir = tempfile::tempdir().unwrap();
     let base = database(dir.path());
@@ -33,7 +33,7 @@ fn table_manifest_drives_schema_39_admission_for_every_manifest_table() {
         "operational_collections",
         "_fathomdb_actuation_receipt_source_refs",
         "_fathomdb_embed_probe",
-        "_fathomdb_migrations",
+        "_fathomdb_schema_migrations",
         "_fathomdb_scope_visibility_watermarks",
         "search_index_v2",
         "property_search_index",

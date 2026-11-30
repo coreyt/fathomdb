@@ -87,9 +87,9 @@ fn visibility_state(conn: &Connection) -> (i64, String) {
 
 #[test]
 fn step39_schema_version_and_migration_lints() {
-    assert_eq!(SCHEMA_VERSION, 39);
-    assert_eq!(MIGRATIONS.len(), 39);
-    let step39 = MIGRATIONS.last().expect("step 39 migration");
+    assert_eq!(SCHEMA_VERSION, 40);
+    assert_eq!(MIGRATIONS.len(), 40);
+    let step39 = &MIGRATIONS[38];
     assert_eq!(step39.step_id, 39);
 
     check_migration_logical_id_pin("039_scope_composite.sql", step39.sql)
@@ -176,9 +176,9 @@ fn step39_table_manifest_completeness_and_shadow_helpers() {
 fn step39_composite_indexes_and_keys_enforce_scope_isolation() {
     let conn = Connection::open_in_memory().unwrap();
     let report = migrate(&conn).unwrap();
-    assert_eq!(report.schema_version_after, 39);
+    assert_eq!(report.schema_version_after, 40);
     let user_version: u32 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
-    assert_eq!(user_version, 39);
+    assert_eq!(user_version, 40);
 
     // canonical_nodes indexes
     let cn_indexes = table_indexes(&conn, "canonical_nodes");
@@ -434,7 +434,7 @@ fn step39_upgrade_from_38_preserves_existing_rows_and_triggers() {
     .unwrap();
 
     migrate_with_steps(&conn, &MIGRATIONS[38..]).expect("upgrade 38 -> 39 must succeed");
-    assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0)).unwrap(), 39);
+    assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0)).unwrap(), 40);
 
     assert_eq!(
         conn.query_row("SELECT COUNT(*) FROM canonical_nodes WHERE scope=''", [], |r| r

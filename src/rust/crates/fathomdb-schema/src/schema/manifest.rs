@@ -503,7 +503,7 @@ pub const TABLE_MANIFEST: &[TableManifestEntry] = &[
         physical_erasure_metadata: false,
     },
     TableManifestEntry {
-        name: "_fathomdb_migrations",
+        name: "_fathomdb_schema_migrations",
         is_canonical: false,
         visibility_trigger_prefix: None,
         visibility_trigger_min_version: None,

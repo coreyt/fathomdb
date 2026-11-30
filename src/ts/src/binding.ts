@@ -869,6 +869,8 @@ interface NativeEngineOpenOptions {
   engineConfig?: NativeEngineConfig;
   useDefaultEmbedder?: boolean;
   createIfMissing?: boolean;
+  migrate?: boolean;
+  migrateBackupDir?: string;
 }
 
 interface NativeAdminConfigureOptions {

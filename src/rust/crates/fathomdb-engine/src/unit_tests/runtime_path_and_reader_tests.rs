@@ -120,8 +120,8 @@ fn current_opener_holds_lock_before_admission_classification() {
     assert!(!older_installed_schema, "the losing older opener must not install schema 33");
     let opened = current.join().expect("current opener thread").expect("current open");
     assert_eq!(opened.report.schema_version_before, 0);
-    assert_eq!(opened.report.schema_version_after, 39);
-    assert_eq!(opened.report.migration_steps.last().map(|step| step.step_id), Some(39));
+    assert_eq!(opened.report.schema_version_after, 40);
+    assert_eq!(opened.report.migration_steps.last().map(|step| step.step_id), Some(40));
     opened.engine.close().expect("close current engine");
 }
 
@@ -401,4 +401,67 @@ fn caller_device_resolution_reaches_open_report_once() {
     .expect("caller-supplied resolution opens");
 
     assert_eq!(opened.report.embedder_device_resolution, Some(resolution));
+}
+
+#[cfg(unix)]
+#[test]
+fn pr06_lock_symlink_is_refused_without_touching_target() {
+    let dir = TempDir::new().expect("temp dir");
+    let db_path = dir.path().join("symlink-lock.sqlite");
+    let target = dir.path().join("victim.txt");
+    std::fs::write(&target, b"DO_NOT_OVERWRITE").expect("write victim");
+    let lock = crate::open::lock_path(&db_path);
+    std::os::unix::fs::symlink(&target, &lock).expect("create symlink");
+
+    let err = match Engine::open(&db_path) {
+        Ok(_) => panic!("opening with symlink .lock must fail closed"),
+        Err(err) => err,
+    };
+    assert!(matches!(err, EngineOpenError::Io { .. }), "expected Io error, got {err:?}");
+    assert_eq!(
+        std::fs::read(&target).expect("read victim"),
+        b"DO_NOT_OVERWRITE",
+        "symlink target must remain completely untouched"
+    );
+}
+
+#[test]
+fn incompatible_schema_refusal_cleans_up_created_lock_file() {
+    crate::configure_runtime_for_open().unwrap();
+    let dir = TempDir::new().expect("temp dir");
+    let db_path = dir.path().join("old-schema.sqlite");
+    {
+        let conn = Connection::open(&db_path).expect("create old sqlite");
+        conn.execute_batch("CREATE TABLE dummy(id INTEGER PRIMARY KEY); PRAGMA user_version = 37;")
+            .expect("seed old schema");
+    }
+    let lock = crate::open::lock_path(&db_path);
+    assert!(!lock.exists(), "precondition: .lock absent");
+
+    let err = match Engine::open(&db_path) {
+        Ok(_) => panic!("old schema must be refused"),
+        Err(err) => err,
+    };
+    assert!(
+        matches!(err, EngineOpenError::IncompatibleSchemaVersion { seen: 37, .. }),
+        "expected IncompatibleSchemaVersion, got {err:?}"
+    );
+    assert!(
+        !lock.exists(),
+        "created .lock must be removed on IncompatibleSchemaVersion refusal (SM-AC-03)"
+    );
+}
+
+#[test]
+fn fresh_schema40_engine_open_sets_incremental_auto_vacuum() {
+    let dir = TempDir::new().expect("temp dir");
+    let db_path = dir.path().join("fresh-s40.sqlite");
+    let opened = Engine::open(&db_path).expect("open fresh schema 40 db");
+    opened.engine.close().expect("close engine");
+
+    let conn = Connection::open(&db_path).expect("reopen with sqlite3");
+    let uv: u32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).expect("uv");
+    let av: i64 = conn.query_row("PRAGMA auto_vacuum", [], |r| r.get(0)).expect("av");
+    assert_eq!(uv, 40);
+    assert_eq!(av, 2, "fresh Schema-40 Engine::open must set PRAGMA auto_vacuum = INCREMENTAL (2)");
 }

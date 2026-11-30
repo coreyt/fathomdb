@@ -14,20 +14,23 @@ on-disk SQLite file set, `PRAGMA user_version`, and the cross-SDK V1 JSON/token
 envelopes. Layout and admission owners: [`engine.md`](../design/engine.md) and
 [`migrations.md`](../design/migrations.md).
 
-## 1. File set & Schema `39` compatibility boundary
+## 1. File set & Schema `40` compatibility boundary
 
 On-disk files: `<db>.sqlite`, `<db>.sqlite-wal`, `<db>.sqlite.lock`, and
 optional `<db>.sqlite-journal`. No secondary version manifest exists.
 
-- **Sentinel:** SQLite `PRAGMA user_version` (`fathomdb_schema::SCHEMA_VERSION = 39`).
+- **Sentinel:** SQLite `PRAGMA user_version` (`fathomdb_schema::SCHEMA_VERSION = 40`).
 - **Fresh open:** Missing or zero-length path with `create_if_missing = true`
-  bootstraps directly to Schema `39`.
-- **Existing open:** Non-empty databases open **only** at effective committed
-  `user_version == 39`; `<= 38`, `>= 40`, and non-empty version `0` fail closed
-  with `IncompatibleSchemaVersion` before mutation.
-- **Offline upgrade:** `fathomdb migrate` ([`cli.md`](cli.md)) upgrades
-  quiescent committed Schema `38` (and chained `37 -> 38 -> 39`) stores offline,
-  including reshaping 7-column `vec0` tables to 8 columns (`scope TEXT`).
+  bootstraps directly to Schema `40` with `PRAGMA auto_vacuum = INCREMENTAL`
+  and records a `mode = 'bootstrap'` row in `_fathomdb_schema_migrations`.
+- **Existing open:** Non-empty databases open by default **only** at effective
+  committed `user_version == 40`; `<= 39`, `>= 41`, and non-empty version `0`
+  fail closed with `IncompatibleSchemaVersion` before mutation.
+- **Standing upgrade:** `fathomdb migrate` ([`cli.md`](cli.md)) and opt-in SDK
+  `OpenOptions` / `Engine.open(..., migrate=true, migrate_backup_dir=...)`
+  ([`ADR-0.8.34 #104`](../adr/ADR-0.8.34-standing-migration-and-day2-maintenance.md))
+  upgrade quiescent committed Schema `37..=39` stores to Schema `40` in a single
+  verified pre-chain backup.
 
 ## 2. Schema `39` (`S39-COMPOSITE`) & `TABLE_MANIFEST`
 

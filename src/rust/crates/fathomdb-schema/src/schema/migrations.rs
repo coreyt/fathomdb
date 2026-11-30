@@ -1,7 +1,8 @@
 use std::fmt::{Display, Formatter};
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use rusqlite::Connection;
+use sha2::{Digest, Sha256};
 
 use crate::{PRAGMA_USER_VERSION, SCHEMA_VERSION};
 
@@ -423,6 +424,114 @@ pub const STEP_39_SQL: &str = concat!(
     s39_triggers_global_struct!("pc", "_fathomdb_projection_generation_current"),
     s39_triggers_global_struct!("ps", "_fathomdb_projection_state"),
 );
+
+/// Schema step 40 SQL DDL: retires unpopulated legacy `_fathomdb_migrations`
+/// and creates the append-only `_fathomdb_schema_migrations` audit ledger.
+///
+/// Exported as the single source of truth for [`MIGRATIONS`] step 40 and
+/// explicit offline upgrade tooling.
+pub const STEP_40_SQL: &str = "\
+DROP TABLE IF EXISTS _fathomdb_migrations;
+
+CREATE TABLE _fathomdb_schema_migrations (
+    to_version           INTEGER PRIMARY KEY CHECK (to_version > from_version),
+    from_version         INTEGER NOT NULL CHECK (from_version >= 0),
+    step_id              TEXT    NOT NULL CHECK (length(step_id) > 0),
+    step_checksum_sha256 TEXT    NOT NULL CHECK (length(step_checksum_sha256) = 64 AND step_checksum_sha256 = lower(step_checksum_sha256)),
+    applied_at_ms        INTEGER NOT NULL CHECK (applied_at_ms >= 0),
+    fathomdb_version     TEXT    NOT NULL CHECK (length(fathomdb_version) > 0),
+    backup_sha256        TEXT    CHECK (
+        (mode = 'bootstrap' AND backup_sha256 IS NULL) OR
+        (mode = 'offline_migrate' AND backup_sha256 IS NOT NULL AND length(backup_sha256) = 64 AND backup_sha256 = lower(backup_sha256))
+    ),
+    duration_ms          INTEGER NOT NULL CHECK (duration_ms >= 0),
+    mode                 TEXT    NOT NULL CHECK (mode IN ('bootstrap', 'offline_migrate'))
+) WITHOUT ROWID;
+";
+
+/// Three-tier schema change classification for declarative upgrade steps.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MigrationTier {
+    /// Canonical DDL (expand-and-contract) applied inside one `BEGIN IMMEDIATE`.
+    TierA,
+    /// Derived indexes, triggers, or projection metadata evolution.
+    TierB,
+}
+
+impl MigrationTier {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::TierA => "tier_a",
+            Self::TierB => "tier_b",
+        }
+    }
+}
+
+/// Pure leaf-crate metadata for one standing forward upgrade edge `V -> V+1`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct StepMetadata {
+    pub from_version: u32,
+    pub to_version: u32,
+    pub id: &'static str,
+    pub tier: MigrationTier,
+    pub sql: &'static str,
+    pub rust_apply_version_tag: &'static str,
+    pub step_checksum_sha256: &'static str,
+    pub needs_projection_rebuild: bool,
+}
+
+/// Canonical lowercase 64-hex SHA-256 over `id || "\0" || sql || "\0" || rust_apply_version_tag`.
+#[must_use]
+pub fn compute_step_checksum_sha256(id: &str, sql: &str, rust_apply_version_tag: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(id.as_bytes());
+    hasher.update([0u8]);
+    hasher.update(sql.as_bytes());
+    hasher.update([0u8]);
+    hasher.update(rust_apply_version_tag.as_bytes());
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity(64);
+    for byte in digest {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    hex
+}
+
+/// Standing upgrade edges from the supported floor (`37`) to [`SCHEMA_VERSION`].
+pub const UPGRADE_STEPS: &[StepMetadata] = &[
+    StepMetadata {
+        from_version: 37,
+        to_version: 38,
+        id: "S38-PROP-GRAPH",
+        tier: MigrationTier::TierB,
+        sql: STEP_38_SQL,
+        rust_apply_version_tag: "engine-s38-v1",
+        step_checksum_sha256: "0551baf8c4b88d0ab36a8509fac6a43c7a3d8c8c53abfd9079ab540887653b08",
+        needs_projection_rebuild: false,
+    },
+    StepMetadata {
+        from_version: 38,
+        to_version: 39,
+        id: "S39-COMPOSITE",
+        tier: MigrationTier::TierB,
+        sql: STEP_39_SQL,
+        rust_apply_version_tag: "engine-s39-v1",
+        step_checksum_sha256: "dc1d1a9317e1f216bb05ce029121d53e73e816d2bc24ddf30bec50c8d1ec0e0b",
+        needs_projection_rebuild: false,
+    },
+    StepMetadata {
+        from_version: 39,
+        to_version: 40,
+        id: "S40-LEDGER",
+        tier: MigrationTier::TierA,
+        sql: STEP_40_SQL,
+        rust_apply_version_tag: "engine-s40-v1",
+        step_checksum_sha256: "099fe25193f6cb1c3e939979885c3cf8ed450252e099ec49bd6fafb4407dd466",
+        needs_projection_rebuild: false,
+    },
+];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MigrationStepReport {
@@ -1678,6 +1787,7 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     Migration { step_id: 38, sql: STEP_38_SQL },
     Migration { step_id: 39, sql: STEP_39_SQL },
+    Migration { step_id: 40, sql: STEP_40_SQL },
 ];
 
 /// `_fathomdb_open_state` key under which step 23 reserved the pre-TC-33
@@ -1704,6 +1814,17 @@ pub fn migrate_with_steps(
 pub fn migrate_with_event_sink(
     conn: &Connection,
     migrations: &[Migration],
+    emit: impl FnMut(&MigrationStepReport),
+) -> Result<MigrationReport, MigrationError> {
+    migrate_with_options(conn, migrations, true, emit)
+}
+
+/// Apply `migrations` with explicit control over fresh-database
+/// `PRAGMA auto_vacuum = INCREMENTAL` bootstrap (used by `fathomdb import`).
+pub fn migrate_with_options(
+    conn: &Connection,
+    migrations: &[Migration],
+    auto_vacuum_incremental: bool,
     mut emit: impl FnMut(&MigrationStepReport),
 ) -> Result<MigrationReport, MigrationError> {
     let before = user_version(conn)?;
@@ -1712,6 +1833,13 @@ pub fn migrate_with_event_sink(
             seen: before,
             supported: SCHEMA_VERSION,
         });
+    }
+
+    let bootstrap_started = Instant::now();
+    let schema_empty = schema_is_empty(conn)?;
+    if before == 0 && schema_empty && auto_vacuum_incremental {
+        conn.pragma_update(None, "auto_vacuum", "INCREMENTAL")
+            .map_err(|_| MigrationError::Storage { message: "could not set PRAGMA auto_vacuum" })?;
     }
 
     let mut current = before;
@@ -1749,11 +1877,68 @@ pub fn migrate_with_event_sink(
         emit(reports.last().expect("successful step report was just pushed"));
     }
 
+    let after = user_version(conn)?;
+    if before == 0 && after >= 40 && table_exists(conn, "_fathomdb_schema_migrations")? {
+        record_bootstrap_ledger_row(conn, after, duration_ms(bootstrap_started))?;
+    }
+
     Ok(MigrationReport {
         schema_version_before: before,
-        schema_version_after: user_version(conn)?,
+        schema_version_after: after,
         migration_steps: reports,
     })
+}
+
+fn schema_is_empty(conn: &Connection) -> Result<bool, MigrationError> {
+    let count: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type IN ('table', 'index', 'trigger', 'view')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|_| MigrationError::Storage { message: "could not inspect sqlite_master" })?;
+    Ok(count == 0)
+}
+
+fn table_exists(conn: &Connection, table: &str) -> Result<bool, MigrationError> {
+    let count: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            [table],
+            |row| row.get(0),
+        )
+        .map_err(|_| MigrationError::Storage { message: "could not inspect sqlite_master" })?;
+    Ok(count > 0)
+}
+
+fn record_bootstrap_ledger_row(
+    conn: &Connection,
+    to_version: u32,
+    total_duration_ms: u64,
+) -> Result<(), MigrationError> {
+    let applied_at_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+        .unwrap_or(0);
+    let duration_i64 = i64::try_from(total_duration_ms).unwrap_or(i64::MAX);
+    let checksum = compute_step_checksum_sha256("BOOTSTRAP", "", env!("CARGO_PKG_VERSION"));
+    conn.execute(
+        "INSERT OR IGNORE INTO _fathomdb_schema_migrations (
+             to_version, from_version, step_id, step_checksum_sha256,
+             applied_at_ms, fathomdb_version, backup_sha256, duration_ms, mode
+         ) VALUES (?1, 0, 'BOOTSTRAP', ?2, ?3, ?4, NULL, ?5, 'bootstrap')",
+        rusqlite::params![
+            to_version,
+            checksum,
+            applied_at_ms,
+            env!("CARGO_PKG_VERSION"),
+            duration_i64,
+        ],
+    )
+    .map_err(|_| MigrationError::Storage {
+        message: "could not record bootstrap migration ledger row",
+    })?;
+    Ok(())
 }
 
 fn apply_one(conn: &Connection, migration: &Migration) -> rusqlite::Result<()> {
@@ -2298,4 +2483,150 @@ pub fn check_migration_accretion(name: &str, sql: &str) -> Result<(), MigrationA
     }
 
     Ok(())
+}
+
+/// First migration step where the accretion guard is enforced in `lint_migrations`
+/// (historical shipped steps `<= 37` are immutable and grandfathered; every step
+/// `>= 38` in `MIGRATIONS` and every entry in `UPGRADE_STEPS` is strictly checked).
+const ACCRETION_GUARD_START_STEP: u32 = 38;
+
+/// Steps `<= 39` are grandfathered for `INSERT...SELECT` in `SM-AC-15`;
+/// steps `> 39` require explicit `-- MIGRATION-INSERT-SELECT-ALLOW: <reason>`.
+const INSERT_SELECT_GRANDFATHER_MAX_STEP: u32 = 39;
+
+/// Comprehensive Rust-backed migration linter (`SM-AC-15`).
+///
+/// Enforces:
+/// (a) step contiguity (`1..=SCHEMA_VERSION` and `UPGRADE_STEPS` contiguity
+///     ending at `SCHEMA_VERSION`) and non-vacuous `step_checksum_sha256`;
+/// (b) `TC-11` `check_migration_logical_id_pin` across every migration and step;
+/// (c) accretion/exemption discipline on steps `>= 11`;
+/// (d) explicit `-- MIGRATION-INSERT-SELECT-ALLOW:` allowlisting on any
+///     `INSERT ... SELECT` in steps `> 39`.
+pub fn lint_migrations(
+    migrations: &[Migration],
+    upgrade_steps: &[StepMetadata],
+) -> Result<(), Vec<String>> {
+    let mut errors = Vec::new();
+
+    if migrations.is_empty() {
+        errors.push("MIGRATIONS must not be empty".to_string());
+    } else {
+        for (idx, m) in migrations.iter().enumerate() {
+            let expected = u32::try_from(idx + 1).unwrap_or(u32::MAX);
+            let label = format!("MIGRATIONS[step {}]", m.step_id);
+            if m.step_id != expected {
+                errors.push(format!(
+                    "{label}: non-contiguous step_id (expected {expected}, got {})",
+                    m.step_id
+                ));
+            }
+            if let Err(err) = check_migration_logical_id_pin(&label, m.sql) {
+                errors.push(format!("{label}: {err}"));
+            }
+            if m.step_id >= ACCRETION_GUARD_START_STEP {
+                if let Err(err) = check_migration_accretion(&label, m.sql) {
+                    errors.push(format!("{label}: {err}"));
+                }
+            }
+            if m.step_id > INSERT_SELECT_GRANDFATHER_MAX_STEP
+                && sql_has_unallowlisted_insert_select(m.sql)
+            {
+                errors.push(format!(
+                    "{label}: INSERT...SELECT in step > {INSERT_SELECT_GRANDFATHER_MAX_STEP} requires explicit `-- MIGRATION-INSERT-SELECT-ALLOW:` annotation"
+                ));
+            }
+        }
+        if let Some(last) = migrations.last() {
+            if last.step_id != SCHEMA_VERSION {
+                errors.push(format!(
+                    "MIGRATIONS ends at step {} but SCHEMA_VERSION is {SCHEMA_VERSION}",
+                    last.step_id
+                ));
+            }
+        }
+    }
+
+    if upgrade_steps.is_empty() {
+        errors.push("UPGRADE_STEPS must not be empty".to_string());
+    } else {
+        for (idx, step) in upgrade_steps.iter().enumerate() {
+            let label = format!(
+                "UPGRADE_STEPS[{} -> {} ({})]",
+                step.from_version, step.to_version, step.id
+            );
+            if step.id.trim().is_empty() {
+                errors.push(format!("{label}: id must not be empty"));
+            }
+            if step.to_version != step.from_version.saturating_add(1) {
+                errors.push(format!("{label}: to_version must equal from_version + 1"));
+            }
+            if idx > 0 {
+                let prev = &upgrade_steps[idx - 1];
+                if prev.to_version != step.from_version {
+                    errors.push(format!(
+                        "{label}: gap after previous step {} -> {}",
+                        prev.from_version, prev.to_version
+                    ));
+                }
+            }
+            if step.sql.trim().is_empty() && step.rust_apply_version_tag.trim().is_empty() {
+                errors.push(format!(
+                    "{label}: rust_apply_version_tag is required when sql is empty (non-vacuous checksum)"
+                ));
+            }
+            let expected_sha =
+                compute_step_checksum_sha256(step.id, step.sql, step.rust_apply_version_tag);
+            if step.step_checksum_sha256 != expected_sha {
+                errors.push(format!(
+                    "{label}: step_checksum_sha256 mismatch (pinned={}, computed={expected_sha})",
+                    step.step_checksum_sha256
+                ));
+            }
+            if let Err(err) = check_migration_logical_id_pin(&label, step.sql) {
+                errors.push(format!("{label}: {err}"));
+            }
+            if let Err(err) = check_migration_accretion(&label, step.sql) {
+                errors.push(format!("{label}: {err}"));
+            }
+            if step.to_version > INSERT_SELECT_GRANDFATHER_MAX_STEP
+                && sql_has_unallowlisted_insert_select(step.sql)
+            {
+                errors.push(format!(
+                    "{label}: INSERT...SELECT in step > {INSERT_SELECT_GRANDFATHER_MAX_STEP} requires explicit `-- MIGRATION-INSERT-SELECT-ALLOW:` annotation"
+                ));
+            }
+        }
+        if let Some(last) = upgrade_steps.last() {
+            if last.to_version != SCHEMA_VERSION {
+                errors.push(format!(
+                    "UPGRADE_STEPS ends at {} but SCHEMA_VERSION is {SCHEMA_VERSION}",
+                    last.to_version
+                ));
+            }
+        }
+    }
+
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors)
+    }
+}
+
+fn sql_has_unallowlisted_insert_select(sql: &str) -> bool {
+    for raw_stmt in sql.split(';') {
+        if raw_stmt.contains("-- MIGRATION-INSERT-SELECT-ALLOW:") {
+            continue;
+        }
+        let Some(stmt) = normalized_statements(raw_stmt).into_iter().next() else {
+            continue;
+        };
+        if (stmt.starts_with("INSERT") || (stmt.starts_with("WITH") && stmt.contains(" INSERT ")))
+            && stmt.contains(" SELECT ")
+        {
+            return true;
+        }
+    }
+    false
 }

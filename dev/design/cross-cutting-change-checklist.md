@@ -31,9 +31,9 @@ Every shared cross-language contract lives under `dev/interfaces/contracts/`
 Whenever adding, renaming, or retiring a SQLite table, virtual table, trigger,
 or schema version:
 
-1. Update the schema DDL, `SCHEMA_VERSION` (`39`), `MIGRATIONS`,
-   `FTS5_VIRTUAL_TABLES`, `BUILTIN_NON_VISIBILITY_TRIGGERS`, and single-source
-   `TABLE_MANIFEST` (`36` tables: `31` regular + `5` virtual; `20`
+1. Update the schema DDL, `SCHEMA_VERSION` (`40`), `MIGRATIONS`,
+   `UPGRADE_STEPS`, `FTS5_VIRTUAL_TABLES`, `BUILTIN_NON_VISIBILITY_TRIGGERS`,
+   and single-source `TABLE_MANIFEST` (`36` tables: `31` regular + `5` virtual; `20`
    visibility-trigger tables / `60` triggers) in
    `src/rust/crates/fathomdb-schema/src/lib.rs` and
    `src/rust/crates/fathomdb-schema/src/schema/{manifest,migrations,triggers}.rs`

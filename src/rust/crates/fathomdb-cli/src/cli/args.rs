@@ -14,29 +14,43 @@ pub struct Cli {
 ///
 /// Three roots per `dev/interfaces/cli.md` § Roots: `recover` for lossy
 /// operator workflows, `doctor` for diagnostics, and `migrate` for explicit
-/// offline Schema 38 -> 39 (and chained 37 -> 38 -> 39) upgrades.
+/// offline Schema 37..=39 -> 40 upgrades.
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Run a lossy / non-bit-preserving recovery workflow.
     Recover(RecoverArgs),
     /// Run an operator diagnostic verb.
     Doctor(DoctorArgs),
-    /// Upgrade a quiescent Schema-38 or Schema-37 database offline to Schema 39.
+    /// Upgrade a quiescent Schema-37..=39 database offline to Schema 40.
     Migrate(MigrateArgs),
 }
 
-/// Argument set for the `migrate` root command (`38 -> 39` and chained `37 -> 38 -> 39` offline upgrade).
+/// Argument set for the `migrate` root command (`37..=39 -> 40` chained offline upgrade).
 #[derive(Debug, Args)]
 pub struct MigrateArgs {
     /// Directory where the pre-upgrade SHA-256-verified backup is written.
-    #[arg(long = "backup-dir", value_name = "DIR")]
-    pub backup_dir: PathBuf,
+    /// Required unless `--plan` / `--dry-run` or `--restore` is given.
+    #[arg(long = "backup-dir", value_name = "DIR", required_unless_present_any = ["plan", "restore"], conflicts_with_all = ["plan", "restore"])]
+    pub backup_dir: Option<PathBuf>,
+
+    /// Read-only plan showing the upgrade chain without mutating the database or `.lock`.
+    #[arg(long, visible_alias = "dry-run", conflicts_with = "restore")]
+    pub plan: bool,
+
+    /// Exit 0 with `status: "already_current"` if the database is already at current schema.
+    #[arg(long = "allow-current", conflicts_with = "restore")]
+    pub allow_current: bool,
+
+    /// Verified rollback helper: verify `<BACKUP_SQLITE>.sha256`, unlink stale sidecars,
+    /// and atomically restore `<BACKUP_SQLITE>` over `<DB_PATH>`.
+    #[arg(long, value_name = "BACKUP_SQLITE", conflicts_with_all = ["plan", "backup_dir", "allow_current"])]
+    pub restore: Option<PathBuf>,
 
     /// Emit machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 
-    /// Path to the Schema-38 or Schema-37 database file to upgrade to Schema 39.
+    /// Path to the database file to upgrade, plan, or restore.
     pub db_path: PathBuf,
 }
 
@@ -152,6 +166,8 @@ pub enum DoctorCommand {
     /// non-zero un-erasable count exits `DOCTOR_FOUND_ISSUES` (65).
     /// CLI-only; no SDK parity.
     OrphanProvenance(SimpleDoctorArgs),
+    /// Read-only lineage readout of `_fathomdb_schema_migrations` (`SM-REQ-08`).
+    MigrationHistory(SimpleDoctorArgs),
 }
 
 /// Argument set for the database-free `doctor gpu` diagnostic.

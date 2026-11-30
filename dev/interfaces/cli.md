@@ -20,7 +20,10 @@ concrete flags, exit-code classes, and JSON output envelopes.
 
 - `fathomdb recover --accept-data-loss <sub-flag>...`
 - `fathomdb doctor <verb> ...`
-- `fathomdb migrate --backup-dir <dir> [--json] <db_path>`
+- `fathomdb migrate --backup-dir <dir> [--allow-current] [--json] <db_path>`
+- `fathomdb migrate --plan [--json] <db_path>` (`--dry-run` alias; read-only, no `--backup-dir`)
+- `fathomdb migrate --restore <backup.sqlite> [--json] <db_path>` (verified rollback helper)
+- `fathomdb doctor migration-history [--json] <db_path>` (read-only `_fathomdb_schema_migrations` ledger)
 
 The CLI is **operator-only**: it never ships `search` / `get` / `list`
 application query verbs (`ADR-0.6.0-cli-scope`). `doctor dump-mutations` is a
@@ -195,32 +198,47 @@ Exit class `0 / 64 / 70 / 71`:
   namespaces like `_legacy:pre-0.8.20`; SDKs ship `purge`/`erase_source` for
   normal caller scopes).
 
-## Migrate root (`38 -> 39`, chained `37 -> 38 -> 39`)
+## Migrate root (`37..=39 -> 40` standing multi-version chain)
 
-`fathomdb migrate --backup-dir <dir> [--json] <db_path>` upgrades quiescent
-committed Schema `38` (or chained `37 -> 38 -> 39`) stores offline to Schema
-`39` (`Engine::open` never auto-migrates):
+`fathomdb migrate --backup-dir <dir> [--allow-current] [--json] <db_path>`
+upgrades quiescent committed Schema `37`, `38`, or `39` stores offline to
+Schema `40` (`S40-LEDGER`) in a single pre-chain backup (`Engine::open` stays
+`CurrentOnly` by default; opt-in SDK migration requires explicit
+`migrate=true` + `migrate_backup_dir` per [`ADR-0.8.34 #104`](../adr/ADR-0.8.34-standing-migration-and-day2-maintenance.md)):
 
-1. Acquire exclusive `<db>.lock` (`71` if held), refuse non-empty `-journal`,
-   validate writable distinct `--backup-dir`.
-2. Admit `user_version` `37` or `38` only (`36-`, `39`
-   `E_MIGRATE_ALREADY_CURRENT`, `40+`, or corrupt -> `70`).
-3. Fail closed (`70`, `E_MIGRATE_PENDING_ERASURE`) if any pending erasure
-   closure/request/debt exists.
-4. Fail closed (`70`, `E_MIGRATE_DANGLING_EDGES`) when `dangling_edge_endpoints > 0`
-   (superseded-only same-scope endpoints are admitted).
-5. Checkpoint WAL (`TRUNCATE`, `71` if busy) and write SHA-256-verified backup +
-   `.sha256` receipt (`create_new`) before any DDL.
-6. Run `STEP_39_SQL` (`S39-COMPOSITE` + 8-column `vec0` reshape + `user_version = 39`,
-   preceded by `STEP_38_SQL` for `37`) in one atomic `BEGIN IMMEDIATE`
-   transaction.
-7. Checkpoint WAL, verify `admit_current_database`, and run
-   `check-integrity --full` (`0` clean, `65` post-upgrade findings).
+1. Acquire hardened exclusive `<db>.lock` (`O_NOFOLLOW | O_CLOEXEC` /
+   `FILE_ATTRIBUTE_REPARSE_POINT` refusal; `71` if held, `70` on symlink/non-regular)
+   without initializing `.lock` during read-only preflights; refuse non-empty `-journal`.
+2. Admit `user_version` `37..=39` (`36-`, `41+`, or corrupt -> `70`; `40` ->
+   `E_MIGRATE_ALREADY_CURRENT` exit `70`, or exit `0` with `status: "already_current"`
+   under `--allow-current`). `--plan` / `--dry-run` exits `0` after Stage 2 leaving
+   DB and `.lock` untouched.
+3. Fail closed (`70`, `E_MIGRATE_PENDING_ERASURE`) on in-progress erasure
+   obligations (`executing`/`sanitizing`/`finalizing`, closures, FTS/root debt,
+   or telemetry redactions); unadmitted `phase = 'queued'` explicit-maintenance
+   requests are preserved intact (`HITL-3`).
+4. Fail closed (`70`, `E_MIGRATE_DANGLING_EDGES`) when active edges reference
+   missing, non-active, or cross-scope endpoints (superseded-only active same-scope
+   endpoints are admitted).
+5. Validate `--backup-dir` (`canon_backup_dir != canonical_db.parent()`),
+   initialize `.lock`, configure `secure_delete=ON`/`synchronous=FULL`/`foreign_keys=OFF`,
+   checkpoint WAL (`TRUNCATE`, `71` if busy), check post-truncate free space, and
+   write one atomic `.part` SHA-256-verified backup + `.sha256` receipt before DDL.
+6. Apply each hop in `ENGINE_STEPS[seen..40]` inside its own atomic `BEGIN IMMEDIATE`
+   transaction, recording transition lineage in `_fathomdb_schema_migrations`.
+7. Checkpoint WAL, run `PRAGMA foreign_key_check`, verify `admit_current_database`,
+   and run `check-integrity --full` (`0` clean, `65` post-upgrade findings with
+   `backup_path` + `backup_sha256` preserved).
 
-JSON emits `verb: "migrate"`, `status` (`"ok" | "findings" | "error"`),
-`from_version`, `to_version: 39`, `db_path`, `backup_path`, `backup_sha256_path`,
-`backup_sha256`, `preflight`, `integrity`, and `findings` (or `code`/`message`/
-`seen_version` on error).
+`fathomdb migrate --restore <backup.sqlite> [--json] <db_path>` verifies the
+companion `.sha256` receipt, unlinks stale `-wal`/`-shm`/`-journal` sidecars,
+atomically stages and replaces `<db_path>`, and validates `PRAGMA integrity_check`.
+
+JSON emits `verb: "migrate"`, `status` (`"ok" | "already_current" | "findings" | "error"`),
+`from_version`, `to_version: 40`, `db_path`, `backup_path`, `backup_sha256_path`,
+`backup_sha256`, `completed_steps`, `projections_pending`, `queued_erasure_requests`,
+`preflight`, `integrity`, and `findings` (or `code`/`message`/`seen_version`/
+`completed_steps`/`failed_step` on error).
 
 ## Python CLI distribution (`fathomdb-cli` / `fathomdb[cli]`)
 

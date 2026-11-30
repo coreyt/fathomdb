@@ -62,7 +62,7 @@ owned by [`dev/interfaces/contracts/`](README.md):
 - **Open & CUDA diagnostics:**
   - `OpenReport` exposes `` `visibleCudaDevices: readonly CudaVisibleDevice[]` ``.
   - Forced CUDA is an open rejection, never a CPU report.
-  - `Engine.open(path, options?)` accepts `{ useDefaultEmbedder?, createIfMissing?, config?, scopePolicy?, syncMode? }` (`syncMode: "normal" | "full"`, default `"normal"`).
+  - `Engine.open(path, options?)` accepts `{ useDefaultEmbedder?, createIfMissing?, migrate?, migrateBackupDir?, engineConfig?, scopePolicy? }` (`syncMode: "normal" | "full"`, default `"normal"`).
 - **Namespaces & non-command members:**
   - `engine.read.*`, `engine.graph.*`, `engine.admin.configure(...)` expose the
     `camelCase` governed operations.

@@ -66,11 +66,13 @@ impl Engine {
         } else {
             EmbedderChoice::None
         };
-        let opened = CoreEngine::open_with_choice_config_and_create(
+        let opened = CoreEngine::open_with_choice_config_create_and_migrate(
             path,
             choice,
             options.config.clone(),
             options.create_if_missing,
+            options.migrate,
+            options.migrate_backup_dir,
         )?;
         Ok(Engine {
             core: Arc::new(opened.engine),

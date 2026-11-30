@@ -357,6 +357,16 @@ export interface EngineOpenOptions {
    * throws `DatabaseNotFoundError` without creating database or lock files.
    */
   createIfMissing?: boolean;
+  /**
+   * `HITL-1`: opt-in offline schema migration before opening (default `false`).
+   * When `true`, `migrateBackupDir` must also be provided or open fails closed.
+   */
+  migrate?: boolean;
+  /**
+   * `HITL-1`: explicit backup directory required when `migrate` is `true`.
+   * Must not equal the live database's parent directory.
+   */
+  migrateBackupDir?: string;
 }
 
 export class Engine {
@@ -388,6 +398,17 @@ export class Engine {
     if (createIfMissing !== undefined && typeof createIfMissing !== "boolean") {
       throw new TypeError("Engine.open option createIfMissing must be a boolean");
     }
+    const migrate = options.migrate;
+    if (migrate !== undefined && typeof migrate !== "boolean") {
+      throw new TypeError("Engine.open option migrate must be a boolean");
+    }
+    const migrateBackupDir = options.migrateBackupDir;
+    if (migrateBackupDir !== undefined) {
+      if (typeof migrateBackupDir !== "string") {
+        throw new TypeError("Engine.open option migrateBackupDir must be a string");
+      }
+      validateFfiString(migrateBackupDir);
+    }
     const nativeConfig =
       mergedConfig === undefined
         ? undefined
@@ -401,8 +422,8 @@ export class Engine {
             }
           : config;
     const nativeOptions = nativeConfig === undefined
-      ? { useDefaultEmbedder, createIfMissing }
-      : { useDefaultEmbedder, createIfMissing, engineConfig: nativeConfig };
+      ? { useDefaultEmbedder, createIfMissing, migrate, migrateBackupDir }
+      : { useDefaultEmbedder, createIfMissing, migrate, migrateBackupDir, engineConfig: nativeConfig };
     const inner = await intercept(() => native.Engine.open(path, nativeOptions));
     return new Engine(inner, config);
   }

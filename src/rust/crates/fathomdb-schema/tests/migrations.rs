@@ -3,9 +3,6 @@ use fathomdb_schema::{
     MigrationAccretionError, MigrationError, SCHEMA_VERSION,
 };
 use rusqlite::Connection;
-// Only used by the Unix-gated repo-linter test below.
-#[cfg(unix)]
-use std::process::Command;
 use std::sync::Once;
 
 // Pack 1 (step 9) creates a vec0 virtual table; register sqlite-vec
@@ -352,32 +349,17 @@ fn s13_op_store_index_passes_accretion_guard_without_marker() {
         .expect("step 13 (CREATE INDEX only) must pass the accretion guard with no marker");
 }
 
-// Exercises the repo's `scripts/agent-lint-migrations.sh` bash linter — Unix dev/CI
-// tooling. Windows cannot exec a `.sh` directly (Os 193) and the script is not a Windows
-// artifact, so the test is Unix-only (the accretion-guard logic itself is covered by the
-// platform-independent `ac_049_accretion_guard_*` test above). (0.8.9 Slice 20, F-9.)
-#[cfg(unix)]
 #[test]
 fn ac_049_repo_linter_accepts_actual_migrations_and_names_violator() {
+    fathomdb_schema::lint_migrations(fathomdb_schema::MIGRATIONS, fathomdb_schema::UPGRADE_STEPS)
+        .unwrap_or_else(|errs| panic!("live migration lint failed:\n{}", errs.join("\n")));
+
     let repo =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(4).expect("repo root");
-    let script = repo.join("scripts/agent-lint-migrations.sh");
-
-    let ok = Command::new(&script).current_dir(repo).output().expect("run linter");
-    assert!(
-        ok.status.success(),
-        "stdout={} stderr={}",
-        String::from_utf8_lossy(&ok.stdout),
-        String::from_utf8_lossy(&ok.stderr)
-    );
-
     let fixture = repo
         .join("src/rust/crates/fathomdb-schema/tests/fixtures/migrations/accretion_violator.sql");
-    let failed = Command::new(&script)
-        .arg(&fixture)
-        .current_dir(repo)
-        .output()
-        .expect("run linter on fixture");
-    assert!(!failed.status.success());
-    assert!(String::from_utf8_lossy(&failed.stderr).contains("accretion_violator.sql"));
+    let sql = std::fs::read_to_string(&fixture).expect("read accretion violator fixture");
+    let err = check_migration_accretion("accretion_violator.sql", &sql)
+        .expect_err("accretion_violator.sql must fail");
+    assert!(err.offender.contains("accretion_violator.sql"));
 }

@@ -1166,7 +1166,6 @@ fn remove_projection_row(
 /// consistent with `_fathomdb_projection_registry` (so read-only
 /// `data-plane-integrity` passes immediately and first Schema-38 open does not
 /// rederive projections / mark FTS sanitation dirty).
-#[cfg(feature = "operator")]
 pub(crate) fn backfill_canonical_property_values_for_schema_38(
     tx: &Connection,
 ) -> rusqlite::Result<()> {

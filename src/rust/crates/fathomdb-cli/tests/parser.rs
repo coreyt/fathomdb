@@ -286,17 +286,47 @@ fn migrate_root_parses_backup_dir_json_and_db_path() {
     let Command::Migrate(args) = cli.command else {
         panic!("expected migrate variant");
     };
-    assert_eq!(args.backup_dir, std::path::PathBuf::from("/tmp/backups"));
+    assert_eq!(args.backup_dir, Some(std::path::PathBuf::from("/tmp/backups")));
     assert_eq!(args.db_path, std::path::PathBuf::from("/tmp/db.sqlite"));
     assert!(!args.json);
+    assert!(!args.plan);
+    assert!(!args.allow_current);
+    assert!(args.restore.is_none());
 
-    let cli_json = parse(&["migrate", "/tmp/db.sqlite", "--backup-dir", "/tmp/backups", "--json"]);
+    let cli_json = parse(&[
+        "migrate",
+        "/tmp/db.sqlite",
+        "--backup-dir",
+        "/tmp/backups",
+        "--allow-current",
+        "--json",
+    ]);
     let Command::Migrate(args_json) = cli_json.command else {
         panic!("expected migrate variant");
     };
-    assert_eq!(args_json.backup_dir, std::path::PathBuf::from("/tmp/backups"));
+    assert_eq!(args_json.backup_dir, Some(std::path::PathBuf::from("/tmp/backups")));
     assert_eq!(args_json.db_path, std::path::PathBuf::from("/tmp/db.sqlite"));
     assert!(args_json.json);
+    assert!(args_json.allow_current);
+
+    let cli_plan = parse(&["migrate", "--plan", "--json", "/tmp/db.sqlite"]);
+    let Command::Migrate(args_plan) = cli_plan.command else {
+        panic!("expected migrate plan variant");
+    };
+    assert!(args_plan.plan);
+    assert!(args_plan.backup_dir.is_none());
+
+    let cli_dry_run = parse(&["migrate", "--dry-run", "/tmp/db.sqlite"]);
+    let Command::Migrate(args_dry_run) = cli_dry_run.command else {
+        panic!("expected migrate dry-run variant");
+    };
+    assert!(args_dry_run.plan);
+
+    let cli_restore = parse(&["migrate", "--restore", "/tmp/bak.sqlite", "/tmp/db.sqlite"]);
+    let Command::Migrate(args_restore) = cli_restore.command else {
+        panic!("expected migrate restore variant");
+    };
+    assert_eq!(args_restore.restore, Some(std::path::PathBuf::from("/tmp/bak.sqlite")));
 
     Cli::try_parse_from(["fathomdb", "migrate", "/tmp/db.sqlite"])
         .expect_err("migrate requires --backup-dir");
@@ -314,8 +344,8 @@ fn migrate_root_parses_backup_dir_json_and_db_path() {
 }
 
 #[test]
-fn all_seventeen_doctor_verbs_remain_parseable_alongside_migrate() {
-    let cases: [&[&str]; 17] = [
+fn all_eighteen_doctor_verbs_remain_parseable_alongside_migrate() {
+    let cases: [&[&str]; 18] = [
         &["doctor", "gpu", "--json"],
         &["doctor", "platform", "--json"],
         &["doctor", "reranker-gpu", "--json"],
@@ -341,6 +371,7 @@ fn all_seventeen_doctor_verbs_remain_parseable_alongside_migrate() {
         &["doctor", "recompute-mean", "/tmp/db.sqlite"],
         &["doctor", "dump-mutations", "events", "/tmp/db.sqlite"],
         &["doctor", "orphan-provenance", "/tmp/db.sqlite"],
+        &["doctor", "migration-history", "--json", "/tmp/db.sqlite"],
     ];
     let mut parsed_count = 0usize;
     for argv in cases {
@@ -362,8 +393,9 @@ fn all_seventeen_doctor_verbs_remain_parseable_alongside_migrate() {
             | DoctorCommand::WarmCache(_)
             | DoctorCommand::RecomputeMean(_)
             | DoctorCommand::DumpMutations(_)
-            | DoctorCommand::OrphanProvenance(_) => parsed_count += 1,
+            | DoctorCommand::OrphanProvenance(_)
+            | DoctorCommand::MigrationHistory(_) => parsed_count += 1,
         }
     }
-    assert_eq!(parsed_count, 17);
+    assert_eq!(parsed_count, 18);
 }

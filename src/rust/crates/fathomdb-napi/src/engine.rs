@@ -16,14 +16,21 @@ impl Engine {
     #[napi(factory)]
     pub async fn open(path: String, options: Option<EngineOpenOptions>) -> Result<Engine> {
         validate_ffi_string_napi(&path)?;
-        let (config, use_default_embedder, create_if_missing) = match options {
-            Some(options) => (
-                options.engine_config,
-                options.use_default_embedder.unwrap_or(false),
-                options.create_if_missing.unwrap_or(true),
-            ),
-            None => (None, false, true),
-        };
+        let (config, use_default_embedder, create_if_missing, migrate, migrate_backup_dir) =
+            match options {
+                Some(options) => (
+                    options.engine_config,
+                    options.use_default_embedder.unwrap_or(false),
+                    options.create_if_missing.unwrap_or(true),
+                    options.migrate.unwrap_or(false),
+                    options.migrate_backup_dir,
+                ),
+                None => (None, false, true, false, None),
+            };
+        if let Some(ref backup_dir) = migrate_backup_dir {
+            validate_ffi_string_napi(backup_dir)?;
+        }
+        let backup_dir_path = migrate_backup_dir.map(std::path::PathBuf::from);
         let config = config.map(EngineConfig::into_rust).transpose()?.unwrap_or_default();
         // EU-6: `useDefaultEmbedder: true` → EmbedderChoice::Default
         // (engine materialises the pinned bge-small embedder via the
@@ -38,11 +45,13 @@ impl Engine {
                 } else {
                     EmbedderChoice::None
                 };
-                RustEngine::open_with_choice_config_and_create(
+                RustEngine::open_with_choice_config_create_and_migrate(
                     path,
                     choice,
                     config,
                     create_if_missing,
+                    migrate,
+                    backup_dir_path,
                 )
             }))
         })

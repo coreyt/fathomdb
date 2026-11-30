@@ -452,8 +452,8 @@ fn bug2_golden_schema38_migrates_projection_registry_to_composite_pk() {
     // Migrate to Schema 39 directly via fathomdb_schema::migrate.
     {
         let conn = Connection::open(&copy).expect("open for migrate");
-        let report = fathomdb_schema::migrate(&conn).expect("migrate 38 -> 39");
-        assert_eq!(report.schema_version_after, 39);
+        let report = fathomdb_schema::migrate(&conn).expect("migrate 38 -> 40");
+        assert_eq!(report.schema_version_after, 40);
 
         // Verify composite PRIMARY KEY(entity_class, name) via PRAGMA table_info.
         let mut stmt = conn.prepare("PRAGMA table_info(_fathomdb_projection_registry)").unwrap();
@@ -635,8 +635,8 @@ fn bug1_schema38_to_39_backfills_projection_terminal_owner_kind_accurately() {
         )
         .unwrap();
 
-        let report = fathomdb_schema::migrate(&conn).expect("migrate 38 -> 39");
-        assert_eq!(report.schema_version_after, 39);
+        let report = fathomdb_schema::migrate(&conn).expect("migrate 38 -> 40");
+        assert_eq!(report.schema_version_after, 40);
 
         let owner_kind = |cursor: i64| -> String {
             conn.query_row(

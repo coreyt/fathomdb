@@ -14,11 +14,14 @@ pub use data_plane::{inspect_data_plane_integrity, recover_truncate_wal};
 pub use migrate::{
     arm_migrate_37_to_38_before_version_stamp_hook_for_test,
     arm_migrate_38_to_39_before_version_stamp_hook_for_test,
+    arm_migrate_before_version_stamp_hook_for_test,
 };
 #[cfg(feature = "operator")]
 pub use migrate::{
-    migrate_37_to_38, migrate_38_to_39, MigrateError, MigrateErrorCode, MigratePreflightReport,
-    MigrateReport,
+    migrate_37_to_38, migrate_38_to_39, migrate_to_current, plan_migration_chain,
+    read_migration_history, restore_migration_backup, MigrateError, MigrateErrorCode,
+    MigratePlanReport, MigratePlanStep, MigratePreflightReport, MigrateReport, MigrateStepRecord,
+    MigrationHistoryRow, RestoreBackupReport,
 };
 
 /// Outcome of offline completion of owed physical erasures.

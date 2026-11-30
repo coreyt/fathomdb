@@ -251,17 +251,23 @@ pub(super) struct PyEngine {
 #[pymethods]
 impl PyEngine {
     #[staticmethod]
-    #[pyo3(signature = (path, use_default_embedder = false, config = None, create_if_missing = true))]
+    #[pyo3(signature = (path, use_default_embedder = false, config = None, create_if_missing = true, migrate = false, migrate_backup_dir = None))]
     pub(super) fn open(
         py: Python<'_>,
         path: String,
         use_default_embedder: bool,
         config: Option<Bound<'_, PyDict>>,
         create_if_missing: bool,
+        migrate: bool,
+        migrate_backup_dir: Option<String>,
     ) -> PyResult<Self> {
         logging_subscriber::reject_reentry()?;
         validate_ffi_string_py(&path)?;
+        if let Some(ref backup_dir) = migrate_backup_dir {
+            validate_ffi_string_py(backup_dir)?;
+        }
         let config = engine_config_from_py(config.as_ref())?;
+        let backup_dir_path = migrate_backup_dir.map(std::path::PathBuf::from);
         let opened = py
             .detach(|| {
                 catch_unwind(AssertUnwindSafe(|| {
@@ -277,11 +283,13 @@ impl PyEngine {
                     } else {
                         EmbedderChoice::None
                     };
-                    RustEngine::open_with_choice_config_and_create(
+                    RustEngine::open_with_choice_config_create_and_migrate(
                         path,
                         choice,
                         config,
                         create_if_missing,
+                        migrate,
+                        backup_dir_path,
                     )
                 }))
             })

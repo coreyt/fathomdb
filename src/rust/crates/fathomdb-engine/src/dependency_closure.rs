@@ -641,7 +641,6 @@ pub(crate) fn validate_physical_closures(
     Ok(())
 }
 
-#[cfg(any(test, feature = "test-hooks", feature = "operator"))]
 #[cfg_attr(not(feature = "operator"), allow(dead_code))]
 pub(crate) struct PendingPhysicalClosure {
     pub(crate) id: ClosureOperationId,
@@ -651,7 +650,6 @@ pub(crate) struct PendingPhysicalClosure {
     pub(crate) sequence: u64,
 }
 
-#[cfg(any(test, feature = "test-hooks", feature = "operator"))]
 pub(crate) fn pending_physical_closures(
     connection: &Connection,
 ) -> Result<Vec<PendingPhysicalClosure>, EngineError> {

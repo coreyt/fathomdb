@@ -66,7 +66,7 @@ owned by [`dev/interfaces/contracts/`](README.md):
   - `OpenReport` exposes `` `visible_cuda_devices: tuple[CudaVisibleDevice, ...]` ``
     (immutable tuple of process-visible CUDA devices).
   - Forced CUDA is an open error, never a CPU report.
-  - `Engine.open(path, *, use_default_embedder=False, create_if_missing=True, config=None, ...)`
+  - `Engine.open(path, *, use_default_embedder=False, create_if_missing=True, migrate=False, migrate_backup_dir=None, config=None, ...)`
     accepts either an `EngineConfig` (with `scope_policy`, `sync_mode`,
     `physical_erasure_policy`, `query_stop_words`, pool/executor settings) or
     per-knob keyword arguments; passing conflicting values fails before open.

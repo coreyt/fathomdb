@@ -2,7 +2,7 @@ use fathomdb::{
     inspect_data_plane_integrity, CheckIntegrityOpts, DataPlaneIntegrityCheckV1,
     DataPlaneIntegrityRequestV1,
 };
-use serde_json::json;
+use serde_json::{json, Value};
 
 use super::args::{effective_dump_limit, DoctorCommand};
 use super::doctor_gpu::{
@@ -17,7 +17,7 @@ use super::output::{
     run_doctor_verb_with_error_outcome, safe_export_json, trace_report_json,
     verify_embedder_report_json,
 };
-use crate::{outcome_to_exit_code, CliOutcome};
+use crate::{exit_code, outcome_to_exit_code, CliOutcome};
 
 pub(crate) fn run_doctor(cmd: DoctorCommand) -> i32 {
     match cmd {
@@ -147,6 +147,48 @@ pub(crate) fn run_doctor(cmd: DoctorCommand) -> i32 {
                     (orphan_provenance_report_json(&r), outcome)
                 })
             })
+        }
+        DoctorCommand::MigrationHistory(args) => {
+            match fathomdb::read_migration_history(&args.db_path) {
+                Ok((schema_version, rows)) => {
+                    let entries: Vec<Value> = rows
+                        .iter()
+                        .map(|r| {
+                            json!({
+                                "to_version": r.to_version,
+                                "from_version": r.from_version,
+                                "step_id": r.step_id,
+                                "step_checksum_sha256": r.step_checksum_sha256,
+                                "applied_at_ms": r.applied_at_ms,
+                                "fathomdb_version": r.fathomdb_version,
+                                "backup_sha256": r.backup_sha256,
+                                "duration_ms": r.duration_ms,
+                                "mode": r.mode,
+                            })
+                        })
+                        .collect();
+                    let payload = json!({
+                        "verb": "migration-history",
+                        "status": "ok",
+                        "db_path": args.db_path.to_string_lossy(),
+                        "schema_version": schema_version,
+                        "entries": entries,
+                    });
+                    println!("{payload}");
+                    exit_code::OK
+                }
+                Err(err) => {
+                    let payload = json!({
+                        "verb": "migration-history",
+                        "status": "error",
+                        "code": err.code.as_str(),
+                        "message": err.message,
+                        "db_path": args.db_path.to_string_lossy(),
+                    });
+                    println!("{payload}");
+                    outcome_to_exit_code(super::migrate::migrate_error_to_outcome(&err))
+                }
+            }
         }
         DoctorCommand::WarmCache(args) => run_doctor_warm_cache(args),
         DoctorCommand::RecomputeMean(args) => {

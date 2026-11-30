@@ -557,6 +557,12 @@ pub(crate) fn mark_clean_in_tx(c: &Connection) -> Result<(), EngineError> {
     )
 }
 
+pub(crate) fn count_physical_debt(c: &Connection) -> Result<usize, EngineError> {
+    let root_debt = usize::from(root(c)?.is_some());
+    let fts_debt = usize::from(state(c)?.phase != "clean");
+    Ok(root_debt + fts_debt)
+}
+
 #[cfg(feature = "operator")]
 pub(crate) fn diagnostics(c: &Connection) -> Result<Vec<PendingErasure>, EngineError> {
     let mut rows = Vec::new();

@@ -1,12 +1,12 @@
 ---
 title: FathomDB 0.8.34 Slice 20 Design — Schema 40, auto_vacuum Bootstrap, Hardened .lock, Un-gated MigrationChainRunner & SDK Opt-In
-status: DRAFT
+status: ACTIVE
 target_release: 0.8.34
 slice: 20
 date: 2026-11-30
 ---
 
-# Slice 20 Design — Schema 40, `auto_vacuum` Bootstrap, Hardened `.lock`, Un-gated `MigrationChainRunner` & SDK Opt-In (`DRAFT` — FIX-1)
+# Slice 20 Design — Schema 40, `auto_vacuum` Bootstrap, Hardened `.lock`, Un-gated `MigrationChainRunner` & SDK Opt-In
 
 *Authoritative base specification:* [dev/design/schema-management/design.md](../../../design/schema-management/design.md) (`SM-REQ-01..10`, `SM-REQ-12`).
 

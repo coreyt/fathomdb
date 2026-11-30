@@ -1,12 +1,12 @@
 ---
 title: FathomDB 0.8.34 Slice 20 Plan — Schema 40, auto_vacuum Bootstrap, .lock Hardening, Un-gated MigrationChainRunner & SDK Opt-In
-status: DRAFT
+status: ACTIVE
 target_release: 0.8.34
 slice: 20
 date: 2026-11-30
 ---
 
-# Slice 20 Plan — Schema 40, `auto_vacuum` Bootstrap, `.lock` Hardening, Un-gated `MigrationChainRunner` & SDK Opt-In (`DRAFT` — FIX-1)
+# Slice 20 Plan — Schema 40, `auto_vacuum` Bootstrap, `.lock` Hardening, Un-gated `MigrationChainRunner` & SDK Opt-In
 
 ## 1. Goals & Non-Goals
 
@@ -50,7 +50,7 @@ date: 2026-11-30
    - Opt-in SDK `Engine.open(..., migrate=True, migrate_backup_dir=...)` tests in Rust (`fathomdb-sdk`), Python (`pytest`), and TypeScript (plus fail-closed refusal when `migrate=True` omits `migrate_backup_dir`, `OpenReport` population, and `fathomdb-mcp` `CurrentOnly` refusal test).
    - Rust migration linter unit/integration tests (`SM-AC-15`).
 2. **GREEN + proportional verification:**
-   - `cargo check --workspace --all-targets --all-features`
+   - `cargo check --workspace --all-targets` (plus `--features operator,default-embedder,default-reranker,test-hooks,migration-test-hooks` on Linux)
    - `bash scripts/agent-lint-migrations.sh`
    - `bash scripts/check-module-boundaries.sh`
    - `python3 scripts/check-sdk-surface-parity.py && bash scripts/check-governed-surface-pin.sh`

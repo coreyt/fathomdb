@@ -305,6 +305,10 @@ pub struct EngineOpenOptions {
     pub use_default_embedder: Option<bool>,
     /// `EP-07`: create a fresh database if `path` is missing or zero-length (default `true`).
     pub create_if_missing: Option<bool>,
+    /// `HITL-1`: opt-in offline schema migration before open (default `false`).
+    pub migrate: Option<bool>,
+    /// `HITL-1`: explicit backup directory required when `migrate` is `true`.
+    pub migrate_backup_dir: Option<String>,
 }
 
 #[napi(object)]

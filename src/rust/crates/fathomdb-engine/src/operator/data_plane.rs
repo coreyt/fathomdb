@@ -407,19 +407,22 @@ pub fn inspect_data_plane_integrity(
     }
 
     let inspection_lock_path = lock_path(&canonical_path);
-    if !inspection_lock_path.is_file() {
-        return Err(data_plane_inspection_error(
-            DataPlaneIntegrityErrorReasonV1::InspectionLockMissing,
-            "/dbPath",
-        ));
-    }
     let inspection_lock =
-        OpenOptions::new().read(true).open(&inspection_lock_path).map_err(|_| {
-            data_plane_inspection_error(
-                DataPlaneIntegrityErrorReasonV1::InspectionUnavailable,
-                "/dbPath",
-            )
-        })?;
+        match crate::open::open_regular_file_nofollow(&inspection_lock_path, false, false) {
+            Ok(file) => file,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                return Err(data_plane_inspection_error(
+                    DataPlaneIntegrityErrorReasonV1::InspectionLockMissing,
+                    "/dbPath",
+                ));
+            }
+            Err(_) => {
+                return Err(data_plane_inspection_error(
+                    DataPlaneIntegrityErrorReasonV1::InspectionUnavailable,
+                    "/dbPath",
+                ));
+            }
+        };
     match inspection_lock.try_lock() {
         Ok(()) => {}
         Err(std::fs::TryLockError::WouldBlock) => {
@@ -492,28 +495,4 @@ pub fn inspect_data_plane_integrity(
         EngineError::DataPlaneIntegrity(_) => error,
         _ => data_plane_inspection_error(DataPlaneIntegrityErrorReasonV1::IntegrityCorrupt, ""),
     })
-}
-
-#[cfg(feature = "operator")]
-pub(super) mod shared_for_migrate {
-    use super::*;
-
-    pub(in crate::operator) fn sidecar_path(path: &Path, suffix: &str) -> PathBuf {
-        data_plane_sidecar_path(path, suffix)
-    }
-
-    pub(in crate::operator) fn immutable_uri(path: &Path) -> String {
-        immutable_sqlite_uri(path)
-    }
-
-    pub(in crate::operator) fn validate_database_file(path: &Path) -> Result<(), EngineOpenError> {
-        validate_recovery_database_file(path)
-    }
-
-    pub(in crate::operator) fn validate_schema_invariants(
-        connection: &Connection,
-        schema_version: u32,
-    ) -> Result<(), EngineOpenError> {
-        validate_recovery_schema_invariants(connection, schema_version)
-    }
 }

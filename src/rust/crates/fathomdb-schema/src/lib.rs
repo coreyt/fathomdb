@@ -19,7 +19,7 @@ mod schema;
 pub use schema::*;
 
 /// Exact admitted on-disk format; nonempty stores at another version are refused.
-pub const SCHEMA_VERSION: u32 = 39;
+pub const SCHEMA_VERSION: u32 = 40;
 
 /// SQLite `PRAGMA` name carrying the on-disk schema-version sentinel.
 ///
@@ -54,8 +54,9 @@ mod tests {
     use rusqlite::Connection;
 
     use super::{
-        check_migration_accretion, check_migration_logical_id_pin, expected_visibility_trigger_sql,
-        migrate, MIGRATIONS, SCHEMA_VERSION, STEP_38_SQL, STEP_39_SQL, TABLE_MANIFEST,
+        check_migration_accretion, check_migration_logical_id_pin, compute_step_checksum_sha256,
+        expected_visibility_trigger_sql, migrate, MIGRATIONS, SCHEMA_VERSION, STEP_38_SQL,
+        STEP_39_SQL, STEP_40_SQL, TABLE_MANIFEST, UPGRADE_STEPS,
     };
 
     fn normalize(sql: &str) -> String {
@@ -70,12 +71,16 @@ mod tests {
 
     #[test]
     fn step39_sql_triggers_match_expected_visibility_trigger_sql_manifest() {
-        assert_eq!(SCHEMA_VERSION, 39);
+        assert_eq!(SCHEMA_VERSION, 40);
         assert_eq!(MIGRATIONS[38].step_id, 39);
         assert_eq!(MIGRATIONS[38].sql, STEP_39_SQL);
+        assert_eq!(MIGRATIONS[39].step_id, 40);
+        assert_eq!(MIGRATIONS[39].sql, STEP_40_SQL);
         assert_eq!(TABLE_MANIFEST.len(), 36);
         check_migration_accretion("step_39", STEP_39_SQL).unwrap();
         check_migration_logical_id_pin("step_39", STEP_39_SQL).unwrap();
+        check_migration_accretion("step_40", STEP_40_SQL).unwrap();
+        check_migration_logical_id_pin("step_40", STEP_40_SQL).unwrap();
 
         let conn = Connection::open_in_memory().unwrap();
         migrate(&conn).unwrap();
@@ -107,6 +112,51 @@ mod tests {
             }
         }
         assert_eq!(trigger_count, 60);
+    }
+
+    #[test]
+    fn step40_bootstrap_sets_auto_vacuum_and_records_ledger_row() {
+        let conn = Connection::open_in_memory().unwrap();
+        let report = migrate(&conn).unwrap();
+        assert_eq!(report.schema_version_before, 0);
+        assert_eq!(report.schema_version_after, 40);
+
+        let auto_vacuum: i64 = conn.query_row("PRAGMA auto_vacuum", [], |row| row.get(0)).unwrap();
+        assert_eq!(
+            auto_vacuum, 2,
+            "fresh Schema-40 DB must set PRAGMA auto_vacuum = INCREMENTAL (2)"
+        );
+
+        let legacy_exists: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='_fathomdb_migrations'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(legacy_exists, 0, "_fathomdb_migrations must be dropped in Step 40");
+
+        let (from_v, to_v, step_id, mode, backup_sha): (u32, u32, String, String, Option<String>) =
+            conn.query_row(
+                "SELECT from_version, to_version, step_id, mode, backup_sha256 FROM _fathomdb_schema_migrations",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            (from_v, to_v, step_id.as_str(), mode.as_str(), backup_sha),
+            (0, 40, "BOOTSTRAP", "bootstrap", None)
+        );
+
+        for step in UPGRADE_STEPS {
+            let computed =
+                compute_step_checksum_sha256(step.id, step.sql, step.rust_apply_version_tag);
+            assert_eq!(
+                step.step_checksum_sha256, computed,
+                "step {} checksum mismatch (computed {computed})",
+                step.id
+            );
+        }
     }
 
     #[test]

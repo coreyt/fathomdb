@@ -366,7 +366,6 @@ fn ensure_existing_database_present(path: &Path) -> Result<(), EngineOpenError> 
     Ok(())
 }
 
-#[cfg(feature = "operator")]
 pub(crate) fn admit_current_database(path: &Path) -> Result<(), EngineOpenError> {
     admit_current_database_with_create(path, true)
 }
@@ -503,21 +502,71 @@ impl PendingDatabaseLock {
     }
 }
 
+/// Open a regular file without following symlinks or Windows reparse points.
+///
+/// Rejects symlinks, FIFOs, sockets, device nodes, directories, and Windows
+/// reparse points fail-closed before any flock or I/O occurs (`PR-06`).
+pub(crate) fn open_regular_file_nofollow(
+    path: &Path,
+    write: bool,
+    create_new: bool,
+) -> std::io::Result<File> {
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    if write {
+        opts.write(true);
+    }
+    if create_new {
+        opts.create_new(true);
+    }
+    #[cfg(unix)]
+    {
+        if create_new {
+            opts.mode(0o600);
+        }
+        opts.custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        opts.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let file = opts.open(path)?;
+    let meta = file.metadata()?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+        if (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "lock path is a reparse point",
+            ));
+        }
+    }
+    if !meta.file_type().is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "lock path is not a regular file",
+        ));
+    }
+    Ok(file)
+}
+
 pub(crate) fn acquire_lock_without_metadata_mutation(
     path: &Path,
 ) -> Result<PendingDatabaseLock, EngineOpenError> {
     let lock_path = lock_path(path);
-    let mut create_options = OpenOptions::new();
-    create_options.read(true).write(true).create_new(true);
-    #[cfg(unix)]
-    create_options.mode(0o600);
-    let (file, created) = match create_options.open(&lock_path) {
+    let (file, created) = match open_regular_file_nofollow(&lock_path, true, true) {
         Ok(file) => (file, true),
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            let mut existing_options = OpenOptions::new();
-            existing_options.read(true).write(true);
-            let file = existing_options.open(&lock_path).map_err(|_| EngineOpenError::Io {
-                message: "could not open database lock file".to_string(),
+            let file = open_regular_file_nofollow(&lock_path, true, false).map_err(|_| {
+                EngineOpenError::Io {
+                    message:
+                        "could not open database lock file (symlink or non-regular file refused)"
+                            .to_string(),
+                }
             })?;
             (file, false)
         }
@@ -547,7 +596,10 @@ pub(crate) fn lock_path(path: &Path) -> PathBuf {
 }
 
 fn read_holder_pid(path: &Path) -> Option<u32> {
-    std::fs::read_to_string(path).ok()?.trim().parse().ok()
+    let mut file = open_regular_file_nofollow(path, false, false).ok()?;
+    let mut buf = String::new();
+    std::io::Read::read_to_string(&mut file, &mut buf).ok()?;
+    buf.trim().parse().ok()
 }
 
 impl Engine {
@@ -1032,16 +1084,16 @@ impl Engine {
             if let Err(error) =
                 admit_current_database_with_create(&canonical_path, create_if_missing)
             {
-                if matches!(error, EngineOpenError::DatabaseNotFound { .. }) {
-                    pending_lock.cleanup_if_created();
-                }
+                pending_lock.cleanup_if_created();
                 return Err(report_preopen_error(error));
             }
-            erasure_maintenance::validate_policy_before_open(
+            if let Err(error) = erasure_maintenance::validate_policy_before_open(
                 &canonical_path,
                 config.physical_erasure_policy,
-            )
-            .map_err(&report_preopen_error)?;
+            ) {
+                pending_lock.cleanup_if_created();
+                return Err(report_preopen_error(error));
+            }
         }
         let lock = pending_lock.initialize().map_err(&report_preopen_error)?;
         #[cfg(any(test, feature = "test-hooks"))]
@@ -1466,6 +1518,11 @@ impl Engine {
         connection
             .pragma_update(None, "secure_delete", "ON")
             .map_err(|err| map_open_sqlite_error(err, OpenStage::WalReplay))?;
+        if fresh_database {
+            connection
+                .pragma_update(None, "auto_vacuum", "INCREMENTAL")
+                .map_err(|err| map_open_sqlite_error(err, OpenStage::WalReplay))?;
+        }
         connection
             .pragma_update(None, "journal_mode", "WAL")
             .map_err(|err| map_open_sqlite_error(err, OpenStage::WalReplay))?;

@@ -76,6 +76,7 @@ fn open_keeps_report_and_requested_config() {
             config: config.clone(),
             use_default_embedder: false,
             create_if_missing: true,
+            ..OpenOptions::default()
         },
     )
     .expect("open");
@@ -92,7 +93,12 @@ fn invalid_engine_config_is_invalid_argument() {
     let config = EngineConfig { embedder_pool_size: Some(0), ..EngineConfig::default() };
     let result = Engine::open(
         dir.path().join("sdk.sqlite"),
-        OpenOptions { config, use_default_embedder: false, create_if_missing: true },
+        OpenOptions {
+            config,
+            use_default_embedder: false,
+            create_if_missing: true,
+            ..OpenOptions::default()
+        },
     );
     assert_eq!(kind_of(result), ErrorKind::InvalidArgument);
 }
@@ -107,6 +113,7 @@ fn default_embedder_without_feature_is_a_typed_open_error() {
             config: EngineConfig::default(),
             use_default_embedder: true,
             create_if_missing: true,
+            ..OpenOptions::default()
         },
     );
     assert_eq!(kind_of(result), ErrorKind::Embedder);

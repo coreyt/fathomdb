@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 use fathomdb_engine::{
     arm_migrate_37_to_38_before_version_stamp_hook_for_test, configure_runtime, migrate_37_to_38,
-    migrate_38_to_39, Engine, EngineError, EngineOpenError, GraphExpandRequestV1,
-    GraphExpansionErrorReasonV1, GraphReadContextV1, GraphSeedV1, IdSpace, MigrateErrorCode,
-    ReadContextV1, ReadView, RuntimeSqliteMode, SearchFilter, TraversalDirection,
+    Engine, EngineError, EngineOpenError, GraphExpandRequestV1, GraphExpansionErrorReasonV1,
+    GraphReadContextV1, GraphSeedV1, IdSpace, MigrateErrorCode, ReadContextV1, ReadView,
+    RuntimeSqliteMode, SearchFilter, TraversalDirection,
 };
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
@@ -60,8 +60,8 @@ fn engine_open_still_refuses_schema_37() {
     let db = copy_golden(&dir, "refuse37.sqlite");
     let err = Engine::open(&db).unwrap_err();
     assert!(
-        matches!(err, EngineOpenError::IncompatibleSchemaVersion { seen: 37, supported: 39 }),
-        "expected IncompatibleSchemaVersion 37/39, got {err:?}"
+        matches!(err, EngineOpenError::IncompatibleSchemaVersion { seen: 37, supported: 40 }),
+        "expected IncompatibleSchemaVersion 37/40, got {err:?}"
     );
     assert_eq!(sha256_file(&db), GOLDEN_SCHEMA_37_SHA256, "open refusal must not mutate db");
 }
@@ -253,9 +253,27 @@ fn unfinished_erasure_gates_all_four_fail_closed_before_backup() {
             .unwrap();
         }
         drop(conn);
-        let err = migrate_37_to_38(&db, &backup_dir).unwrap_err();
-        assert_eq!(err.code, MigrateErrorCode::PendingErasure, "phase={phase}, err={err:?}");
-        assert_eq!(dir_file_count(&backup_dir), 0);
+        if is_queued {
+            // HITL-3: unadmitted `phase = 'queued'` explicit-maintenance requests
+            // are preserved intact across migration.
+            let queued_backup_dir = dir.path().join("backups_queued");
+            let report = migrate_37_to_38(&db, &queued_backup_dir)
+                .expect("HITL-3: phase='queued' erasure request must be preserved");
+            assert_eq!(report.queued_erasure_requests, 1);
+            let verify_conn = Connection::open(&db).unwrap();
+            let remaining: i64 = verify_conn
+                .query_row(
+                    "SELECT COUNT(*) FROM _fathomdb_erasure_requests WHERE phase = 'queued'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(remaining, 1);
+        } else {
+            let err = migrate_37_to_38(&db, &backup_dir).unwrap_err();
+            assert_eq!(err.code, MigrateErrorCode::PendingErasure, "phase={phase}, err={err:?}");
+            assert_eq!(dir_file_count(&backup_dir), 0);
+        }
     }
 
     // Gate 3: physical erasure root/FTS debt in _fathomdb_open_state
@@ -333,9 +351,9 @@ fn dangling_edge_endpoints_fail_closed_and_superseded_endpoints_are_admitted() {
     assert_eq!(report.preflight.dangling_edge_endpoints, 0);
     assert_eq!(report.preflight.superseded_edge_endpoints, 1);
     assert!(report.integrity_clean());
-    let report39 = migrate_38_to_39(&sup_db, &sup_backup)
-        .expect("chain 38 -> 39 before Schema 39 Engine::open");
-    assert!(report39.integrity_clean());
+    let report40 = fathomdb_engine::migrate_to_current(&sup_db, &sup_backup, false)
+        .expect("chain 38 -> 40 before Schema 40 Engine::open");
+    assert!(report40.integrity_clean());
     let opened = Engine::open(&sup_db).expect("upgraded db opens cleanly");
     opened.engine.close().unwrap();
 }
@@ -400,10 +418,8 @@ fn fresh_vs_migrated_sqlite_master_structural_parity() {
     }
     let migrated_db = copy_golden(&dir, "migrated38.sqlite");
     let backup_dir = dir.path().join("backups");
-    let report = migrate_37_to_38(&migrated_db, &backup_dir).unwrap();
-    assert!(report.integrity_clean());
-    let report39 = migrate_38_to_39(&migrated_db, &backup_dir).unwrap();
-    assert!(report39.integrity_clean());
+    let report40 = fathomdb_engine::migrate_to_current(&migrated_db, &backup_dir, false).unwrap();
+    assert!(report40.integrity_clean());
 
     let normalize = |sql: &str| -> String { sql.split_whitespace().collect::<Vec<_>>().join(" ") };
 
@@ -499,16 +515,16 @@ fn golden_schema_37_upgrade_end_to_end() {
         report.integrity
     );
 
-    let report39 =
-        migrate_38_to_39(&db, &backup_dir).expect("chain 38 -> 39 before Schema 39 Engine::open");
-    assert_eq!(report39.from_version, 38);
-    assert_eq!(report39.to_version, 39);
-    assert!(report39.integrity_clean());
+    let report40 = fathomdb_engine::migrate_to_current(&db, &backup_dir, false)
+        .expect("chain 38 -> 40 before Schema 40 Engine::open");
+    assert_eq!(report40.from_version, 38);
+    assert_eq!(report40.to_version, 40);
+    assert!(report40.integrity_clean());
 
-    // Open migrated DB with Engine::open (Schema 39 head)
-    let opened = Engine::open(&db).expect("Engine::open must succeed on migrated Schema 39 DB");
-    assert_eq!(opened.report.schema_version_before, 39);
-    assert_eq!(opened.report.schema_version_after, 39);
+    // Open migrated DB with Engine::open (Schema 40 head)
+    let opened = Engine::open(&db).expect("Engine::open must succeed on migrated Schema 40 DB");
+    assert_eq!(opened.report.schema_version_before, 40);
+    assert_eq!(opened.report.schema_version_after, 40);
 
     // Existing live nodes present with default empty properties
     let req1 =

@@ -1,6 +1,8 @@
 //! Option structs standing in for the Python keyword / TypeScript options
 //! arguments. Each `Default` equals the documented Python/TypeScript defaults.
 
+use std::path::PathBuf;
+
 use fathomdb_engine::{
     EngineConfig, Filter, GraphSeedMode, Predicate, PropertyPredicate, ReadView, ScopePolicy,
     SearchFilter, SnippetOptions, SyncMode, TraversalDirection, DEFAULT_GRAPH_SEED_K,
@@ -10,7 +12,8 @@ use crate::error::Result;
 use crate::guard;
 
 /// `Engine::open` options: `config`, `use_default_embedder` (default `false`),
-/// and `create_if_missing` (default `true`).
+/// `create_if_missing` (default `true`), `migrate` (default `false`), and
+/// `migrate_backup_dir` (default `None`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenOptions {
     pub config: EngineConfig,
@@ -22,6 +25,13 @@ pub struct OpenOptions {
     /// fails with `ErrorKind::DatabaseNotFound` without creating database or
     /// lock files.
     pub create_if_missing: bool,
+    /// Opt-in offline schema migration before opening (`HITL-1`; default `false`).
+    /// When `true`, [`Self::migrate_backup_dir`] must also be set or open fails
+    /// closed without mutating the database.
+    pub migrate: bool,
+    /// Explicit backup directory required when [`Self::migrate`] is `true`.
+    /// Must not equal the live database's parent directory.
+    pub migrate_backup_dir: Option<PathBuf>,
 }
 
 impl Default for OpenOptions {
@@ -30,6 +40,8 @@ impl Default for OpenOptions {
             config: EngineConfig::default(),
             use_default_embedder: false,
             create_if_missing: true,
+            migrate: false,
+            migrate_backup_dir: None,
         }
     }
 }
@@ -53,6 +65,15 @@ impl OpenOptions {
     #[must_use]
     pub fn with_sync_mode(mut self, sync_mode: SyncMode) -> Self {
         self.config.sync_mode = Some(sync_mode);
+        self
+    }
+
+    /// Opt in to standing offline migration before opening, writing the single
+    /// verified pre-chain backup into `backup_dir` (`HITL-1`).
+    #[must_use]
+    pub fn with_migrate(mut self, backup_dir: impl Into<PathBuf>) -> Self {
+        self.migrate = true;
+        self.migrate_backup_dir = Some(backup_dir.into());
         self
     }
 }

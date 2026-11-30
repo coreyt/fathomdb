@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from collections.abc import Sequence
 from typing import Any, cast
 
@@ -136,6 +137,8 @@ class Engine:
         config: EngineConfig | None = None,
         use_default_embedder: bool = False,
         create_if_missing: bool = True,
+        migrate: bool = False,
+        migrate_backup_dir: str | os.PathLike[str] | None = None,
         **engine_config: Any,
     ) -> "Engine":
         """Open the database at `path`.
@@ -158,6 +161,15 @@ class Engine:
 
         if not isinstance(create_if_missing, bool):
             raise TypeError("create_if_missing must be a bool")
+        if not isinstance(migrate, bool):
+            raise TypeError("migrate must be a bool")
+        backup_dir_str: str | None = None
+        if migrate_backup_dir is not None:
+            if not isinstance(migrate_backup_dir, (str, os.PathLike)):
+                raise TypeError("migrate_backup_dir must be a str, os.PathLike, or None")
+            backup_dir_str = os.fspath(migrate_backup_dir)
+            if not isinstance(backup_dir_str, str):
+                raise TypeError("migrate_backup_dir must be a str path")
 
         if config is not None and engine_config:
             raise ValueError(
@@ -177,6 +189,8 @@ class Engine:
             use_default_embedder=use_default_embedder,
             config=native_config,
             create_if_missing=create_if_missing,
+            migrate=migrate,
+            migrate_backup_dir=backup_dir_str,
         )
         return cls(native, path=path, config=resolved)
 

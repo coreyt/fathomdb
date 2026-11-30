@@ -53,21 +53,21 @@ fn migrate_38_to_39_version_guards_lock_pending_erasure_and_rollback() {
     let dir = TempDir::new().unwrap();
     let backup_dir = dir.path().join("backups");
 
-    // 1. Version 39 (already current) -> AlreadyCurrent, untouched, no backup.
-    let db39 = dir.path().join("already_39.sqlite");
+    // 1. Version 40 (already current) -> AlreadyCurrent on migrate_to_current, untouched, no backup.
+    let db40 = dir.path().join("already_40.sqlite");
     {
-        let opened = Engine::open(&db39).unwrap();
+        let opened = Engine::open(&db40).unwrap();
         opened.engine.close().unwrap();
     }
-    let before39 = sha256_file(&db39);
-    let err = migrate_38_to_39(&db39, &backup_dir).unwrap_err();
+    let before40 = sha256_file(&db40);
+    let err = fathomdb_engine::migrate_to_current(&db40, &backup_dir, false).unwrap_err();
     assert_eq!(err.code, MigrateErrorCode::AlreadyCurrent);
-    assert_eq!(err.seen_version, Some(39));
-    assert_eq!(sha256_file(&db39), before39);
+    assert_eq!(err.seen_version, Some(40));
+    assert_eq!(sha256_file(&db40), before40);
     assert!(!backup_dir.exists() || fs::read_dir(&backup_dir).unwrap().count() == 0);
 
-    // 2. Versions 36, 37, and 40 -> UnsupportedVersion (CLI handles 37 chaining).
-    for version in [36u32, 37u32, 40u32] {
+    // 2. Versions 36 and 40 -> UnsupportedVersion for target=39.
+    for version in [36u32, 40u32] {
         let db = copy_golden_schema_38(&dir, &format!("v{version}.sqlite"));
         {
             let conn = Connection::open(&db).unwrap();
@@ -150,11 +150,11 @@ fn migrate_38_to_39_engine_open_refuses_unmigrated_38_and_admits_after_migrate()
     assert!(Engine::open(&db).is_err(), "Engine::open must refuse un-migrated Schema 38");
 
     let backup_dir = dir.path().join("backups");
-    let report = migrate_38_to_39(&db, &backup_dir).unwrap();
+    let report = fathomdb_engine::migrate_to_current(&db, &backup_dir, false).unwrap();
     assert_eq!(report.from_version, 38);
-    assert_eq!(report.to_version, 39);
+    assert_eq!(report.to_version, 40);
 
-    let opened = Engine::open(&db).expect("Schema 39 open must succeed after migrate_38_to_39");
+    let opened = Engine::open(&db).expect("Schema 40 open must succeed after migrate_to_current");
     let report = opened
         .engine
         .check_integrity(CheckIntegrityOpts { quick: false, full: true, round_trip: false })
@@ -242,6 +242,10 @@ fn migrate_golden_0_8_31_schema38_upgrades_to_8col_vec0_and_passes_integrity() {
             .unwrap();
         assert_eq!(vis_triggers, 60);
     }
+
+    // Upgrade 39 -> 40 before Schema-40 Engine::open.
+    let report40 = fathomdb_engine::migrate_to_current(&db, &backup_dir, false).unwrap();
+    assert_eq!(report40.to_version, 40);
 
     // Open with EmbedderChoice::None (no model inference required) & verify full data-plane integrity.
     let opened =
@@ -350,12 +354,11 @@ fn migrate_38_to_39_reshapes_node_and_edge_vectors_preserving_nonzero_scope() {
     // BEFORE migrating 38 -> 39, ensuring 7->8-col vec0 reshape joins BOTH canonical_nodes and canonical_edges.
     {
         let conn = Connection::open(&db).unwrap();
-        // Temporarily disable coalescing trigger check isn't needed if _fathomdb_read_visibility_state exists;
-        // simple UPDATE sets scope on node write_cursor=4 and edge write_cursor=12.
-        conn.execute("UPDATE canonical_nodes SET scope = 'agent-alpha' WHERE write_cursor = 4", [])
-            .unwrap();
-        conn.execute("UPDATE canonical_edges SET scope = 'agent-beta' WHERE write_cursor = 12", [])
-            .unwrap();
+        // Move ALL active nodes and edges in this fixture into a non-empty scope
+        // BEFORE migrating so same-scope edge-endpoint parity holds AND the
+        // 7->8-col vec0 reshape exercises non-empty scopes for both nodes and edges.
+        conn.execute("UPDATE canonical_nodes SET scope = 'agent-alpha'", []).unwrap();
+        conn.execute("UPDATE canonical_edges SET scope = 'agent-alpha'", []).unwrap();
         conn.execute(
             "UPDATE operational_state SET scope = 'agent-gamma' WHERE collection_name = 'agent_checkpoints' AND record_key = 'step-1'",
             [],
@@ -363,8 +366,9 @@ fn migrate_38_to_39_reshapes_node_and_edge_vectors_preserving_nonzero_scope() {
         .unwrap();
     }
 
-    let report = migrate_38_to_39(&db, &backup_dir).expect("38 -> 39 with non-empty scopes");
-    assert_eq!(report.to_version, 39);
+    let report = fathomdb_engine::migrate_to_current(&db, &backup_dir, false)
+        .expect("38 -> 40 with non-empty scopes");
+    assert_eq!(report.to_version, 40);
 
     // Verify with an Engine::open SQLite-vec enabled probe via sqlite-vec connection:
     let opened =
@@ -391,8 +395,8 @@ fn migrate_38_to_39_reshapes_node_and_edge_vectors_preserving_nonzero_scope() {
         .unwrap();
     assert_eq!(vec_scopes.len(), 7);
     assert_eq!(vec_scopes.get(&4).map(String::as_str), Some("agent-alpha"));
-    assert_eq!(vec_scopes.get(&12).map(String::as_str), Some("agent-beta"));
-    assert_eq!(vec_scopes.get(&16).map(String::as_str), Some(""));
+    assert_eq!(vec_scopes.get(&12).map(String::as_str), Some("agent-alpha"));
+    assert_eq!(vec_scopes.get(&16).map(String::as_str), Some("agent-alpha"));
     let vr_count: i64 =
         conn.query_row("SELECT COUNT(*) FROM _fathomdb_vector_rows", [], |r| r.get(0)).unwrap();
     assert_eq!(vr_count, 7);

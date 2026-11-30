@@ -104,8 +104,35 @@ fn preflight_inner(path: &Path) -> Result<Admitted, Failure> {
         }
     }
     let lock_path = format!("{}{}", path.display(), fathomdb_schema::LOCK_SUFFIX);
-    let lock =
-        OpenOptions::new().read(true).write(true).open(lock_path).map_err(|_| "missing_lock")?;
+    let lock = {
+        let mut opts = OpenOptions::new();
+        opts.read(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC);
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+            opts.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+        }
+        let file = opts.open(&lock_path).map_err(|_| "missing_lock")?;
+        let meta = file.metadata().map_err(|_| "missing_lock")?;
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+            if (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+                return Err(Failure::preflight("missing_lock"));
+            }
+        }
+        if !meta.file_type().is_file() {
+            return Err(Failure::preflight("missing_lock"));
+        }
+        file
+    };
     lock.try_lock().map_err(|_| "locked")?;
     let mut header = [0_u8; 100];
     File::open(&path)
@@ -153,7 +180,7 @@ fn manifest_columns(table: &str) -> &'static str {
         "_fathomdb_embed_probe" => "probe_ordinal,probe_text,reference_vec,embedder_name,embedder_revision,dim",
         "_fathomdb_actuation_receipts" => "projection_generation_id,scope",
         "_fathomdb_actuation_receipt_source_refs" => "operation_id,ref_kind,ref_value,scope",
-        "_fathomdb_migrations" => "step_id,applied_at_ms",
+        "_fathomdb_schema_migrations" => "to_version,from_version,step_id,step_checksum_sha256,applied_at_ms,fathomdb_version,backup_sha256,duration_ms,mode",
         "_fathomdb_schema_meta" => "key,value",
         "_fathomdb_read_visibility_state" => "singleton,generation,state_nonce,coalescing,global_struct_gen,global_struct_nonce",
         "_fathomdb_scope_visibility_watermarks" => "scope,partition_kind,add_generation,max_cursor,destructive_generation,state_nonce",

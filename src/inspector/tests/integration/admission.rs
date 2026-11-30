@@ -50,7 +50,7 @@ fn current_existing_admission_and_refusals_preserve_product() {
 
 #[test]
 fn schema_39_admission_rejects_missing_schema_39_tables_and_columns() {
-    assert_eq!(fathomdb_schema::SCHEMA_VERSION, 39);
+    assert_eq!(fathomdb_schema::SCHEMA_VERSION, 40);
     let dir = tempfile::tempdir().unwrap();
     let base = database(dir.path());
     let clone = |name: &str| {

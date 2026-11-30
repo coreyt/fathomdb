@@ -85,7 +85,7 @@ The lower-level `fathomdb` facade keeps its separate contract in
 - **`Engine::open(path: impl AsRef<Path>, options: OpenOptions) -> Result<Engine>`:**
   `OpenOptions::default()` sets default `EngineConfig` (`scope_policy: ScopePolicy::Unscoped`,
   `sync_mode: None` -> `SyncMode::Normal`), `use_default_embedder: false`, and
-  `create_if_missing: true`. Fluent builders: `OpenOptions::{with_scope_policy, with_create_if_missing, with_sync_mode}`
+  `create_if_missing: true`, `migrate: false`, `migrate_backup_dir: None`. Fluent builders: `OpenOptions::{with_scope_policy, with_create_if_missing, with_sync_mode, with_migrate}`
   and `EngineConfig::{with_scope_policy, with_sync_mode}`.
 - **Namespace modules:**
   - `read::*` (`get`, `get_many`, `list`, `collection`, `mutations`,

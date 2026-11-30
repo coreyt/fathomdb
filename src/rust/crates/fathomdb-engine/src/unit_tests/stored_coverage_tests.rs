@@ -103,7 +103,7 @@ fn stored_coverage_cache_detects_local_rollback_external_schema_and_profile_chan
         engine.read_projection_status().is_err(),
         "unsupported token domain is error, not availability"
     );
-    external.execute_batch("PRAGMA user_version=39").unwrap();
+    external.execute_batch("PRAGMA user_version=40").unwrap();
 }
 
 #[test]

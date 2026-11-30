@@ -241,16 +241,19 @@ pub use fathomdb_engine::{ScopePolicy, ScopePolicyError, MAX_READ_SCOPES, MAX_SC
 //     the same posture as `dump-mutations` (Slice 34).
 #[cfg(feature = "operator")]
 pub use fathomdb_engine::{
-    inspect_data_plane_integrity, migrate_37_to_38, migrate_38_to_39, recover_complete_erasures,
-    recover_truncate_wal, CheckIntegrityOpts, CompleteErasuresReport, DataPlaneIntegrityBoundaryV1,
-    DataPlaneIntegrityCheckCountV1, DataPlaneIntegrityCheckV1, DataPlaneIntegrityErrorReasonV1,
-    DataPlaneIntegrityErrorV1, DataPlaneIntegrityFindingCodeV1, DataPlaneIntegrityFindingV1,
-    DataPlaneIntegrityRequestV1, DataPlaneIntegrityResultV1, DataPlaneIntegritySeverityV1,
-    DumpProfileReport, DumpRowCountsReport, DumpSchemaReport, ExciseRecordReport, Finding,
-    IntegrityReport, MeanRecomputeReport, MigrateError, MigrateErrorCode, MigratePreflightReport,
-    MigrateReport, OrphanProvenanceReport, OrphanProvenanceSource, PendingErasure, RebuildKind,
-    RebuildReport, SafeExportArtifact, SchemaObject, Section, TableRowCount, TraceEvent,
-    TraceReport, TruncateWalReport, TruncateWalStatus, VerifyEmbedderReport, VerifyEmbedderStatus,
+    inspect_data_plane_integrity, migrate_37_to_38, migrate_38_to_39, migrate_to_current,
+    plan_migration_chain, read_migration_history, recover_complete_erasures, recover_truncate_wal,
+    restore_migration_backup, CheckIntegrityOpts, CompleteErasuresReport,
+    DataPlaneIntegrityBoundaryV1, DataPlaneIntegrityCheckCountV1, DataPlaneIntegrityCheckV1,
+    DataPlaneIntegrityErrorReasonV1, DataPlaneIntegrityErrorV1, DataPlaneIntegrityFindingCodeV1,
+    DataPlaneIntegrityFindingV1, DataPlaneIntegrityRequestV1, DataPlaneIntegrityResultV1,
+    DataPlaneIntegritySeverityV1, DumpProfileReport, DumpRowCountsReport, DumpSchemaReport,
+    ExciseRecordReport, Finding, IntegrityReport, MeanRecomputeReport, MigrateError,
+    MigrateErrorCode, MigratePlanReport, MigratePlanStep, MigratePreflightReport, MigrateReport,
+    MigrateStepRecord, MigrationHistoryRow, OrphanProvenanceReport, OrphanProvenanceSource,
+    PendingErasure, RebuildKind, RebuildReport, RestoreBackupReport, SafeExportArtifact,
+    SchemaObject, Section, TableRowCount, TraceEvent, TraceReport, TruncateWalReport,
+    TruncateWalStatus, VerifyEmbedderReport, VerifyEmbedderStatus,
 };
 
 /// AC-074 method-level pin (Q5=BIND-RUST, Slice 27 fix-1): in a **default**
@@ -300,6 +303,13 @@ pub use fathomdb_engine::{
 /// ```compile_fail
 /// fn _no_migrate_38_to_39(path: std::path::PathBuf, backup_dir: std::path::PathBuf) {
 ///     let _ = fathomdb::migrate_38_to_39(path, backup_dir);
+/// }
+/// ```
+///
+/// The standing offline multi-version migration helper does not resolve on the default facade:
+/// ```compile_fail
+/// fn _no_migrate_to_current(path: std::path::PathBuf, backup_dir: std::path::PathBuf) {
+///     let _ = fathomdb::migrate_to_current(path, backup_dir, false);
 /// }
 /// ```
 #[cfg(not(feature = "operator"))]

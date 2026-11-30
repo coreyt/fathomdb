@@ -15,18 +15,24 @@ Cross-language contract for `engine.open`, `engine.close`, `EngineConfig`,
 in [`rust.md`](../rust.md), [`rust-sdk.md`](../rust-sdk.md),
 [`python.md`](../python.md), and [`typescript.md`](../typescript.md).
 
-## 1. Fresh-database open boundary (Schema 39)
+## 1. Fresh-database open boundary (Schema 40)
 
-- Missing or zero-length paths bootstrap directly to **Schema `39`** when
-  `create_if_missing = true` (default).
+- Missing or zero-length paths bootstrap directly to **Schema `40`** with
+  `PRAGMA auto_vacuum = INCREMENTAL` when `create_if_missing = true` (default),
+  recording a `mode = 'bootstrap'` row in `_fathomdb_schema_migrations`.
 - `create_if_missing = false` (`EP-07`, `OpenOptions.with_create_if_missing`)
   refuses a missing or zero-length path with `DatabaseNotFound` before embedder
   or CUDA initialization and without creating database or `.lock` files.
-- Non-empty databases open **only** when effective committed
-  `PRAGMA user_version == 39`. Older schemas (`<= 38`), future schemas (`>= 40`),
+- Non-empty databases open by default **only** when effective committed
+  `PRAGMA user_version == 40`. Older schemas (`<= 39`), future schemas (`>= 41`),
   or non-empty version-`0` files fail closed with `IncompatibleSchemaVersion`
-  before product mutation. Public open never auto-migrates; offline `38 -> 39`
-  and chained `37 -> 39` upgrades run via `fathomdb migrate` ([`cli.md`](../cli.md)).
+  before product mutation (cleaning up any newly created `.lock`).
+- **Opt-in migration (`HITL-1`, [`ADR-0.8.34 #104`](../../adr/ADR-0.8.34-standing-migration-and-day2-maintenance.md)):**
+  Callers may opt in on `OpenOptions` / top-level `Engine.open` via
+  `migrate = true` + an explicit `migrate_backup_dir` (never on `EngineConfig`;
+  fails closed if `migrate_backup_dir` is omitted or collides with the live DB's
+  parent directory). Offline CLI upgrades run via `fathomdb migrate`
+  ([`cli.md`](../cli.md)). `fathomdb-mcp` stays strictly `CurrentOnly`.
 - Open validates file header/schema/WAL integrity, acquires `<db>.lock`, verifies
   stored embedder compatibility, and starts readers (`8` dedicated workers) and
   projection workers. See [`engine.md`](../../design/engine.md) and

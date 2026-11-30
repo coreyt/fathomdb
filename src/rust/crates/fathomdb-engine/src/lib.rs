@@ -50,6 +50,7 @@ mod consolidation;
 mod context_pack;
 #[cfg(feature = "cuda-pool-observer")]
 mod cuda_pool_observation;
+pub(crate) mod migration_runner;
 pub use context_pack::{
     decode_round_body, decode_round_body_json, encode_round_body, encode_round_body_json,
     pack_context, pack_context_json, ContextItem, ContextOrder, ContextPack, ContextPackEntry,
@@ -317,13 +318,16 @@ pub use operator::recover_complete_erasures;
 pub use operator::{
     arm_migrate_37_to_38_before_version_stamp_hook_for_test,
     arm_migrate_38_to_39_before_version_stamp_hook_for_test,
+    arm_migrate_before_version_stamp_hook_for_test,
 };
 #[cfg(feature = "operator")]
 pub use operator::{inspect_data_plane_integrity, recover_truncate_wal};
 #[cfg(feature = "operator")]
 pub use operator::{
-    migrate_37_to_38, migrate_38_to_39, MigrateError, MigrateErrorCode, MigratePreflightReport,
-    MigrateReport,
+    migrate_37_to_38, migrate_38_to_39, migrate_to_current, plan_migration_chain,
+    read_migration_history, restore_migration_backup, MigrateError, MigrateErrorCode,
+    MigratePlanReport, MigratePlanStep, MigratePreflightReport, MigrateReport, MigrateStepRecord,
+    MigrationHistoryRow, RestoreBackupReport,
 };
 pub use operator::{
     CheckIntegrityOpts, DumpProfileReport, DumpRowCountsReport, DumpSchemaReport, Finding,
@@ -901,6 +905,84 @@ impl Engine {
         let rows =
             stmt.query_map([], |row| row.get::<_, String>(0)).map_err(|_| EngineError::Storage)?;
         rows.collect::<rusqlite::Result<Vec<String>>>().map_err(|_| EngineError::Storage)
+    }
+
+    /// Open an engine with explicit opt-in offline schema migration (`HITL-1`).
+    ///
+    /// When `migrate` is `false`, behaves identically to
+    /// [`Self::open_with_choice_config_and_create`] (`CurrentOnly`, fail-closed).
+    /// When `migrate` is `true`, `migrate_backup_dir` MUST be `Some(non_empty_dir)`
+    /// (failing closed otherwise — never creating an implicit hidden directory).
+    /// If `path` already exists and is non-empty, runs the standing
+    /// `MigrationChainRunner` to [`SCHEMA_VERSION`] before opening and records
+    /// the applied transition steps on [`OpenReport`].
+    pub fn open_with_choice_config_create_and_migrate(
+        path: impl Into<PathBuf>,
+        choice: EmbedderChoice,
+        config: EngineConfig,
+        create_if_missing: bool,
+        migrate: bool,
+        migrate_backup_dir: Option<PathBuf>,
+    ) -> Result<OpenedEngine, EngineOpenError> {
+        let path = path.into();
+        if !migrate {
+            return Self::open_with_choice_config_and_create(
+                path,
+                choice,
+                config,
+                create_if_missing,
+            );
+        }
+        let backup_dir = match migrate_backup_dir {
+            Some(dir) if !dir.as_os_str().is_empty() => dir,
+            _ => {
+                return Err(EngineOpenError::Io {
+                    message: "migrate=true requires an explicit non-empty migrate_backup_dir"
+                        .to_string(),
+                });
+            }
+        };
+        if let Err(error) =
+            crate::runtime_configuration::ResolvedRuntimeConfiguration::resolve(&config)
+        {
+            return Err(EngineOpenError::EngineConfiguration(error));
+        }
+
+        let wal_path = {
+            let mut os = path.as_os_str().to_os_string();
+            os.push("-wal");
+            PathBuf::from(os)
+        };
+        let existing_nonempty = std::fs::metadata(&path)
+            .is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+            || std::fs::metadata(&wal_path).is_ok_and(|meta| meta.is_file() && meta.len() > 0);
+        let migration_outcome = if existing_nonempty {
+            Some(
+                migration_runner::run_sdk_opt_in_migration(&path, &backup_dir)
+                    .map_err(migration_runner::map_migrate_error_to_open_error)?,
+            )
+        } else {
+            None
+        };
+
+        let mut opened =
+            Self::open_with_choice_config_and_create(path, choice, config, create_if_missing)?;
+        if let Some(outcome) = migration_outcome {
+            if !outcome.already_current {
+                opened.report.schema_version_before = outcome.from_version;
+                opened.report.schema_version_after = outcome.to_version;
+                opened.report.migration_steps = outcome
+                    .completed_steps
+                    .into_iter()
+                    .map(|step| fathomdb_schema::MigrationStepReport {
+                        step_id: step.to_version,
+                        duration_ms: Some(step.duration_ms),
+                        failed: false,
+                    })
+                    .collect();
+            }
+        }
+        Ok(opened)
     }
 
     fn ensure_open(&self) -> Result<maintenance_admission::Operation, EngineError> {

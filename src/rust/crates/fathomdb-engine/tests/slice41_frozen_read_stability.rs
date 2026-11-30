@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use fathomdb_embedder_api::{Embedder, EmbedderError, EmbedderIdentity, Vector};
 use fathomdb_engine::{
-    migrate_38_to_39, ActuationBatchV1, ActuationOperationV1, ArtifactRevisionId, CanonicalHash,
+    migrate_to_current, ActuationBatchV1, ActuationOperationV1, ArtifactRevisionId, CanonicalHash,
     CleanupResult, DependencyTraceDirectionV1, DependencyTraceRequestV1, EmbedderChoice, Engine,
     EngineConfig, EngineError, EvidenceErrorReasonV1, EvidenceRefV1, EvidenceResolveManyItemV1,
     EvidenceResolveManyRequestV1, EvidenceResolveRequestV1, EvidenceSearchRequestV1,
@@ -1448,9 +1448,9 @@ fn wire_token_size_legacy_compat_and_validate_latency_budget() {
     let migrated_db = dir.path().join("migrated-38-to-39.sqlite");
     std::fs::copy(&golden_src, &migrated_db).unwrap();
     let backup_dir = dir.path().join("backups");
-    let report = migrate_38_to_39(&migrated_db, &backup_dir).unwrap();
+    let report = migrate_to_current(&migrated_db, &backup_dir, false).unwrap();
     assert_eq!(report.from_version, 38);
-    assert_eq!(report.to_version, 39);
+    assert_eq!(report.to_version, 40);
     {
         let conn = Connection::open(&migrated_db).unwrap();
         let (gs_gen, gs_nonce): (i64, String) = conn

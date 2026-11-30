@@ -1,4 +1,4 @@
-//! End-to-end binary execution tests for `fathomdb migrate` (Schema 37/38 -> 39).
+//! End-to-end binary execution tests for `fathomdb migrate` (Schema 37..=39 -> 40).
 
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
@@ -15,7 +15,7 @@ const GOLDEN_SCHEMA_37_SHA256: &str =
 const GOLDEN_SCHEMA_38_SHA256: &str =
     "e0a078bde37ec3e973bba8b03c9bfb7c42505b16da1b038ca946fb08332c8036";
 const GOLDEN_SCHEMA_39_SHA256: &str =
-    "b3862bdd46b417c854364a006bf45e100376fa295d36c11d852cb4d8827b5987";
+    "8f2a4cb11bc670e7a245f733436a180bb6287d761296efbfaaf1be795121e680";
 
 fn golden_schema_37_path() -> PathBuf {
     if let Some(path) =
@@ -173,8 +173,8 @@ fn migrate_wrong_versions_36_39_40_exit_70_untouched() {
     assert_eq!(sha256_file(&db39), before39);
     assert_eq!(dir_file_count(&backup_dir), 0);
 
-    // Versions 36 and 40 -> UnsupportedVersion (exit 70)
-    for version in [36u32, 40u32] {
+    // Versions 36 and 41 -> UnsupportedVersion (exit 70)
+    for version in [36u32, 41u32] {
         let db = copy_golden(&dir, &format!("v{version}.sqlite"));
         {
             let conn = Connection::open(&db).unwrap();
@@ -295,7 +295,7 @@ fn migrate_dangling_edges_fail_closed_70_and_superseded_only_admitted_0() {
     assert_eq!(body["verb"], "migrate");
     assert_eq!(body["status"], "ok");
     assert_eq!(body["from_version"], 37);
-    assert_eq!(body["to_version"], 39);
+    assert_eq!(body["to_version"], 40);
     assert_eq!(body["preflight"]["dangling_edge_endpoints"], 0);
     assert_eq!(body["preflight"]["superseded_edge_endpoints"], 1);
     assert_eq!(body["integrity"]["status"], "clean");
@@ -324,8 +324,14 @@ fn migrate_golden_schema_37_db_json_and_human_and_full_integrity_check() {
     assert_eq!(body["verb"], "migrate");
     assert_eq!(body["status"], "ok");
     assert_eq!(body["from_version"], 37);
-    assert_eq!(body["to_version"], 39);
+    assert_eq!(body["to_version"], 40);
     assert_eq!(body["backup_sha256"], GOLDEN_SCHEMA_37_SHA256);
+    assert_eq!(body["completed_steps"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        dir_file_count(&backup_dir),
+        2,
+        "chained 37->40 must create exactly one backup + .sha256"
+    );
     assert_eq!(body["preflight"]["dangling_edge_endpoints"], 0);
     assert_eq!(body["preflight"]["superseded_edge_endpoints"], 0);
     assert_eq!(body["integrity"]["status"], "clean");
@@ -371,7 +377,7 @@ fn migrate_golden_schema_37_db_json_and_human_and_full_integrity_check() {
         db_human.to_str().unwrap(),
     ]);
     assert_eq!(human_code, 0, "stdout={stdout}\nstderr={stderr}");
-    assert!(stdout.contains("37") && stdout.contains("39"), "stdout={stdout}");
+    assert!(stdout.contains("37") && stdout.contains("40"), "stdout={stdout}");
     assert!(stdout.contains(GOLDEN_SCHEMA_37_SHA256), "stdout={stdout}");
 }
 
@@ -393,8 +399,14 @@ fn migrate_golden_schema_38_db_json_and_human_and_full_integrity_check() {
     assert_eq!(body["verb"], "migrate");
     assert_eq!(body["status"], "ok");
     assert_eq!(body["from_version"], 38);
-    assert_eq!(body["to_version"], 39);
+    assert_eq!(body["to_version"], 40);
     assert_eq!(body["backup_sha256"], GOLDEN_SCHEMA_38_SHA256);
+    assert_eq!(body["completed_steps"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        dir_file_count(&backup_dir),
+        2,
+        "chained 38->40 must create exactly one backup + .sha256"
+    );
     assert_eq!(body["preflight"]["dangling_edge_endpoints"], 0);
     assert_eq!(body["preflight"]["superseded_edge_endpoints"], 0);
     assert_eq!(body["integrity"]["status"], "clean");
@@ -440,7 +452,7 @@ fn migrate_golden_schema_38_db_json_and_human_and_full_integrity_check() {
         db_human.to_str().unwrap(),
     ]);
     assert_eq!(human_code, 0, "stdout={stdout}\nstderr={stderr}");
-    assert!(stdout.contains("38") && stdout.contains("39"), "stdout={stdout}");
+    assert!(stdout.contains("38") && stdout.contains("40"), "stdout={stdout}");
     assert!(stdout.contains(GOLDEN_SCHEMA_38_SHA256), "stdout={stdout}");
 }
 
@@ -529,4 +541,115 @@ fn golden_0832_schema39_fixture_invariants() {
         !path.with_extension("sqlite-wal").exists(),
         "golden fixture must not carry a committed -wal sidecar"
     );
+}
+
+#[test]
+fn migrate_golden_schema_39_plan_allow_current_restore_and_history() {
+    let dir = TempDir::new().unwrap();
+    let db = dir.path().join("golden39.sqlite");
+    fs::copy(golden_schema_39_path(), &db).unwrap();
+    let before_sha = sha256_file(&db);
+    let lock = PathBuf::from(format!("{}.lock", db.display()));
+    assert!(!lock.exists());
+
+    // 1) --plan / --dry-run exits 0, mutates neither DB nor .lock
+    let (plan_code, plan_body) =
+        run_cli_json(&["migrate", "--plan", "--json", db.to_str().unwrap()]);
+    assert_eq!(plan_code, 0, "{plan_body}");
+    assert_eq!(plan_body["mode"], "plan");
+    assert_eq!(plan_body["from_version"], 39);
+    assert_eq!(plan_body["to_version"], 40);
+    assert_eq!(plan_body["steps"].as_array().unwrap().len(), 1);
+    assert_eq!(plan_body["steps"][0]["step_id"], "S40-LEDGER");
+    assert_eq!(plan_body["queued_erasure_requests"], 1);
+    assert_eq!(sha256_file(&db), before_sha);
+    assert!(!lock.exists(), "--plan must not leave .lock behind");
+
+    // 2) Parent-dir collision refused fail-closed with E_MIGRATE_BACKUP_DIR
+    let (coll_code, coll_body) = run_cli_json(&[
+        "migrate",
+        "--backup-dir",
+        dir.path().to_str().unwrap(),
+        "--json",
+        db.to_str().unwrap(),
+    ]);
+    assert_eq!(coll_code, 70, "{coll_body}");
+    assert_eq!(coll_body["code"], "E_MIGRATE_BACKUP_DIR");
+    assert_eq!(sha256_file(&db), before_sha);
+    assert!(!lock.exists(), "backup-dir refusal must clean up created .lock");
+
+    // 3) Real 39 -> 40 upgrade preserves phase='queued' & 0 CANARY_ERASED_PII bytes
+    let backup_dir = dir.path().join("backups");
+    let (code, body) = run_cli_json(&[
+        "migrate",
+        "--backup-dir",
+        backup_dir.to_str().unwrap(),
+        "--json",
+        db.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0, "{body}");
+    assert_eq!(body["status"], "ok");
+    assert_eq!(body["from_version"], 39);
+    assert_eq!(body["to_version"], 40);
+    assert_eq!(body["queued_erasure_requests"], 1);
+    assert_eq!(body["completed_steps"].as_array().unwrap().len(), 1);
+    assert_eq!(body["completed_steps"][0]["step_id"], "S40-LEDGER");
+    assert_eq!(dir_file_count(&backup_dir), 2);
+
+    let upgraded_bytes = fs::read(&db).unwrap();
+    assert!(
+        !upgraded_bytes.windows(b"CANARY_ERASED_PII".len()).any(|w| w == b"CANARY_ERASED_PII"),
+        "CANARY_ERASED_PII must remain absent after 39->40 upgrade"
+    );
+    {
+        let conn = Connection::open(&db).unwrap();
+        let queued: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM _fathomdb_erasure_requests WHERE phase = 'queued'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(queued, 1, "HITL-3: phase='queued' erasure request must survive migrate");
+    }
+
+    // 4) doctor migration-history reports the S40-LEDGER audit row
+    let (hist_code, hist_body) =
+        run_cli_json(&["doctor", "migration-history", "--json", db.to_str().unwrap()]);
+    assert_eq!(hist_code, 0, "{hist_body}");
+    assert_eq!(hist_body["verb"], "migration-history");
+    assert_eq!(hist_body["schema_version"], 40);
+    let entries = hist_body["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["from_version"], 39);
+    assert_eq!(entries[0]["to_version"], 40);
+    assert_eq!(entries[0]["step_id"], "S40-LEDGER");
+    assert_eq!(entries[0]["mode"], "offline_migrate");
+    assert_eq!(entries[0]["backup_sha256"], GOLDEN_SCHEMA_39_SHA256);
+
+    // 5) --allow-current exits 0 with status="already_current"
+    let (cur_code, cur_body) = run_cli_json(&[
+        "migrate",
+        "--backup-dir",
+        backup_dir.to_str().unwrap(),
+        "--allow-current",
+        "--json",
+        db.to_str().unwrap(),
+    ]);
+    assert_eq!(cur_code, 0, "{cur_body}");
+    assert_eq!(cur_body["status"], "already_current");
+
+    // 6) --restore reverts cleanly back to Schema 39 and removes stale sidecars
+    let backup_path = PathBuf::from(body["backup_path"].as_str().unwrap());
+    let (rest_code, rest_body) = run_cli_json(&[
+        "migrate",
+        "--restore",
+        backup_path.to_str().unwrap(),
+        "--json",
+        db.to_str().unwrap(),
+    ]);
+    assert_eq!(rest_code, 0, "{rest_body}");
+    assert_eq!(rest_body["mode"], "restore");
+    assert_eq!(rest_body["restored_schema_version"], 39);
+    assert_eq!(sha256_file(&db), GOLDEN_SCHEMA_39_SHA256);
 }

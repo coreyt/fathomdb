@@ -64,8 +64,8 @@ fn visibility_state(conn: &Connection) -> (i64, String) {
 
 #[test]
 fn step38_schema_version_and_columns_match_contract() {
-    assert_eq!(SCHEMA_VERSION, 39);
-    assert_eq!(MIGRATIONS.len(), 39);
+    assert_eq!(SCHEMA_VERSION, 40);
+    assert_eq!(MIGRATIONS.len(), 40);
     assert!(MIGRATIONS.iter().any(|m| m.step_id == 38));
 
     let conn = Connection::open_in_memory().unwrap();

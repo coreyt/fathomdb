@@ -80,12 +80,13 @@ reported mean
 reported mean::mean_centering_internals_for_test
 reported maintenance_admission
 reported maintenance_admission::callback
+reported migration_runner
+reported migration_runner::tests
 reported open
 reported open::default_embedder_load_error_tests
 reported open::device_policy_open_error_tests
 reported operator
 reported operator::data_plane
-reported operator::data_plane::shared_for_migrate
 reported operator::migrate
 reported pagination
 reported pagination::tests
