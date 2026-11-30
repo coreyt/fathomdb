@@ -10,7 +10,7 @@ status: ACTIVE
 ## Decision
 
 FathomDB 0.8.21 Slice 60 will implement the contract in
-[Nested-Source Projections](../design/nested-source-projections.md): an
+Nested-Source Projections (`../design/nested-source-projections.md`, historical, pruned): an
 application may declare a literal nested member path on `ProjectionSpec`; the
 engine derives its own scalar EAV and property-FTS rows from the canonical node
 body; and the matching exact-attribute and projected-text query surfaces ship

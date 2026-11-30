@@ -1,0 +1,7 @@
+# Cargo-audit configuration (PR-07, 0.8.34 Slice 10)
+[advisories]
+ignore = [
+  # Transitive unmaintained `paste 1.0.15` via tokenizers 0.20/0.23, gemm/pulp
+  # (candle-core-fathomdb 0.13.0), and macro_rules_attribute 0.2.2; 0 CVEs.
+  "RUSTSEC-2024-0436",
+]

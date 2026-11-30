@@ -18,11 +18,11 @@ refuses. It does not make every open a fresh check or promise ongoing runtime
 compatibility. Implementation lands on `dev/0.8.28` only after the requested separate
 Astra-medium implementation review. D50-1/D50-2 remain held; Unit S remains separate.
 
-The current [design and inventory](../plans/0.8.28/features/slice-50/built-in-provider-design.md),
-[requirements/AC](../plans/0.8.28/features/slice-50/built-in-provider-requirements.md)
-and [plan](../plans/0.8.28/features/slice-50/built-in-provider-plan.md) define this
+The current design and inventory (`../plans/0.8.28/features/slice-50/built-in-provider-design.md`, historical, pruned),
+requirements/AC (`../plans/0.8.28/features/slice-50/built-in-provider-requirements.md`, historical, pruned)
+and plan (`../plans/0.8.28/features/slice-50/built-in-provider-plan.md`, historical, pruned) define this
 narrow proposal. Prior Astra reuse/integration reviews are superseded historical
-reviews. A separate [independent Astra-medium review](../plans/0.8.28/features/slice-50/built-in-provider-narrow-review.md)
+reviews. A separate independent Astra-medium review (`../plans/0.8.28/features/slice-50/built-in-provider-narrow-review.md`, historical, pruned)
 returned APPROVE_FOR_OWNER_REVIEW with no P1/P2 findings; owner approval followed at `seq-359`.
 
 Owner approval at `seq-359` supersedes the degraded-open portions of
@@ -150,8 +150,8 @@ No claim that no-provider access repairs dense state or completes dense backlog.
 
 ## Evidence and review gate
 
-Existing [characterization](../experiments/slice50-refusal-baseline/README.md)
-and [fresh-open measurements](../experiments/fresh-open-verification/findings.md)
+Existing characterization (`../experiments/slice50-refusal-baseline/README.md`, historical, pruned)
+and fresh-open measurements (`../experiments/fresh-open-verification/findings.md`, historical, pruned)
 remain historical evidence. The fresh-check cost is not a reason to replace a
 cache the owner explicitly retains. The owner's probability below 3% is a
 qualitative planning assumption, not a measured incident rate. No new measurement

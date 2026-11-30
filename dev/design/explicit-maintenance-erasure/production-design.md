@@ -9,13 +9,13 @@ target_release: 0.8.28 Slice 85
 
 Implements the approved [contract](contract.md). No immediate revocation or
 physical deadline is introduced. Requirements and test mapping are in the
-[Slice 85 plan](../../plans/0.8.28/features/slice-85/plan.md).
+Slice 85 plan (`../../plans/0.8.28/features/slice-85/plan.md`, historical, pruned).
 
 ## Preimplementation reconciliation at `db1fdb6dc`
 
 These seven facts record the baseline reviewed before product code. Current
 implementation and qualification are complete at `a2fb4a647`; see the
-[slice status](../../plans/0.8.28/features/slice-85/status.md).
+slice status (`../../plans/0.8.28/features/slice-85/status.md`, historical, pruned).
 
 1. Draft baseline `0db97db08` gained only Slice 85 preparation at `db1fdb6dc`;
    retained product is still Slice 83 plus accepted fixes after rejected 84/84b.

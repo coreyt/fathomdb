@@ -14,6 +14,8 @@ const GOLDEN_SCHEMA_37_SHA256: &str =
     "59d56eabb9a6e817168c5c540b4bb2ec6eb7f741fb24a72c7617df4aa5004548";
 const GOLDEN_SCHEMA_38_SHA256: &str =
     "e0a078bde37ec3e973bba8b03c9bfb7c42505b16da1b038ca946fb08332c8036";
+const GOLDEN_SCHEMA_39_SHA256: &str =
+    "b3862bdd46b417c854364a006bf45e100376fa295d36c11d852cb4d8827b5987";
 
 fn golden_schema_37_path() -> PathBuf {
     if let Some(path) =
@@ -33,6 +35,16 @@ fn golden_schema_38_path() -> PathBuf {
     }
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../../dev/fixtures/golden-0.8.31-schema38.sqlite")
+}
+
+fn golden_schema_39_path() -> PathBuf {
+    if let Some(path) =
+        std::env::var_os("FATHOMDB_GOLDEN_SCHEMA_39_PATH").filter(|value| !value.is_empty())
+    {
+        return PathBuf::from(path);
+    }
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../../dev/fixtures/golden-0.8.32-schema39.sqlite")
 }
 
 fn sha256_file(path: &Path) -> String {
@@ -430,4 +442,91 @@ fn migrate_golden_schema_38_db_json_and_human_and_full_integrity_check() {
     assert_eq!(human_code, 0, "stdout={stdout}\nstderr={stderr}");
     assert!(stdout.contains("38") && stdout.contains("39"), "stdout={stdout}");
     assert!(stdout.contains(GOLDEN_SCHEMA_38_SHA256), "stdout={stdout}");
+}
+
+#[test]
+fn golden_0832_schema39_fixture_invariants() {
+    let path = golden_schema_39_path();
+    let bytes = fs::read(&path)
+        .unwrap_or_else(|err| panic!("read golden schema-39 fixture {}: {err}", path.display()));
+    assert!(bytes.len() <= 1_572_864, "golden-0.8.32-schema39.sqlite exceeds 1.5 MiB");
+    assert_eq!(sha256_file(&path), GOLDEN_SCHEMA_39_SHA256, "golden schema-39 checksum mismatch");
+    assert!(
+        !bytes.windows(b"CANARY_ERASED_PII".len()).any(|w| w == b"CANARY_ERASED_PII"),
+        "CANARY_ERASED_PII must be absent from raw golden-0.8.32-schema39.sqlite bytes"
+    );
+
+    let dir = TempDir::new().unwrap();
+    let copy = dir.path().join("golden39.sqlite");
+    fs::copy(&path, &copy).unwrap();
+    let conn = Connection::open(&copy).unwrap();
+    let uv: u32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+    assert_eq!(uv, 39);
+    let fts_san_raw: String = conn
+        .query_row(
+            "SELECT value FROM _fathomdb_open_state WHERE key = '_fathomdb_fts_sanitation'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let fts_san: serde_json::Value = serde_json::from_str(&fts_san_raw).unwrap();
+    assert_eq!(
+        fts_san.get("phase").and_then(|v| v.as_str()),
+        Some("clean"),
+        "golden-0.8.32-schema39.sqlite must have clean FTS sanitation so Slice 20+ upgrades do not trip PendingErasure: {fts_san_raw}"
+    );
+    let queued: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM _fathomdb_erasure_requests WHERE phase = 'queued'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(queued, 1);
+    let completed: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM _fathomdb_erasure_requests WHERE phase = 'complete'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(completed >= 1);
+    let scopes: i64 = conn
+        .query_row("SELECT count(DISTINCT scope) FROM canonical_nodes", [], |r| r.get(0))
+        .unwrap();
+    assert!(scopes >= 2, "expected multi-scope nodes");
+    let superseded: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM canonical_nodes WHERE superseded_at IS NOT NULL",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(superseded >= 1, "expected at least 1 superseded node");
+    for table in [
+        "canonical_nodes",
+        "canonical_edges",
+        "canonical_attributes",
+        "canonical_property_values",
+        "_fathomdb_source_versions",
+        "_fathomdb_source_links",
+        "_fathomdb_source_dependencies",
+        "_fathomdb_vector_kinds",
+        "_fathomdb_vector_rows",
+        "_fathomdb_vector_spans",
+        "_fathomdb_projection_registry",
+        "_fathomdb_projection_state",
+        "search_index_edges",
+        "operational_collections",
+        "operational_state",
+        "operational_mutations",
+    ] {
+        let count: i64 =
+            conn.query_row(&format!("SELECT count(*) FROM \"{table}\""), [], |r| r.get(0)).unwrap();
+        assert!(count >= 1, "expected >= 1 row in {table} for SM-AC-10 coverage, got {count}");
+    }
+    assert!(
+        !path.with_extension("sqlite-wal").exists(),
+        "golden fixture must not carry a committed -wal sidecar"
+    );
 }

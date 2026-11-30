@@ -11,7 +11,7 @@ status: accepted
 
 Accepted for Slice 110 implementation after the independent high-effort
 design reviews recorded in
-[`design-review.md`](../plans/0.8.27/features/slice-110/design-review.md).
+`../plans/0.8.27/features/slice-110/design-review.md` (historical, pruned).
 
 ## Context
 

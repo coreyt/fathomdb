@@ -135,6 +135,8 @@ governed search_api
 governed search_types
 reported unit_tests
 reported unit_tests::provider_admission_tests
+reported unit_tests::runtime_path_and_reader_tests
+reported unit_tests::write_and_visibility_tests
 reported unit_tests::slice20_fix1_tests
 reported unit_tests::slice20_open_hook_tests
 reported unit_tests::slice90_close_review_tests
@@ -277,7 +279,7 @@ unparsed-macro evidence::tests <module> proptest 174c5b885c19479e
 unparsed-macro frozen_read::tests <module> proptest 81ed53be41c8e4d9
 unparsed-macro pagination::tests <module> proptest b18a9c1d1a2ce7f9
 unparsed-macro properties::tests <module> proptest 717aea22ff638526
-unparsed-macro root::tests <module> proptest 63b596e64e50b5bf
+unparsed-macro unit_tests::write_and_visibility_tests <module> proptest 63b596e64e50b5bf
 unparsed-macro unit_tests::visibility_coalescing_tests <module> proptest::proptest e248e1679fc0f020
 
 reported slice30_observer

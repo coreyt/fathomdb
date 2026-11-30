@@ -26,7 +26,7 @@ canonical-identity work is detailed:
    point-in-time validity are not re-engineered in a later release?
 
 Gap labels (G0, G9, G10, G11, …) are defined in
-[`dev/design/0.8.0-agent-memory-fit.md`](../design/0.8.0-agent-memory-fit.md) §4 and §8c.
+`../design/0.8.0-agent-memory-fit.md` (historical, pruned) §4 and §8c.
 
 ## Context
 

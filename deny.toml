@@ -4,6 +4,40 @@ targets = []
 [advisories]
 version = 2
 yanked = "deny"
+ignore = [
+  # Transitive unmaintained `paste 1.0.15` via tokenizers 0.20/0.23, gemm/pulp
+  # (candle-core-fathomdb 0.13.0), and macro_rules_attribute 0.2.2; 0 CVEs.
+  "RUSTSEC-2024-0436",
+]
 
 [licenses]
-allow = ["Apache-2.0", "MIT", "Unicode-3.0"]
+version = 2
+allow = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "CDLA-Permissive-2.0",
+  "ISC",
+  "MIT",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Zlib",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+# `Cargo.toml` declares `file:///home/coreyt/projects/fathomdb-forks/{cudarc,candle-fathomdb}`
+# (redirected to the GitHub mirrors via `.cargo/config.toml` `[source]`). `cargo-deny` 0.22's
+# `allow-git` matcher does not match hostless `git+file:///` lockfile URLs, so `unknown-git`
+# is `"warn"` until those fork URLs migrate directly to `https://github.com/coreyt/...`.
+unknown-git = "warn"
+allow-git = [
+  "https://github.com/coreyt/cudarc.git",
+  "https://github.com/coreyt/candle-fathomdb.git",
+]

@@ -7,10 +7,10 @@ target_release: 0.8.28 Slice 95
 
 # Owned transactional visibility coalescing
 
-The committed [Slice 95 requirements](../plans/0.8.28/features/slice-95/plan.md#ci16-production-repair-after-recovered-evidence)
+The committed Slice 95 requirements (`../plans/0.8.28/features/slice-95/plan.md`, historical, pruned)
 authorize format 37 and this mechanism. This technical record does not declare a
 new HITL ruling. It succeeds the connection-wide suppression mechanism of
-[Slice 71 phase 3](../plans/0.8.25/features/slice-71/write-regression-subplan.md#phase-3--select-and-independently-review-the-correction),
+Slice 71 phase 3 (`../plans/0.8.25/features/slice-71/write-regression-subplan.md`, historical, pruned),
 and advances the current-only boundary in
 [explicit erasure maintenance](ADR-0.8.28-explicit-erasure-maintenance.md).
 The [frozen-read contract](ADR-0.8.25-frozen-pagination-and-operational-state.md),
@@ -30,7 +30,7 @@ trigger definitions unusable to ordinary external SQLite clients. The selected
 transaction-owned persisted marker gates only the 57 visibility triggers and
 keeps the authenticated vector DELETE cleanup active. It requires one additive
 layout field and explicit outer-writer admission, rather than decoded-data caches
-or a new writer architecture. The [qualification history](../plans/0.8.28/features/slice-95/qualification.md#ac011-before-and-after-the-repairs)
+or a new writer architecture. The qualification history (`../plans/0.8.28/features/slice-95/qualification.md`, historical, pruned)
 records all passing and failing measurements; separate runs do not establish an
 exact causal speedup. WAL/NORMAL and all numerical acceptance limits stay fixed.
 

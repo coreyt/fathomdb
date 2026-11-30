@@ -31,7 +31,7 @@ retrieval-quality, and evidence-sufficiency benchmarks in `docs/benchmarks/`.
     confidence intervals.
   - **Deferred**: new ANN/backend qualification (post-1.0 / 2.x).
 - **Standing tripwires**
-  (overflow-chunking-reevaluation.md):
+  ([vector-scaling-chunking-and-index-hold-note.md](../../notes/production-readiness/vector-scaling-chunking-and-index-hold-note.md)):
   Track 1 and Track 2 answer-level evaluations will directly observe whether
   tripwire `T1` (answer-level loss traced to evidence past the 512-wordpiece
   cut) fires; if it fires, record the finding and schedule a separate

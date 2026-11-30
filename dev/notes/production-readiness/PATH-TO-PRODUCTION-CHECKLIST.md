@@ -106,11 +106,11 @@ Living engineering checklist derived from the independent competitive rubric ([R
   - **Verification:** Post-publish smoke tests install and execute prebuilt CLI and MCP artifacts on clean runners.
 
 - [ ] **PR-11 — Vector Scale Curve (10k/100k/250k/500k), `< 100 ms` Forecast, Engine Vector Scaling & Evidence-Gated Chunking** `[D5, D4, HG-8]` *(Roadmap: Needs discussion before planning — see `vector-scaling-chunking-and-index-hold-note.md`)*
-  - **Gap:** Brute-force `sqlite-vec` hits ~147 ms p50 @ 100k and ~1.5–2.3 s @ 1M (prior 1M run hit disk limits); upstream SQLite core will not ship ANN and `sqlite-vec` remains flat/brute-force. Overflow chunking is parked behind `dev/design/overflow-chunking-reevaluation.md` tripwires (T1–T3) because prior pooled hybrid recall was flat while scan cost multiplied.
+  - **Gap:** Brute-force `sqlite-vec` hits ~147 ms p50 @ 100k and ~1.5–2.3 s @ 1M (prior 1M run hit disk limits); upstream SQLite core will not ship ANN and `sqlite-vec` remains flat/brute-force. Overflow chunking is parked behind [vector-scaling-chunking-and-index-hold-note.md](vector-scaling-chunking-and-index-hold-note.md) tripwires (T1–T3; archived at `2b750478b^:dev/design/overflow-chunking-reevaluation.md`) because prior pooled hybrid recall was flat while scan cost multiplied.
   - **Acceptance:**
-    1. Run controlled latency/disk/RSS benchmarks at **10k, 100k, 250k, and 500k** vectors (sized to stay within local disk budget) and fit the empirical scaling curve to forecast the exact `< 100 ms` crossing point + run E1 overhead attribution (`dev/design/1-2M-chunk-scaling-DECISION-BRIEF.md`).
+    1. Run controlled latency/disk/RSS benchmarks at **10k, 100k, 250k, and 500k** vectors (sized to stay within local disk budget) and fit the empirical scaling curve to forecast the exact `< 100 ms` crossing point + run E1 overhead attribution (`2b750478b^:dev/design/1-2M-chunk-scaling-DECISION-BRIEF.md`).
     2. Decide and implement FathomDB-owned vector acceleration: fast packed/SIMD exact-scan kernel (Path A, targeting `< 100 ms` into 1–2M) and/or engine-owned ANN (IVF/DiskANN/HNSW) for >=500k–1M+ scale with `>= 0.90` recall@10 under filters.
-    3. **Do NOT implement chunked embedding until evidence justifies it:** design a properly powered long-document/paraphrase answer-level test set (evaluating T1–T3 in `overflow-chunking-reevaluation.md`) to prove where hybrid/answer quality actually improves enough to pay for chunk overhead.
+    3. **Do NOT implement chunked embedding until evidence justifies it:** design a properly powered long-document/paraphrase answer-level test set (evaluating T1–T3 in [vector-scaling-chunking-and-index-hold-note.md](vector-scaling-chunking-and-index-hold-note.md)) to prove where hybrid/answer quality actually improves enough to pay for chunk overhead.
   - **Verification:** Committed 10k/100k/250k/500k benchmark receipts + `< 100 ms` forecast + E1 attribution report before selecting kernel vs ANN; chunking gated on T1/T3 evidence.
 
 - [ ] **PR-12 — Eliminate Remaining RAM / GPU Resource Cliffs** `[D5, HG-7]`
@@ -180,8 +180,8 @@ Can be tackled opportunistically in any upcoming slice:
 - [ ] **QW-05:** Add `Error::is_retryable()` / failure-category helper across Rust SDK, Python, and TypeScript `[D8]`.
 - [ ] **QW-06:** Stream SHA-256 hashing in `Engine::safe_export` (`operator.rs:290`) instead of `std::fs::read(out)` `[D6, D5]`.
 - [ ] **QW-07:** Align `open_runtime_connection` `PRAGMA synchronous` explicitly with writer connection (`connection_runtime.rs:204-223`) `[D1]`.
-- [ ] **QW-08:** Move `docs/operations/worktree-consolidation.md` out of public `docs/operations/` into `dev/` `[D9]`.
-- [ ] **QW-09:** Resolve or classify the 71 unknown legacy `gitleaks` history advisory records (`slice-80/status.md:55-59`) `[D10]`.
+- [x] **QW-08:** Move `docs/operations/worktree-consolidation.md` out of public `docs/operations/` into `dev/tools/` (`0.8.34` Slice 10) `[D9]`.
+- [x] **QW-09:** Resolve or classify the 71 unknown legacy `gitleaks` history advisory records (`0.8.31` Slice 10, `3c4b84439` `P7-10`) `[D10]`.
 
 ---
 

@@ -36,14 +36,14 @@ question, now informed by the follow-up evidence, not a new optimization gate.
 
 | Slice | Authoritative records | Retained result |
 | --- | --- | --- |
-| 81 | [Status](../plans/0.8.28/features/slice-81/status.md), [results](../experiments/erasure-availability/RESULTS.md), [native receipt](../experiments/erasure-availability/native-benchmark.json) | Bounded POC, immutable negative/incomplete outcomes and test-only seam |
-| 82 | [Status and timings](../plans/0.8.28/features/slice-82/status.md), [production design](../plans/0.8.28/features/slice-82/design.md) | Durable production erasure and native cost repair; code head ab046b216 |
-| 83 | [Status and service accounting](../plans/0.8.28/features/slice-83/status.md), [design](../plans/0.8.28/features/slice-83/design.md), [ADR](../adr/ADR-0.8.28-resumable-physical-cleanup.md) | Resumability and scoped safety; final source af84f12f8, closeout dcf48f28e |
-| 84 | [Status](../plans/0.8.28/features/slice-84/status.md), [evaluated design/research](../plans/0.8.28/features/slice-84/design.md) | All 54 cells completed; scheduling candidate rejected |
-| 84b | [Status](../plans/0.8.28/features/slice-84b/status.md), [evaluated design](../plans/0.8.28/features/slice-84b/design.md) | Eight-cell screen failed; candidate 1e9c6d584 removed at 426d22782; closeout cd12e5e36 |
+| 81 | Status (`../plans/0.8.28/features/slice-81/status.md`, historical, pruned), results (`../experiments/erasure-availability/RESULTS.md`, historical, pruned), native receipt (`../experiments/erasure-availability/native-benchmark.json`, historical, pruned) | Bounded POC, immutable negative/incomplete outcomes and test-only seam |
+| 82 | Status and timings (`../plans/0.8.28/features/slice-82/status.md`, historical, pruned), production design (`../plans/0.8.28/features/slice-82/design.md`, historical, pruned) | Durable production erasure and native cost repair; code head ab046b216 |
+| 83 | Status and service accounting (`../plans/0.8.28/features/slice-83/status.md`, historical, pruned), design (`../plans/0.8.28/features/slice-83/design.md`, historical, pruned), [ADR](../adr/ADR-0.8.28-resumable-physical-cleanup.md) | Resumability and scoped safety; final source af84f12f8, closeout dcf48f28e |
+| 84 | Status (`../plans/0.8.28/features/slice-84/status.md`, historical, pruned), evaluated design/research (`../plans/0.8.28/features/slice-84/design.md`, historical, pruned) | All 54 cells completed; scheduling candidate rejected |
+| 84b | Status (`../plans/0.8.28/features/slice-84b/status.md`, historical, pruned), evaluated design (`../plans/0.8.28/features/slice-84b/design.md`, historical, pruned) | Eight-cell screen failed; candidate 1e9c6d584 removed at 426d22782; closeout cd12e5e36 |
 
 These sources retain exact commits, manifests, raw locators, review and test
-commands. The [experiment package](../experiments/erasure-availability/README.md)
+commands. The experiment package (`../experiments/erasure-availability/README.md`, historical, pruned)
 retains reusable tools; large raw event streams and databases are local artifacts,
 not embedded in this synthesis. Source hashes identify different experiments;
 rows below must not be pooled as one statistical distribution.
@@ -213,7 +213,7 @@ certification/scheduler optimization: no automatic 84c, new campaign, proof cach
 or wider index/accounting program. Reopening that work requires a concrete need,
 separately reviewed scope and new authorization.
 
-The next proposal is [explicit maintenance erasure](../design/explicit-maintenance-erasure/README.md),
+The next proposal is explicit maintenance erasure (`../design/explicit-maintenance-erasure/README.md`, historical, pruned),
 not a claim of faster background cleanup. Its approval must decide accepted versus
 logically excluded versus physically complete, who grants disruption, durable
 blockers and reopen behavior, existing erase/purge compatibility and exact scope.
@@ -224,7 +224,7 @@ itself changes no shipped API, contract or ladder.
 ## Subsequent contract approval — 2026-11-04
 
 After this synthesis and Astra review, HITL approved the explicit-maintenance
-contract and assigned [Slice 85](../plans/0.8.28/features/slice-85/plan.md) to
+contract and assigned Slice 85 (`../plans/0.8.28/features/slice-85/plan.md`, historical, pruned) to
 implement it separately. This resolves the original end-of-83 decision without
 changing the historical findings above. No timing guarantee or immediate logical
 revocation was approved; rejected optimizations remain set aside.

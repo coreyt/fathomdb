@@ -50,7 +50,7 @@ queue solely because the database rows are gone.
 ## Slice 82 extension (0.8.28)
 
 The owner-approved CH1 Phase 1 and its Astra-reviewed
-[production design](../plans/0.8.28/features/slice-82/design.md) extend the same
+production design (`../plans/0.8.28/features/slice-82/design.md`, historical, pruned) extend the same
 native physical-debt boundary to erasures without registered dependents and to
 retained FTS terms in admitted current-format stores. A versioned root journal
 and a separate sanitation state use the existing open-state table; no schema

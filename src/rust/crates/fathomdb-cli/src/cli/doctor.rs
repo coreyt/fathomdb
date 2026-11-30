@@ -1,0 +1,198 @@
+use fathomdb::{
+    inspect_data_plane_integrity, CheckIntegrityOpts, DataPlaneIntegrityCheckV1,
+    DataPlaneIntegrityRequestV1,
+};
+use serde_json::json;
+
+use super::args::{effective_dump_limit, DoctorCommand};
+use super::doctor_gpu::{
+    run_doctor_cuda_allocator, run_doctor_cuda_libraries, run_doctor_gpu, run_doctor_platform,
+    run_doctor_reranker_gpu, run_doctor_warm_cache,
+};
+use super::output::{
+    data_plane_integrity_outcome, dump_profile_report_json, dump_row_counts_report_json,
+    dump_schema_report_json, emit_data_plane_integrity_error,
+    emit_data_plane_integrity_error_fields, integrity_report_with_erasures,
+    orphan_provenance_report_json, recompute_mean_report_json, run_doctor_verb,
+    run_doctor_verb_with_error_outcome, safe_export_json, trace_report_json,
+    verify_embedder_report_json,
+};
+use crate::{outcome_to_exit_code, CliOutcome};
+
+pub(crate) fn run_doctor(cmd: DoctorCommand) -> i32 {
+    match cmd {
+        DoctorCommand::Gpu(args) => run_doctor_gpu(args),
+        DoctorCommand::Platform(args) => run_doctor_platform(args),
+        DoctorCommand::RerankerGpu(args) => run_doctor_reranker_gpu(args),
+        DoctorCommand::CudaAllocator(args) => run_doctor_cuda_allocator(args),
+        DoctorCommand::CudaLibraries(args) => run_doctor_cuda_libraries(args),
+        DoctorCommand::CheckIntegrity(args) => {
+            let opts = CheckIntegrityOpts {
+                quick: args.quick,
+                full: args.full,
+                round_trip: args.round_trip,
+            };
+            run_doctor_verb(&args.db_path, "check-integrity", |e| {
+                let report = e.check_integrity(opts)?;
+                let pending = e.pending_erasures()?;
+                Ok(integrity_report_with_erasures(&report, &pending, &args.db_path, e.path()))
+            })
+        }
+        DoctorCommand::DataPlaneIntegrity(args) => {
+            let checks = if args.checks.is_empty() {
+                None
+            } else {
+                let mut parsed = Vec::with_capacity(args.checks.len());
+                for (index, check) in args.checks.iter().enumerate() {
+                    parsed.push(match check.as_str() {
+                        "dependency_chain" => DataPlaneIntegrityCheckV1::DependencyChain,
+                        "active_searchable_orphans" => {
+                            DataPlaneIntegrityCheckV1::ActiveSearchableOrphans
+                        }
+                        "projection_generation" => DataPlaneIntegrityCheckV1::ProjectionGeneration,
+                        "mutation_readiness" => DataPlaneIntegrityCheckV1::MutationReadiness,
+                        "edge_endpoint_integrity" => {
+                            DataPlaneIntegrityCheckV1::EdgeEndpointIntegrity
+                        }
+                        _ => {
+                            return emit_data_plane_integrity_error_fields(
+                                "integrity_check_invalid",
+                                &format!("/checks/{index}"),
+                                CliOutcome::Unrecoverable,
+                            );
+                        }
+                    });
+                }
+                Some(parsed)
+            };
+            let request_result = match checks {
+                Some(checks) => {
+                    DataPlaneIntegrityRequestV1::new(checks, args.max_work_units, args.max_findings)
+                }
+                None => DataPlaneIntegrityRequestV1::all(args.max_work_units, args.max_findings),
+            };
+            let request = match request_result {
+                Ok(request) => request,
+                Err(error) => {
+                    return emit_data_plane_integrity_error_fields(
+                        error.reason.as_str(),
+                        &error.field_path,
+                        CliOutcome::Unrecoverable,
+                    );
+                }
+            };
+            match inspect_data_plane_integrity(&args.db_path, request) {
+                Ok(report) => {
+                    let (value, outcome) = data_plane_integrity_outcome(report);
+                    println!("{value}");
+                    outcome_to_exit_code(outcome)
+                }
+                Err(error) => emit_data_plane_integrity_error(&error),
+            }
+        }
+        DoctorCommand::SafeExport(args) => {
+            let manifest = args.manifest.clone().unwrap_or_else(|| {
+                let mut p = args.out.clone();
+                let name = p
+                    .file_name()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "export".to_string());
+                p.set_file_name(format!("{name}.manifest.json"));
+                p
+            });
+            run_doctor_verb_with_error_outcome(
+                &args.db_path,
+                "safe-export",
+                CliOutcome::ExportFailure,
+                |e| {
+                    e.safe_export(&args.out, &manifest)
+                        .map(|r| (safe_export_json(&r), CliOutcome::Clean))
+                },
+            )
+        }
+        DoctorCommand::Trace(args) => run_doctor_verb(&args.db_path, "trace", |e| {
+            e.trace_source_ref(&args.source_ref).map(|r| (trace_report_json(&r), CliOutcome::Clean))
+        }),
+        DoctorCommand::VerifyEmbedder(args) => {
+            let identity = args.identity.clone();
+            let dimension = args.dimension;
+            run_doctor_verb(&args.db_path, "verify-embedder", |e| {
+                e.verify_embedder(&identity, dimension)
+                    .map(|r| (verify_embedder_report_json(&r), CliOutcome::Clean))
+            })
+        }
+        DoctorCommand::DumpSchema(args) => run_doctor_verb(&args.db_path, "dump-schema", |e| {
+            e.dump_schema().map(|r| (dump_schema_report_json(&r), CliOutcome::Clean))
+        }),
+        DoctorCommand::DumpRowCounts(args) => {
+            run_doctor_verb(&args.db_path, "dump-row-counts", |e| {
+                e.dump_row_counts().map(|r| (dump_row_counts_report_json(&r), CliOutcome::Clean))
+            })
+        }
+        DoctorCommand::DumpProfile(args) => run_doctor_verb(&args.db_path, "dump-profile", |e| {
+            e.dump_profile().map(|r| (dump_profile_report_json(&r), CliOutcome::Clean))
+        }),
+        DoctorCommand::OrphanProvenance(args) => {
+            run_doctor_verb(&args.db_path, "orphan-provenance", |e| {
+                e.orphan_provenance().map(|r| {
+                    // An un-erasable row is actionable non-clean state: the
+                    // database holds content no erasure request can reach.
+                    // Everything else (including `_legacy:` rows, which ARE
+                    // erasable through the operator seam) is merely reported.
+                    let outcome = if r.unerasable_rows > 0 {
+                        CliOutcome::Findings
+                    } else {
+                        CliOutcome::Clean
+                    };
+                    (orphan_provenance_report_json(&r), outcome)
+                })
+            })
+        }
+        DoctorCommand::WarmCache(args) => run_doctor_warm_cache(args),
+        DoctorCommand::RecomputeMean(args) => {
+            run_doctor_verb(&args.db_path, "recompute-mean", |e| {
+                e.recompute_mean().map(|r| (recompute_mean_report_json(&r), CliOutcome::Clean))
+            })
+        }
+        DoctorCommand::DumpMutations(args) => {
+            let limit = effective_dump_limit(args.limit);
+            run_doctor_verb(&args.db_path, "dump-mutations", |e| {
+                // Read over the EXISTING Slice-30 seam (Slice-33 index-driven).
+                // The rows are serialized INLINE below so `OpStoreRow` is never
+                // named / re-exported — the facade public-type set is untouched.
+                e.read_mutations(&args.collection, args.after_id, limit).map(|rows| {
+                    let row_values = rows
+                        .iter()
+                        .map(|r| {
+                            json!({
+                                "id": r.id,
+                                "collection": r.collection,
+                                "record_key": r.record_key,
+                                "op_kind": r.op_kind,
+                                "payload": r.payload,
+                                "schema_id": r.schema_id,
+                                "write_cursor": r.write_cursor,
+                            })
+                        })
+                        .collect::<Vec<_>>();
+                    // `next_after_id` = the last row's id iff a full page was
+                    // returned (more rows may follow); else null (the log is
+                    // exhausted at this cursor). The engine cursor is exclusive,
+                    // so resuming with `--after-id <next_after_id>` never overlaps.
+                    let next_after_id =
+                        if rows.len() == limit { rows.last().map(|r| r.id) } else { None };
+                    let body = json!({
+                        "verb": "dump-mutations",
+                        "collection": args.collection,
+                        "after_id": args.after_id,
+                        "limit": limit,
+                        "count": row_values.len(),
+                        "rows": row_values,
+                        "next_after_id": next_after_id,
+                    });
+                    (body, CliOutcome::Clean)
+                })
+            })
+        }
+    }
+}

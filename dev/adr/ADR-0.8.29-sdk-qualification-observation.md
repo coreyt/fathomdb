@@ -49,7 +49,7 @@ model/GPU execution, measurements, publication or whole-slice clearance.
 
 Accepted after independent Astra review of the material seam at906667b72.
 This narrow extension adds one catalog entry; the original Slice30 contract
-above remains unchanged. The reviewed [D seam design](../plans/0.8.29/features/slice-130/design.md#d-observational-seam-proposal)
+above remains unchanged. The reviewed D seam design (`../plans/0.8.29/features/slice-130/design.md`, historical, pruned)
 and [exact binding-support contract](../interfaces/rust.md#private-cuda-pool-observation)
 define its passive scope.
 The additional catalog entry is static SDK

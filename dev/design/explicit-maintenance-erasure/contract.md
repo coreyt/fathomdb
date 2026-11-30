@@ -10,11 +10,11 @@ target_release: 0.8.28 Slice 85
 This contract answers the original end-of-Slice-83 guarantee/API question using
 [completed findings](../../notes/erasure-optimization-sequence-findings.md).
 HITL approved this contract on 2026-11-04 and assigned implementation to
-[Slice 85](../../plans/0.8.28/features/slice-85/plan.md). Concrete design, accepted
+Slice 85 (`../../plans/0.8.28/features/slice-85/plan.md`, historical, pruned). Concrete design, accepted
 successor ADR, implementation and independent qualification are complete at
-`a2fb4a647`; [status](../../plans/0.8.28/features/slice-85/status.md) records
+`a2fb4a647`; status (`../../plans/0.8.28/features/slice-85/status.md`, historical, pruned) records
 measured costs, actual verification provenance and platform/CI limits.
-The [implementation outline](implementation-plan.md) lists design/test gates.
+The implementation outline (`implementation-plan.md`, historical, pruned) lists design/test gates.
 
 ## Approved decision
 

@@ -6,7 +6,6 @@ status: PROPOSED
 blast_radius: local Git worktrees, refs, and operator archives only; no product API or remote mutation
 refs:
   - dev/design/worktree-branch-consolidation.md
-  - dev/design/orchestration.md
 ---
 
 # Worktree and Branch Consolidator — implementation design
@@ -157,8 +156,8 @@ the repository identity, exact owner-map SHA-256, reviewer identity,
 later stage cannot replace it with a review of different ownership evidence.
 
 For a reviewed unused local head that is not a baseline ancestor, the v2
-manifest may bind one proof from
-`dev/design/worktree-consolidator-retirement-proofs-design.md`. Proof evidence
+manifest may bind one proof from the archived retirement-proofs design
+(`2b750478b^:dev/design/worktree-consolidator-retirement-proofs-design.md`). Proof evidence
 and its independent approval are direct children of the evidence directory.
 The manifest and dry-run receipt bind both hashes, and dry run/consolidation
 recompute the relation. These proofs establish redundancy only; they do not

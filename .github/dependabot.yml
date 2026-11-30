@@ -14,21 +14,14 @@ version: 2
 #   - dev/research/**, data/corpus-data/** requirements*.txt  (eval/corpus fetch artifacts).
 #   - dev/release/fixtures/cargo-skew/**  (intentional mock crates for release-skew tests).
 #
-# Dependabot PR creation is PAUSED by the five `open-pull-requests-limit: 0`
-# entries below. Restore automatic updates in a dedicated dependency-maintenance
-# change by removing them.
-#
-# Originally paused for the v0.8.20 registry recovery. That recovery COMPLETED
-# (v0.8.20 is published; steward ledger seq-239), so the pause no longer rests
-# on its original reason. It was carried onto `main` on 2026-08-04 by explicit
-# HITL decision, as a standing posture rather than a recovery measure.
-#
-# ⚠ WHAT THIS COSTS. Pausing PR creation removes the automated pull requests
-# that would otherwise surface upgrades. The 2026-09-02 local shipped-tree
-# checks (`cargo audit`, root `npm audit --offline`, and `src/ts` npm audit)
-# report zero known advisories, but they do not replace future registry-backed
-# review. While the pause stands, dependency advisories must be tracked and
-# remediated manually.
+# Dependabot VERSION-UPDATE PR creation is intentionally disabled via
+# `open-pull-requests-limit: 0` across all five shipped manifests (HITL-6,
+# 2026-11-30). In GitHub Dependabot v2, `open-pull-requests-limit: 0` disables
+# version updates only; Dependabot security updates are controlled independently
+# by GitHub repository settings (Code security -> Dependabot alerts & Dependabot
+# security updates) and paired with `.github/workflows/security-audit.yml`
+# (weekly scheduled + PR advisory `cargo deny`, `cargo audit`, `npm audit`, and
+# `pip-audit`).
 updates:
   - package-ecosystem: "pip"
     directory: "/src/python"

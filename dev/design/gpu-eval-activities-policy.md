@@ -10,7 +10,7 @@ status: ACTIVE
 > document remains the internal eval-allocation policy only. Current product
 > embedding configuration, initialization, fallback, diagnostics, and artifact
 > semantics are owned by
-> [`0.8.23-slice-70-dual-runtime-device-policy.md`](0.8.23-slice-70-dual-runtime-device-policy.md).
+> `0.8.23-slice-70-dual-runtime-device-policy.md` (historical, pruned).
 
 ## Rule
 

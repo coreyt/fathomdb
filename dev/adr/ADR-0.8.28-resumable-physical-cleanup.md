@@ -13,7 +13,7 @@ supersedes: ADR-0.8.25-dependency-lifecycle-closure.md and ADR-0.8.27-offline-ph
 Owner-authorized CH1 Phase 2 requires useful unrelated service while physical
 cleanup remains owed. Slice 82 repaired the native scan cost; splitting atomic
 canonical deletion is not justified by that evidence. The reviewed
-[Slice 83 design](../plans/0.8.28/features/slice-83/design.md) records the bounded
+Slice 83 design (`../plans/0.8.28/features/slice-83/design.md`, historical, pruned) records the bounded
 admission envelope and qualification obligations.
 
 ## Decision

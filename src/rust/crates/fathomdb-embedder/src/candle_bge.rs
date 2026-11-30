@@ -989,11 +989,11 @@ mod tests {
     fn overflow_chunking_embedder_tripwire() {
         assert_eq!(
             DEFAULT_EMBEDDER_NAME, "fathomdb-bge-small-en-v1.5",
-            "Re-evaluate dev/design/overflow-chunking-reevaluation.md: DEFAULT_EMBEDDER_NAME"
+            "Re-evaluate dev/notes/production-readiness/vector-scaling-chunking-and-index-hold-note.md: DEFAULT_EMBEDDER_NAME"
         );
         assert_eq!(
             MAX_SEQUENCE_TOKENS, 512,
-            "Re-evaluate dev/design/overflow-chunking-reevaluation.md: MAX_SEQUENCE_TOKENS"
+            "Re-evaluate dev/notes/production-readiness/vector-scaling-chunking-and-index-hold-note.md: MAX_SEQUENCE_TOKENS"
         );
     }
 }

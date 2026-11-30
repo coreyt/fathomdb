@@ -35,7 +35,9 @@ or schema version:
    `FTS5_VIRTUAL_TABLES`, `BUILTIN_NON_VISIBILITY_TRIGGERS`, and single-source
    `TABLE_MANIFEST` (`36` tables: `31` regular + `5` virtual; `20`
    visibility-trigger tables / `60` triggers) in
-   `src/rust/crates/fathomdb-schema/src/lib.rs` (additive-only when staying on
+   `src/rust/crates/fathomdb-schema/src/lib.rs` and
+   `src/rust/crates/fathomdb-schema/src/schema/{manifest,migrations,triggers}.rs`
+   (additive-only when staying on
    the same schema version; never write `INSERT...SELECT` data migrations in
    managed-vec releases — enforced by `scripts/agent-lint-migrations.sh`). Keep
    `src/rust/crates/fathomdb-schema/tests/step39_scope_schema.rs`,
@@ -63,7 +65,7 @@ or schema version:
    - `ReadSurface` and `validate_on_open` in
      `src/rust/crates/fathomdb-engine/src/frozen_read.rs`;
    - `projection_generation.rs::bootstrap_is_fresh`;
-   - `src/rust/crates/fathomdb-cli/src/lib.rs` (`migrate` and `doctor`);
+   - `src/rust/crates/fathomdb-cli/src/cli/{migrate,doctor}.rs` (`migrate` and `doctor`);
    - `src/inspector/src/admission.rs` and
      `src/inspector/tests/integration/{admission,scope}.rs`.
 4. Update `dev/interfaces/wire.md` and `docs/compatibility/index.md` if the
@@ -111,7 +113,7 @@ error type across Rust, Python, and TypeScript:
    3. `src/rust/crates/fathomdb-sdk/src/error.rs` (`ErrorKind`) + `src/rust/crates/fathomdb-sdk/tests/surface.rs`
    4. `src/rust/crates/fathomdb-py/src/errors.rs` + `src/python/fathomdb/{errors.py,__init__.py}`
    5. `src/rust/crates/fathomdb-napi/src/errors.rs` + `src/ts/src/{errors.ts,index.ts}`
-   6. `src/rust/crates/fathomdb-cli/src/lib.rs` (`dev/interfaces/cli.md`)
+   6. `src/rust/crates/fathomdb-cli/src/lib.rs` and `src/rust/crates/fathomdb-cli/src/cli/output.rs` (`dev/interfaces/cli.md`)
    7. `src/rust/crates/fathomdb-mcp/src/error.rs` (`dev/interfaces/mcp.md`)
    - Update `dev/interfaces/contracts/errors.md` and `docs/reference/errors.md`.
 4. **Interface & public docs:**

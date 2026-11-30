@@ -15,9 +15,9 @@ Which CUDA versions FathomDB builds and supports had never been decided:
 12.6 was what `windchill3` had installed, and the 0.8.23 release contract
 froze it for x86 and Jetson alike (Slice 31 plan § 15 Q6). The 2026-10-11
 usage research measured how CUDA versions are actually used
-([cuda-version-adoption.md](../plans/0.8.28/features/slice-31/research/cuda-version-adoption.md))
+(`../plans/0.8.28/features/slice-31/research/cuda-version-adoption.md` (historical, pruned))
 and proposed an importance per version
-([cuda-version-support-proposal.md](../plans/0.8.28/features/slice-31/research/cuda-version-support-proposal.md)).
+(`../plans/0.8.28/features/slice-31/research/cuda-version-support-proposal.md` (historical, pruned)).
 The owner accepted the proposal's importance ratings and recommendations.
 
 Facts that bound the choice:
@@ -78,7 +78,7 @@ Facts that bound the choice:
 - cudarc must load only libraries of the major it was built for (Slice 31,
   cudarc fork plan); a wrong-major cuBLAS is never loaded silently.
 - A host that carries a second CUDA toolkit or library set follows
-  [the multiple-installation cautions](../notes/cuda-multiple-installations.md):
+  the multiple-installation cautions (`../notes/cuda-multiple-installations.md`, historical, pruned):
   toolkit-only, user-local, no global `LD_LIBRARY_PATH`, and the loaded
   library checked rather than assumed.
 

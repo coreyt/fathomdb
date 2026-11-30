@@ -430,14 +430,17 @@ mod tests {
 
     #[test]
     fn overflow_chunking_fusion_tripwire() {
-        assert_eq!(RRF_K, 30.0, "Re-evaluate dev/design/overflow-chunking-reevaluation.md: RRF_K");
+        assert_eq!(
+            RRF_K, 30.0,
+            "Re-evaluate dev/notes/production-readiness/vector-scaling-chunking-and-index-hold-note.md: RRF_K"
+        );
         assert_eq!(
             RRF_WEIGHT_TEXT, 3.0,
-            "Re-evaluate dev/design/overflow-chunking-reevaluation.md: RRF_WEIGHT_TEXT"
+            "Re-evaluate dev/notes/production-readiness/vector-scaling-chunking-and-index-hold-note.md: RRF_WEIGHT_TEXT"
         );
         assert_eq!(
             RRF_WEIGHT_VECTOR, 1.0,
-            "Re-evaluate dev/design/overflow-chunking-reevaluation.md: RRF_WEIGHT_VECTOR"
+            "Re-evaluate dev/notes/production-readiness/vector-scaling-chunking-and-index-hold-note.md: RRF_WEIGHT_VECTOR"
         );
     }
 }

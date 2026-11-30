@@ -11,8 +11,8 @@ target_release: 0.8.29
 Slice9 Batch3 approves identity census and an ADR **before** exact text/snippet
 implementation. Owner 2026-11-14 selects the successor below (seq-374); source implementation and qualification remain pending. Current source at frozen parent
 `2f6913c1d59ac8ff3a30de835b57290a8635998c` deliberately merges equal bodies.
-[Source/consumer census](../plans/0.8.29/features/slice-50/census.md) and
-[requirements](../plans/0.8.29/features/slice-50/requirements.md) document the
+Source/consumer census (`../plans/0.8.29/features/slice-50/census.md`, historical, pruned) and
+requirements (`../plans/0.8.29/features/slice-50/requirements.md`, historical, pruned) document the
 actual delta. The source/consumer census covers the approved census scope without a private
 Memex snapshot. Optional runtime population characterization supplies frequency/
 benefit evidence, not migration or correctness proof. Actual30 baseline/source
@@ -59,7 +59,7 @@ storage to repair it. The source carrier must retain the real FTS locator.
 
 ## Public reference and consumer choice
 
-[Repeated-ref decision](../plans/0.8.29/features/slice-50/feedback-decision.md)
+Repeated-ref decision (`../plans/0.8.29/features/slice-50/feedback-decision.md`, historical, pruned)
 separates existing historical SDK duplicates,60's newly reachable adapter flags,
 and additional50 equal-body exposure. Owner selected bounded Unique/Ambiguous
 feedback state and atomic typed refusal for named ambiguous labels only on

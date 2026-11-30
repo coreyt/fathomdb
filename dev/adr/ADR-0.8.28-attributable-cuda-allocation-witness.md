@@ -9,19 +9,19 @@ target_release: 0.8.28 Slice 95
 
 This technical successor is authorized by Slice 95's GPU qualification repair
 scope. It declares no new HITL ruling. It updates the measurement/control/schema
-of [the original witness](../design/0.8.23-aarch64-tegra.md),
+of the original witness (`../design/0.8.23-aarch64-tegra.md`, historical, pruned),
 while retaining device identity, an actual forward and the 64 MiB model floor.
 The [private-pool allocation policy](ADR-0.8.28-tegra-private-cuda-pool.md), store
 format37, ordinary opens, model pins and WAL/NORMAL policy stay unchanged.
 
 ## Evidence and decision
 
-The earlier [pool study results](../plans/runs/0.8.28-pool-study/results.md)
+The earlier pool study results (`../plans/runs/0.8.28-pool-study/results.md`, historical, pruned)
 (2026-10-06, section 10.6) already record this failure class: a private pool and
 loaded model with used_high 127 MiB, but a global witness delta of -126 MB.
 Concurrent page-cache reclaim was explicitly inferred from cache/MemAvailable
 changes. The original failure remains 59/60. Section 10's warning and
-[study ruling 16](../plans/0.8.28/prework/tegra-cuda-memory-pool-study.md) separate
+study ruling 16 (`../plans/0.8.28/prework/tegra-cuda-memory-pool-study.md`, historical, pruned) separate
 witness results from pool-study pass/fail rows. That ruling scopes study
 reporting; Slice 95 still requires current installed-artifact GPU proof.
 This prior evidence should have informed diagnosis before the CI20 campaign.

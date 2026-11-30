@@ -1,0 +1,204 @@
+{
+  "release": "0.8.34",
+  "release_kind": "Active implementation release on dev/0.8.34: Tier-2 production foundations — Schema 40 standing multi-version migration (explicit CLI fathomdb migrate + opt-in SDK Engine.open), streaming logical export/import v2, governed in-process VACUUM INTO hot backup, PRAGMA auto_vacuum=INCREMENTAL & online compaction, resumable/unbounded data-plane integrity, .lock symlink/reparse hardening, and PR-07 supply-chain CI.",
+  "board": "dev/plans/runs/STATUS-0.8.34.md",
+  "plan": "dev/plans/0.8.34/plan.md",
+  "master": "dev/plans/0.8.34/plan.md",
+  "active_ref": "refs/heads/dev/0.8.34",
+  "schema_version": 39,
+  "schema_version_source": "pub const SCHEMA_VERSION in src/rust/crates/fathomdb-schema/src/lib.rs (39 baseline; bumps to 40 in Slice 20)",
+  "ladder": [
+    {
+      "slice": 10,
+      "short": "PREWORK-PREP",
+      "title": "Prework prep: ADR #104, release state, zero-behavior-change crate splits, PR-07 supply-chain CI, cruft/link cleanup, and golden 0.8.32 Schema-39 fixture",
+      "depends_on": [],
+      "status": "IN_PROGRESS",
+      "sha": null,
+      "design_refs": [
+        "dev/adr/ADR-0.8.34-standing-migration-and-day2-maintenance.md",
+        "dev/plans/0.8.34/prework/slice-9-triage.md",
+        "dev/plans/0.8.34/slice-10/plan.md",
+        "dev/plans/0.8.34/slice-10/design.md",
+        "dev/plans/0.8.34/plan.md",
+        "dev/plans/0.8.34/scope.md"
+      ]
+    },
+    {
+      "slice": 20,
+      "short": "SCHEMA40-MIGRATE",
+      "title": "Schema 40 ledger, fresh auto_vacuum bootstrap, PR-06 lock hardening, un-gated MigrationChainRunner, HITL-1 SDK opt-in migrate, and Rust migration linter",
+      "depends_on": [
+        10
+      ],
+      "status": "NOT_STARTED",
+      "sha": null,
+      "design_refs": [
+        "dev/adr/ADR-0.8.34-standing-migration-and-day2-maintenance.md",
+        "dev/design/schema-management/requirements-and-acceptance.md",
+        "dev/design/schema-management/design.md",
+        "dev/plans/0.8.34/slice-20/plan.md",
+        "dev/plans/0.8.34/slice-20/design.md",
+        "dev/plans/0.8.34/plan.md"
+      ]
+    },
+    {
+      "slice": 30,
+      "short": "LOGICAL-EXPORT-V2",
+      "title": "Streaming logical export and import v2 container (PR-01, bounded RSS, mandatory closures, embed probe, proptest)",
+      "depends_on": [
+        20
+      ],
+      "status": "NOT_STARTED",
+      "sha": null,
+      "design_refs": [
+        "dev/adr/ADR-0.8.34-standing-migration-and-day2-maintenance.md",
+        "dev/design/schema-management/requirements-and-acceptance.md",
+        "dev/design/schema-management/design.md",
+        "dev/plans/0.8.34/slice-30/plan.md",
+        "dev/plans/0.8.34/slice-30/design.md",
+        "dev/plans/0.8.34/plan.md"
+      ]
+    },
+    {
+      "slice": 40,
+      "short": "DAY2-OPS",
+      "title": "Governed SDK hot backup (PR-03 Phase A), online compaction (PR-05), and resumable/unbounded data-plane integrity (PR-04)",
+      "depends_on": [
+        20
+      ],
+      "status": "NOT_STARTED",
+      "sha": null,
+      "design_refs": [
+        "dev/adr/ADR-0.8.34-standing-migration-and-day2-maintenance.md",
+        "dev/notes/production-readiness/hot-backup-and-disk-reclamation-decisions.md",
+        "dev/plans/0.8.34/slice-40/plan.md",
+        "dev/plans/0.8.34/slice-40/design.md",
+        "dev/plans/0.8.34/plan.md"
+      ]
+    },
+    {
+      "slice": 50,
+      "short": "QUALIFICATION-MATRIX",
+      "title": "QEMU/KVM dm-flakey mid-migrate power-loss cut, packaged CLI wheel smoke (SM-AC-14), and Postgres exit / multi-DB combine recipes",
+      "depends_on": [
+        30,
+        40
+      ],
+      "status": "NOT_STARTED",
+      "sha": null,
+      "design_refs": [
+        "dev/design/schema-management/requirements-and-acceptance.md",
+        "dev/design/schema-management/design.md",
+        "dev/plans/0.8.34/slice-50/plan.md",
+        "dev/plans/0.8.34/slice-50/design.md",
+        "dev/plans/0.8.34/plan.md"
+      ]
+    },
+    {
+      "slice": 60,
+      "short": "DOCS-AND-PUBLICATION",
+      "title": "Targeted 0.8.34 public docs lockstep, full-workspace qualification, and separately HITL-gated publication",
+      "depends_on": [
+        50
+      ],
+      "status": "NOT_STARTED",
+      "sha": null,
+      "design_refs": [
+        "dev/plans/0.8.34/slice-60/plan.md",
+        "dev/plans/0.8.34/slice-60/design.md",
+        "dev/plans/0.8.34/plan.md",
+        "dev/plans/0.8.34/scope.md"
+      ]
+    }
+  ],
+  "landed": [],
+  "remaining_ladder": [
+    10,
+    20,
+    30,
+    40,
+    50,
+    60
+  ],
+  "next_slice": 10,
+  "decisions": {
+    "ruled": [
+      {
+        "id": "HITL-1",
+        "topic": "Migration entry point (CLI-only vs. opt-in SDK open)",
+        "ruling": "Approved (2026-11-30): ship explicit offline CLI fathomdb migrate AND opt-in SDK OpenOptions / Engine.open(..., migrate=True, migrate_backup_dir=...) across Rust, Python, and TypeScript. Default Engine::open and fathomdb-mcp remain strictly CurrentOnly fail-closed; opt-in migrate=True requires explicit migrate_backup_dir (fail-closed if omitted).",
+        "source": "dev/adr/ADR-0.8.34-standing-migration-and-day2-maintenance.md"
+      },
+      {
+        "id": "HITL-2",
+        "topic": "Personal-agent integration kits (Hermes, OpenClaw, generic adapters)",
+        "ruling": "Approved (2026-11-30): decouple Hermes/OpenClaw/generic agent adapters out of 0.8.34 into a follow-on release; keep tested Postgres + pgvector exit and multi-DB combine recipes in 0.8.34 Slice 50.",
+        "source": "dev/plans/0.8.34/prework/slice-9-triage.md"
+      },
+      {
+        "id": "HITL-3",
+        "topic": "Standing backward migration floor and phase='queued' erasure handling",
+        "ruling": "Approved (2026-11-30): confirm Schema 37 (0.8.30+) floor through 1.0 (N-2 post-1.0), preserve phase='queued' erasure requests across migrate, and fail closed on queued in fathomdb export.",
+        "source": "dev/adr/ADR-0.8.34-standing-migration-and-day2-maintenance.md"
+      },
+      {
+        "id": "HITL-4",
+        "topic": "Rolled-forward 0.8.33 public OSS docs overhaul and Rust 1.95 -> 1.100 MSRV bump",
+        "ruling": "Approved (2026-11-30): defer both out of 0.8.34; ship targeted 0.8.34 ops/compat/Inspector docs and QW-08 worktree-consolidation relocation in 0.8.34.",
+        "source": "dev/plans/0.8.34/prework/slice-9-triage.md"
+      },
+      {
+        "id": "HITL-5",
+        "topic": "Engine::backup and Engine::compact API visibility",
+        "ruling": "Approved (2026-11-30): expose Engine::backup(out) and Engine::compact(max_pages) across the full governed SDK surface (Rust fathomdb-sdk, Python, TypeScript), pre-authorizing scripts/governed-surface-pin.json 58 -> 60 ops and 97 -> 99 allowlist members; restore remains CLI-only.",
+        "source": "dev/adr/ADR-0.8.34-standing-migration-and-day2-maintenance.md"
+      },
+      {
+        "id": "HITL-6",
+        "topic": "PR-07 supply-chain CI and Dependabot posture",
+        "ruling": "Approved (2026-11-30): add weekly + PR .github/workflows/security-audit.yml AND enable GitHub Dependabot security updates via repository settings while keeping version-update PRs paused at open-pull-requests-limit: 0 in .github/dependabot.yml.",
+        "source": "dev/plans/0.8.34/prework/slice-9-triage.md"
+      },
+      {
+        "id": "Gate2-Approve",
+        "topic": "Slice 9 HITL Gate 2 approval of 0.8.34 planning scaffold and Slice 10 execution",
+        "ruling": "Approved (2026-11-30): owner approved committing the reviewed 0.8.34 planning scaffold (f1aa7dec6) and proceeding into Slice 10.",
+        "source": "dev/plans/0.8.34/slice-10/plan.md"
+      }
+    ],
+    "unruled": []
+  },
+  "publish_gate": {
+    "status": "NOT_AUTHORIZED",
+    "publication_authorized": false,
+    "scope": "Publication requires all Slices 10-60 green, cross-OS CI green on main, and separate HITL publication authorization."
+  },
+  "release_readiness": {
+    "status": "IN_PROGRESS",
+    "publication_authorized": false,
+    "pages_publication_authorized": false
+  },
+  "generated_views": [
+    {
+      "id": "plan-landed-roll-up",
+      "file": "dev/plans/0.8.34/plan.md",
+      "location": "Release-state landed roll-up block in master plan"
+    },
+    {
+      "id": "plan-immediate-next",
+      "file": "dev/plans/0.8.34/plan.md",
+      "location": "Immediate next slice pointer in master plan"
+    },
+    {
+      "id": "status-current-state",
+      "file": "dev/plans/runs/STATUS-0.8.34.md",
+      "location": "Current release state summary on live board"
+    },
+    {
+      "id": "status-next-action",
+      "file": "dev/plans/runs/STATUS-0.8.34.md",
+      "location": "Next action pointer on live board"
+    }
+  ]
+}

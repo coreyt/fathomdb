@@ -1,11 +1,14 @@
 ---
 title: FathomDB product hygiene roadmap
-status: ACTIVE
+status: HISTORICAL
 scope: product-wide
 updated: 2026-10-09
+superseded_by: dev/notes/production-readiness/PATH-TO-PRODUCTION-CHECKLIST.md
 ---
 
-# Product hygiene roadmap
+# Product hygiene roadmap (Historical — Superseded)
+
+> **Historical record (frozen `2026-10-09`).** Active prioritization and readiness tracking moved to [dev/ROADMAP.md](ROADMAP.md) and [PATH-TO-PRODUCTION-CHECKLIST.md](notes/production-readiness/PATH-TO-PRODUCTION-CHECKLIST.md).
 
 This is a product-wide register for correctness, quality, performance and
 qualification risks. It is not a Slice 135 plan or a single-release checklist.

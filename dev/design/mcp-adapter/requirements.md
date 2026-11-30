@@ -257,7 +257,7 @@ outside current tool scope).
 
 **0.8.29 Slice 60 addition (owner, 2026-11-04):** expose 0.8.28 Slice 90's
 closed SearchFilter on MCP `search` in `text` mode, as well as hybrid mode.
-The [release-local requirements and acceptance criteria](../../plans/0.8.29/features/slice-60/requirements.md)
+The release-local requirements and acceptance criteria (`../../plans/0.8.29/features/slice-60/requirements.md`, historical, pruned)
 define pre-cap node/edge selection, metadata availability, provider-free use,
 view composition, validation, continuation identity and output-format parity.
 This supersedes the text-mode filter refusal when Slice 60 is implemented;

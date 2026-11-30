@@ -21,7 +21,7 @@ system. It owns mechanisms and invariants. A separate semantic component owns
 task intent and semantic policy.
 
 Architecture v2 is a multi-release destination. The approved
-[`0.8.25 scope adjustment`](../plans/0.8.25/scope-adjustment-2026-09-02.md)
+`0.8.25 scope adjustment` (`../plans/0.8.25/scope-adjustment-2026-09-02.md`, historical, pruned)
 delivers its essential core first and stages the remaining constraints without
 weakening or silently deleting them.
 
@@ -121,7 +121,7 @@ boundaries, not additional JavaScript entrypoints. Keeping one registration
 identity matters because napi-rs generates exports from attributes: moving
 source text between files is safe only when the loaded runtime and generated
 declarations still name the same objects and methods. The reviewed
-[Slice 110 design](../plans/0.8.27/features/slice-110/design.md) and its
+Slice 110 design (`../plans/0.8.27/features/slice-110/design.md`, historical, pruned) and its
 inventory record that reconciliation.
 
 Ordinary Promise-returning calls retain the accepted Tokio `spawn_blocking`
@@ -290,7 +290,7 @@ paths, persisted evidence replay, and semantic policy remain deferred.
 The integrated profile above describes behavior present in source. Architecture v2 also
 states longer-term constraints; a destination type or behavior below is not
 an implemented API merely because it appears in the model. Deferred mechanisms
-remain in [the design notes](0.8.x-after-0.8.25-design-notes.md) until their own
+remain in the design notes (`0.8.x-after-0.8.25-design-notes.md`, historical, pruned) until their own
 requirements and accepted implementation decisions authorize them. Earlier
 as-built profiles remain in Git history and their release-local plans.
 

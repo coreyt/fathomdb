@@ -47,7 +47,7 @@ date: 2026-11-30
 ## 3. `PR-07` Supply-Chain Audit & Dependabot Design
 
 - **`deny.toml`:**
-  - `[sources]`: `unknown-registry = "deny"`, `unknown-git = "deny"`, `allow-git = ["https://github.com/coreyt/cudarc.git", "https://github.com/coreyt/candle-fathomdb.git"]`.
+  - `[sources]`: `unknown-registry = "deny"`, `unknown-git = "warn"` (documented until `Cargo.toml` local `file://` fork URIs migrate directly to HTTPS, as `cargo-deny 0.22` does not match hostless `git+file:///` lockfile URLs; `scripts/check-pinned-override-rot.sh` continues to strictly validate exact fork URLs/revs), `allow-git = ["https://github.com/coreyt/cudarc.git", "https://github.com/coreyt/candle-fathomdb.git"]`.
   - `[licenses]`: Audited minimal SPDX allowlist covering `Cargo.lock`'s 455 crates (verified via local `cargo deny check licenses`).
   - `[advisories]`: `version = 2`, `yanked = "deny"`, documented ignore entry for transitive unmaintained `RUSTSEC-2024-0436` (`paste 1.0.15` via `tokenizers`/`candle`).
   - `[bans]`: `multiple-versions = "warn"`, `wildcards = "deny"`.

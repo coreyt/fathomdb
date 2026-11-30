@@ -49,7 +49,7 @@ multi-source closure, and scheduled propagation at a validity boundary, remain
 - `dependency_closure_required` remains a reserved compatibility spelling but
   is no longer emitted by the completed Slice 30 path.
 - Exact wire shapes, failure precedence, proof fields, and recovery invariants
-  are owned by the [Slice 30 design](../plans/0.8.25/features/slice-30/design.md).
+  are owned by the Slice 30 design (`../plans/0.8.25/features/slice-30/design.md`, historical, pruned).
 
 ## Slice 83 scheduling successor
 

@@ -9,7 +9,7 @@ status: accepted
 
 # ADR-0.8.32: Partitioned frozen-read additive stability and artifact-scoped evidence `property_predicates`
 
-> **Status: `accepted` (`#103`, Gate 1 Decision 11, 2026-11-26) — authored for `0.8.32` Slice 41 (`#267` Part 3 & `#269` Option A), grounded by [frozen-read-stability-experiment.md](../plans/0.8.32/features/slice-41/frozen-read-stability-experiment.md).**
+> **Status: `accepted` (`#103`, Gate 1 Decision 11, 2026-11-26) — authored for `0.8.32` Slice 41 (`#267` Part 3 & `#269` Option A), grounded by `../plans/0.8.32/features/slice-41/frozen-read-stability-experiment.md` (historical, pruned).**
 > **Amends:** `ADR-0.8.25-eligibility-and-frozen-reads.md` (`#46`), `ADR-0.8.25-frozen-pagination-and-operational-state.md` (`#47`), and `ADR-0.8.25-compact-source-evidence.md` (`#48`) on Schema `39+` databases.
 > **Extends:** `ADR-0.8.28-transactional-visibility-coalescing.md` (`#70`) and `ADR-0.8.32-caller-scope-isolation.md` (`#102`).
 
@@ -26,7 +26,7 @@ Two distinct defects discovered during `0.8.32` Slice 41 hardening stem from ove
 
 ## Experimental Evidence Summary
 
-Full measurements are recorded in [frozen-read-stability-experiment.md](../plans/0.8.32/features/slice-41/frozen-read-stability-experiment.md):
+Full measurements are recorded in `../plans/0.8.32/features/slice-41/frozen-read-stability-experiment.md` (historical, pruned):
 
 - **WAL pinning rejected (Exp 2A):** Holding a SQLite `BEGIN DEFERRED` snapshot across `200` writer batches blocked `8 / 8` (`100%`) `PRAGMA wal_checkpoint(TRUNCATE)` calls (`busy=1`) and caused `-wal` to grow linearly to `5,310,712 B` (`1,289` frames), versus `0 / 8` blocked checkpoints and `0 B` post-truncate WAL under stateless tokens (`424 B` baseline `fdbfr1` wire tokens).
 - **Same-`(scope, kind)` global cursor clamping rejected as default (Exp 3B & 3C):**

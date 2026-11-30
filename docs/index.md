@@ -65,9 +65,8 @@ AArch64/glibc, macOS x64/arm64, and Windows x64. See the
   graph expansion, and the [MCP server guide](guides/mcp-server.md).
 - [Operations](operations/index.md) — including
   [erasure](operations/erasure.md): what `erase_source` / `purge`
-  guarantee and what they do not; and
-  [worktree and branch consolidation](operations/worktree-consolidation.md),
-  the manifest-gated local cleanup workflow.
+  guarantee and what they do not, and
+  [immutable integrity inspection](operations/integrity-inspection.md).
 
 ## Inspector
 

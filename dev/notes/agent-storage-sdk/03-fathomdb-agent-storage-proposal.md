@@ -138,7 +138,7 @@ for execution. Logical identity, immutable artifact revision, response
 occurrence and frozen evidence authority are different things. Do not turn a
 short response handle into a permanent key or silently resolve an ambiguous
 entity name. This matters directly to the
-[extractor investigation](../ingest-with-extractor-memory-graph-proposal.md)
+extractor investigation (`../ingest-with-extractor-memory-graph-proposal.md`, historical, pruned)
 and Slice30's revision-scoped feedback correction.
 
 ## One execution path, explicit ownership
@@ -163,7 +163,7 @@ Start runtime experiments with a dedicated store and an explicit read-only host
 profile. Existing search attributes are eligibility predicates, not universal
 tenant isolation. Do not claim that a scoped search prevents disclosure through
 every point-read or graph route. The existing
-[origin/scope proposal](../../design/mcp-adapter/engine-proposals/EP-10-write-trust-origin-and-scope.md)
+origin/scope proposal (`../../design/mcp-adapter/engine-proposals/EP-10-write-trust-origin-and-scope.md`, historical, pruned)
 already identifies this concern and remains a proposal. General multitenant
 write exposure requires an accepted all-path authority contract.
 
@@ -221,7 +221,7 @@ The pilot should not include a new storage backend, universal schema language,
 automatic entity resolution, multi-source liveness, general mutation tool,
 persisted snapshot leases or a model framework embedded in the engine. Existing
 correctness fixes, including
-[issue264](../dependency-trace-partial-span-issue-264.md), remain necessary
+issue264 (`../dependency-trace-partial-span-issue-264.md`, historical, pruned), remain necessary
 foundations rather than substitutes for this evaluation.
 
 ## Acceptance and measurement

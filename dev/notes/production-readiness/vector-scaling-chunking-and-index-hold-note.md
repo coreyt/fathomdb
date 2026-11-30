@@ -17,20 +17,20 @@ scope: Items 5, 6, and 7 from 2026-11-29 owner review (queued to revisit in-sess
 - **Measurement Plan When Resumed:**
   - Verify available disk on `/mnt/data` / scratch path before generating fixtures; checkpoint WAL between ingest batches so peak disk stays bounded (~1.5–3.5 GB at 500k for 384-d `f32` + `bit[384]` + compact canonical body).
   - Measure warm and cold **vector-only** and **hybrid** p50/p95/p99 latency, RSS, and DB byte size at `N in {10_000, 100_000, 250_000, 500_000}` (reusing/extending existing `slice60_vec0_scale` / benchmark harness).
-  - Fit `latency(N) = a + b * N` and report the exact `< 100 ms` crossover for both p50 and p99, paired with **Experiment E1** overhead attribution (`dev/design/1-2M-chunk-scaling-DECISION-BRIEF.md`) to separate `sqlite-vec` per-row virtual-table overhead from raw Hamming popcount cost.
+  - Fit `latency(N) = a + b * N` and report the exact `< 100 ms` crossover for both p50 and p99, paired with **Experiment E1** overhead attribution (archived at `2b750478b^:dev/design/1-2M-chunk-scaling-DECISION-BRIEF.md`) to separate `sqlite-vec` per-row virtual-table overhead from raw Hamming popcount cost.
 
 ---
 
 ## 2. Chunked Embedding — Evidence-Gated Re-Evaluation (Item 6)
 
-- **Owner Direction:** Do **not** implement chunked embedding until we empirically prove *where* retrieval/answer performance improves enough to pay for the latency and storage overhead. Prior experiments (`dev/design/long-record-embedding.md`, `dev/design/overflow-chunking-reevaluation.md`) found flat pooled hybrid recall (`0.000`) while multiplying O(N) vector rows by 3–5×.
+- **Owner Direction:** Do **not** implement chunked embedding until we empirically prove *where* retrieval/answer performance improves enough to pay for the latency and storage overhead. Prior experiments (archived at `2b750478b^:dev/design/long-record-embedding.md` and `2b750478b^:dev/design/overflow-chunking-reevaluation.md`) found flat pooled hybrid recall (`0.000`) while multiplying O(N) vector rows by 3–5×.
 - **Hypothesis to Investigate When Resumed (Was the Test Set Misaligned?):**
   - Prior corpora had two masking effects:
     1. Turn-level datasets (`LoCoMo` turns, `Memex` extraction gold) had ~0% of gold past the 512-token cut.
     2. On session/article datasets where 19–37% of gold *was* past 512 tokens, the **vector arm alone gained +0.086 R@10**, but FathomDB's **3:1 text-dominant RRF (`RRF_WEIGHT_TEXT = 3.0`, `RRF_WEIGHT_VECTOR = 1.0`)** let FTS5 (which indexes the full record with no 512-token cut) rescue lexical-overlap queries, flattening pooled hybrid gain.
   - Answer-level evaluation (`Tripwire T1`) has never been run.
 - **Discriminating Test Set Needed Before Any Chunking Commit:**
-  - Long records (`1,000–8,000+` tokens) with gold evidence strictly past token 512 **AND** low-lexical-overlap / paraphrased / conceptual queries where FTS5 cannot rescue retrieval, evaluated on both retrieval recall and end-to-end answer quality + EP-17 match-centered snippet accuracy, weighed against CS64/vector-scan latency cost (`overflow-chunking-reevaluation.md` § 4).
+  - Long records (`1,000–8,000+` tokens) with gold evidence strictly past token 512 **AND** low-lexical-overlap / paraphrased / conceptual queries where FTS5 cannot rescue retrieval, evaluated on both retrieval recall and end-to-end answer quality + EP-17 match-centered snippet accuracy, weighed against CS64/vector-scan latency cost (`2b750478b^:dev/design/overflow-chunking-reevaluation.md` § 4).
 
 ---
 

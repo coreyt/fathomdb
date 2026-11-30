@@ -29,10 +29,10 @@ validation. Only the head is produced. Overflow chunking,
 record-grouped candidate selection and historical membership remain
 assigned follow-on work; this ADR does not enable them.
 
-The [Slice 60 design](../plans/0.8.28/features/slice-60/design.md) specifies
+The Slice 60 design (`../plans/0.8.28/features/slice-60/design.md`, historical, pruned) specifies
 constraints, transactional upkeep and the trait contract. The
-[plan](../plans/0.8.28/features/slice-60/plan.md) fixes the measurement rule.
-The [qualified status](../plans/0.8.28/features/slice-60/status.md) records
+plan (`../plans/0.8.28/features/slice-60/plan.md`, historical, pruned) fixes the measurement rule.
+The qualified status (`../plans/0.8.28/features/slice-60/status.md`, historical, pruned) records
 passing AC-013, the unchanged TC-5 recall criterion, all 30 scale cells and
 cutoff ties. The historical CS64-versus-1024 crossing was not remeasured.
 No F32T copy, ANN structure, cache increase or embedder swap is introduced.
@@ -53,5 +53,5 @@ Source-dependency/barrier fallback remains. A relaxed node window uses
 separate native node/edge candidate arms with a global cap to preserve the
 existing unconditional edge-expiry rule. Public historical view admission and
 membership remain Slice 80. Pre-extension format-35 layouts are refused;
-there is no migration. The [Slice 70 design](../plans/0.8.28/features/slice-70/design.md)
+there is no migration. The Slice 70 design (`../plans/0.8.28/features/slice-70/design.md`, historical, pruned)
 records the Astra-reviewed implementation and boundary tests.

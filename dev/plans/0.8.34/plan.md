@@ -1,14 +1,22 @@
 ---
 title: FathomDB 0.8.34 release plan
-status: DRAFT
+status: ACTIVE
 target_release: 0.8.34
 date: 2026-11-30
 ---
 
-# FathomDB 0.8.34 Release Plan (`DRAFT` — FIX-1 Reconciled)
+# FathomDB 0.8.34 Release Plan
 
-> **Status: DRAFT (FIX-1 applied after `TIER_DEEP` adversarial review; awaiting re-review `APPROVE` and HITL Gate 2 sign-off).**
-> No product code, dependency, or schema edits are permitted until HITL Gate 2 approves the finalized plan, `dev/plans/release-state-0.8.34.json`, and `dev/plans/runs/STATUS-0.8.34.md`.
+> **Status: ACTIVE — Approved at HITL Gate 1 & Gate 2 (`2026-11-30`).**
+> Tracked by [`dev/plans/release-state-0.8.34.json`](../release-state-0.8.34.json) and [`dev/plans/runs/STATUS-0.8.34.md`](../runs/STATUS-0.8.34.md). Separate publication authorization is required before any `v0.8.34` tag.
+
+<!-- BEGIN GENERATED release-state:0.8.34:plan-landed-roll-up -->
+**LANDED on `origin/main`, in full:** no slices. SCHEMA is 39; remaining ladder = 10 → 20 → 30 → 40 → 50 → 60.<!-- END GENERATED release-state:0.8.34:plan-landed-roll-up -->
+
+<!-- BEGIN GENERATED release-state:0.8.34:plan-immediate-next -->
+**IMMEDIATE NEXT: Slice 10** (`PREWORK-PREP`) — Prework prep: ADR #104, release state, zero-behavior-change crate splits, PR-07 supply-chain CI, cruft/link cleanup, and golden 0.8.32 Schema-39 fixture
+
+**Remaining ladder:** 10 → 20 → 30 → 40 → 50 → 60.<!-- END GENERATED release-state:0.8.34:plan-immediate-next -->
 
 ## 1. Goal & Theme
 

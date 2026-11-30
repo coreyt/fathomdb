@@ -17,7 +17,7 @@ The vendored `libsqlite3-sys` build script passes
 by `SQLITE_MUTEX_STATIC_LRU`. Slice 40 Unit I found that one heavy read lets
 its reader take every other connection's pages, and the robbed readers do
 not regrow until the engine is reopened. Later reads run about 2.5× slower
-([requirements § 1.7](../plans/0.8.28/features/slice-40/requirements.md)).
+(requirements § 1.7 (`../plans/0.8.28/features/slice-40/requirements.md`, historical, pruned)).
 
 `ADR-0.7.0-ac020-architectural-lever.md` (superseded on its decision by
 `ADR-0.8.25-absolute-read-performance-successor`) stated that `pcache1`
@@ -80,7 +80,7 @@ passed. The gate (Slice 40 REQ40-I6) passed on 2026-10-17 at `d10ad65d5`
 against the H3 commit `417eac27d`, on all four clauses. One heavy read no
 longer slows later reads (at most 1.02× before, 2.7× at H3). Latency is
 equal or lower in every cell. Retrieval results are identical. The results
-are in [Slice 40 test-plan § 3h.6](../plans/0.8.28/features/slice-40/test-plan.md).
+are in Slice 40 test-plan § 3h.6 (`../plans/0.8.28/features/slice-40/test-plan.md`, historical, pruned).
 
 ## Exit (0.8.28 Slice 42, 2026-10-31)
 
@@ -97,7 +97,7 @@ See `dev/plans/0.8.28/features/slice-42/design.md` § 2.
 
 ## References
 
-- [Slice 40 design § 2h](../plans/0.8.28/features/slice-40/design.md)
+- Slice 40 design § 2h (`../plans/0.8.28/features/slice-40/design.md`, historical, pruned)
 - `ADR-0.7.0-ac020-architectural-lever.md` (addendum 2026-10-16)
 - `ADR-0.8.25-sqlite-runtime-configuration.md` (unchanged: the page-cache
   mode is decided at compile time, not by `sqlite3_config`)

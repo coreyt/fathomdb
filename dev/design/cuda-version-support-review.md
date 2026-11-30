@@ -9,11 +9,9 @@ first_run: 0.8.28 Slice 31, 2026-10-11
 
 Every release plan runs this review once, while the plan is drafted. It
 keeps [ADR-0.8.28-cuda-version-support-policy.md](../adr/ADR-0.8.28-cuda-version-support-policy.md)
-true to how CUDA is actually used. The first run is the baseline:
-[cuda-version-adoption.md](../plans/0.8.28/features/slice-31/research/cuda-version-adoption.md)
-(data) and
-[cuda-version-support-proposal.md](../plans/0.8.28/features/slice-31/research/cuda-version-support-proposal.md)
-(importance and actions).
+true to how CUDA is actually used. The first run is the baseline (archived in
+Git history at `2b750478b^`): `dev/plans/0.8.28/features/slice-31/research/cuda-version-adoption.md`
+(data) and `cuda-version-support-proposal.md` (importance and actions).
 
 ## 1. Collect usage data
 

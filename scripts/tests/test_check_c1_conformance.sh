@@ -712,7 +712,7 @@ expect_out 'Chunk' "the fourth-id-space failure NAMES the unpinned variant it fo
 
 # 12h — codex's own demonstration: a lowercase migration-time backfill.
 BACKFILL_ROOT="$(make_root lowercase-backfill)"
-cat >>"$BACKFILL_ROOT/src/rust/crates/fathomdb-schema/src/lib.rs" <<'RS'
+cat >>"$BACKFILL_ROOT/src/rust/crates/fathomdb-schema/src/schema/migrations.rs" <<'RS'
 
 // Fixture only. A LOWERCASE migration-time backfill of pre-existing rows —
 // exactly what the Q2 NO-DATA-MIGRATION clause forbids, and exactly what an
@@ -726,7 +726,7 @@ expect_routes_to_steward "the lowercase-backfill clause failure"
 
 # 12i — the modifier + whitespace form, on the property-FTS half of the clause.
 MODIFIER_ROOT="$(make_root insert-or-replace-backfill)"
-cat >>"$MODIFIER_ROOT/src/rust/crates/fathomdb-schema/src/lib.rs" <<'RS'
+cat >>"$MODIFIER_ROOT/src/rust/crates/fathomdb-schema/src/schema/migrations.rs" <<'RS'
 
 // Fixture only. `INSERT OR REPLACE INTO` — a valid SQLite backfill form with an
 // intervening conflict clause and a NEWLINE before the table name.
@@ -765,7 +765,7 @@ expect_out 'C1-TE-CUSTOM-TOKENIZER-DEFERRED' "the lowercase-DDL failure NAMES th
 
 # 12k — the bare `main.` qualifier on the EAV store (codex's own example).
 QUAL_INSERT_ROOT="$(make_root schema-qualified-backfill)"
-cat >>"$QUAL_INSERT_ROOT/src/rust/crates/fathomdb-schema/src/lib.rs" <<'RS'
+cat >>"$QUAL_INSERT_ROOT/src/rust/crates/fathomdb-schema/src/schema/migrations.rs" <<'RS'
 
 // Fixture only. A SCHEMA-QUALIFIED migration-time backfill. `main` is always a
 // valid schema name for the main database, so this writes the same table the
@@ -781,7 +781,7 @@ expect_routes_to_steward "the schema-qualified-backfill clause failure"
 # conflict clause, a QUOTED schema name, and whitespace around the dot. This is
 # the property-FTS half of the clause.
 QUAL_QUOTED_ROOT="$(make_root schema-qualified-quoted-backfill)"
-cat >>"$QUAL_QUOTED_ROOT/src/rust/crates/fathomdb-schema/src/lib.rs" <<'RS'
+cat >>"$QUAL_QUOTED_ROOT/src/rust/crates/fathomdb-schema/src/schema/migrations.rs" <<'RS'
 
 // Fixture only. Lowercase + `OR IGNORE` + a QUOTED schema + whitespace around
 // the dot — all four are legal SQLite, and all four are one statement.
@@ -1010,7 +1010,7 @@ expect_out 'readiness_ext\.rs' "the sibling-module Pending failure NAMES the off
 # carries several for UNRELATED FTS tables (search_index, search_index_v2, the
 # edge index), so the count stayed satisfied by tables the clause is not about.
 TOKENIZER_ROOT="$(make_root property-fts-tokenizer-diverged)"
-python3 - "$TOKENIZER_ROOT/src/rust/crates/fathomdb-schema/src/lib.rs" <<'PY'
+python3 - "$TOKENIZER_ROOT/src/rust/crates/fathomdb-schema/src/schema/migrations.rs" <<'PY'
 import sys
 p = sys.argv[1]
 text = open(p, encoding="utf-8").read()
@@ -1040,7 +1040,7 @@ expect_routes_to_steward "the diverged-tokenizer clause failure"
 # outright (FTS5 then silently falls back to its own `unicode61` default, which is
 # NOT the engine default the clause names).
 NO_TOKENIZER_ROOT="$(make_root property-fts-tokenizer-deleted)"
-python3 - "$NO_TOKENIZER_ROOT/src/rust/crates/fathomdb-schema/src/lib.rs" <<'PY'
+python3 - "$NO_TOKENIZER_ROOT/src/rust/crates/fathomdb-schema/src/schema/migrations.rs" <<'PY'
 import sys
 p = sys.argv[1]
 text = open(p, encoding="utf-8").read()
@@ -1262,7 +1262,7 @@ expect_out 'C1-AA-CRASH-HEAL-BOOT-REDERIVE' "the comment-only failure NAMES the 
 # `fts_tokenizer TEXT,` was probed file-wide, so moving the recording column out
 # of the projection registry passed as long as any table declared that column.
 SQL_SUBJECT_ROOT="$(make_root sql-subject-swapped)"
-python3 - "$SQL_SUBJECT_ROOT/src/rust/crates/fathomdb-schema/src/lib.rs" <<'PY'
+python3 - "$SQL_SUBJECT_ROOT/src/rust/crates/fathomdb-schema/src/schema/migrations.rs" <<'PY'
 import sys
 p = sys.argv[1]
 text = open(p, encoding="utf-8").read()
@@ -1397,7 +1397,7 @@ text = text.replace(
 )
 open(p, "w", encoding="utf-8").write(text)
 PY
-python3 - "$COMMENTED_OUT_ROOT/src/rust/crates/fathomdb-schema/src/lib.rs" <<'PY'
+python3 - "$COMMENTED_OUT_ROOT/src/rust/crates/fathomdb-schema/src/schema/migrations.rs" <<'PY'
 import sys
 p = sys.argv[1]
 text = open(p, encoding="utf-8").read()
@@ -1425,7 +1425,7 @@ DOC_TEXT_ROOT="$(make_root doc-text-probe-still-reads-comments)"
 run_checker --contract "$CLEAN_CONTRACT" --pin "$REAL_PIN" --root "$DOC_TEXT_ROOT"
 expect_rc 0 "a doc_text probe still reads ordinary // comments (its subject IS the statement)"
 DOC_TEXT_GONE_ROOT="$(make_root doc-text-statement-removed)"
-python3 - "$DOC_TEXT_GONE_ROOT/src/rust/crates/fathomdb-schema/src/lib.rs" <<'PY'
+python3 - "$DOC_TEXT_GONE_ROOT/src/rust/crates/fathomdb-schema/src/schema/migrations.rs" <<'PY'
 import sys
 p = sys.argv[1]
 text = open(p, encoding="utf-8").read()
@@ -2085,7 +2085,7 @@ expect_out 'CONDITIONALLY COMPILED as a whole' \
 # TC-37 evaporation path #4: the assertion could not be EVALUATED. That is
 # neither a pass (0) nor a clause failure (1) — the gate computed no verdict.
 GONE_ROOT="$(make_root file-missing)"
-rm -f "$GONE_ROOT/src/rust/crates/fathomdb-schema/src/lib.rs"
+rm -f "$GONE_ROOT/src/rust/crates/fathomdb-schema/src/schema/migrations.rs"
 run_checker --contract "$CLEAN_CONTRACT" --pin "$REAL_PIN" --root "$GONE_ROOT"
 expect_rc 2 "a MISSING source file exits 2 (TC-37 #4) — not 0 and not 1"
 expect_out 'could not be EVALUATED' "file-missing says the assertion could not be evaluated"
