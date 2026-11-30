@@ -43,17 +43,42 @@ local-first agents) to adopt FathomDB cleanly as their primary database.
     4. Rebuilds affected derived projections cleanly and runs full post-upgrade
        integrity verification (`fathomdb doctor full-integrity`).
 - **Public logical export / import (`fathomdb export` / `fathomdb import`,
-  `fathomdb.logical-export/v1`)**:
+  `fathomdb.logical-export/v2`)**:
   - Ship streaming cursor-free NDJSON + `manifest.json` export/import via the
-    lockstep `fathomdb-cli` PyPI wheel alongside `fathomdb migrate` (preserving
-    `scope`, outside-`body` `properties`, app-declared vector kinds,
+    lockstep `fathomdb-cli` PyPI wheel alongside `fathomdb migrate` (extending
+    `logical_export.rs`'s internal `v1` JSON seam to a streaming `v2` container
+    preserving `scope`, outside-`body` `properties`, app-declared vector kinds,
+    `non_canonical_terminal_cursors`, `_fathomdb_dependency_closures`,
     provenance/dependencies, operational collections/state, and causal
-    `full-history` order; fail-closed on unfinished erasure obligations).
+    `full-history` order; fail-closed on unfinished erasure obligations; see
+    [schema-management design](../../design/schema-management/design.md) and
+    [carbon-medium review](../../notes/production-readiness/schema-management-review-carbon-medium.md)).
   - Support opt-in `--include-vectors` (packed uncentered `vectors.f32.bin` +
     `_fathomdb_vector_spans` + `EmbedderIdentity`, never `embedding_bin` or
     `mean_vec`), defaulting FathomDB-to-FathomDB import to re-embedding with an
-    opt-in same-`EmbedderIdentity` `--reuse-vectors` fast path (running
-    `recompute-mean` and open-time equivalence verification).
+    opt-in same-`EmbedderIdentity` `--reuse-vectors` fast path (computing
+    `mean_vec` when `>= 256` rows + `embedding_bin` and verifying open-time
+    equivalence probes).
+- **Tier 2 Day-2 Operations Foundations (added `2026-11-29`):**
+  - **In-process hot backup (`Engine::backup(out)` via `VACUUM INTO 'path'`) &
+    streaming restore/verify (`PR-03` Phase A):** Run `VACUUM INTO` on a pooled
+    `query_only=ON` WAL reader connection without blocking live readers/writers,
+    stream SHA-256 hashing in `64 KiB` chunks in `safe-export` (eliminating
+    full-DB RAM buffering), and ship verified restore + `verify-export`
+    (out-of-process live CLI `safe-export` & Litestream navigation follow in
+    `0.8.37` alongside cross-process read-only coexistence).
+  - **Safe, hot disk-space reclamation (`PR-05`):** Enable
+    `PRAGMA auto_vacuum = INCREMENTAL` on fresh Schema-40 bootstraps and
+    `fathomdb import` targets, and expose bounded online
+    `Engine::compact(max_pages)` / `fathomdb doctor compact` running small-batch
+    `PRAGMA incremental_vacuum(N)` + `PRAGMA wal_checkpoint(PASSIVE)` (hard ban
+    on live full in-place `VACUUM`; preserving `PRAGMA secure_delete = ON` GDPR
+    zeroing before truncation).
+  - **Resumable 10k-bounded & offline unbounded `doctor data-plane-integrity`
+    (`PR-04`):** Retain the `10,000` work-unit bounded mode with an opaque
+    resume cursor (`--resume`), add an explicit offline `--unbounded` full-store
+    audit mode for >10k-row migrated databases, and repair the `check-integrity`
+    no-op flags / full-findings corruption oracle.
 - **Zero-behavior-change CLI / schema / engine-root hotspot splits (Slice 10)**:
   - Split `fathomdb-cli/src/lib.rs` into
     `cli/{args,doctor,recover,migrate,export,output}.rs`, split

@@ -119,6 +119,15 @@
       "successor": null
     },
     {
+      "path": "dev/design/low-latency-observability.md",
+      "class": "proposal",
+      "topic": "low-latency-observability",
+      "role": "design",
+      "owner": "dev/design/low-latency-observability.md",
+      "release": "cross-release",
+      "successor": null
+    },
+    {
       "path": "dev/design/mcp-adapter/design.md",
       "class": "maintained",
       "topic": "mcp-adapter-design",
@@ -233,6 +242,24 @@
       "role": "design",
       "owner": "dev/design/scheduler.md",
       "release": "cross-release",
+      "successor": null
+    },
+    {
+      "path": "dev/design/schema-management/design.md",
+      "class": "proposal",
+      "topic": "schema-management",
+      "role": "design",
+      "owner": "dev/design/schema-management/design.md",
+      "release": "future:0.8.34",
+      "successor": null
+    },
+    {
+      "path": "dev/design/schema-management/requirements-and-acceptance.md",
+      "class": "proposal",
+      "topic": "schema-management",
+      "role": "requirements",
+      "owner": "dev/design/schema-management/design.md",
+      "release": "future:0.8.34",
       "successor": null
     },
     {
