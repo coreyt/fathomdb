@@ -1,0 +1,32 @@
+---
+title: FathomDB 0.8.34 Slice 60 Design — Public Docs Lockstep, Release Hardening & Publication Sequence
+status: DRAFT
+target_release: 0.8.34
+slice: 60
+date: 2026-11-30
+---
+
+# Slice 60 Design — Public Docs Lockstep, Release Hardening & Publication Sequence (`DRAFT`)
+
+## 1. Public Docs & Truth-Gate Synchronization
+
+- **Single version flip:** Bump package versions (`0.8.32 -> 0.8.34`) across Rust workspace crates, `src/python/pyproject.toml`, `src/python-cli/pyproject.toml`, `src/python-mcp/pyproject.toml`, `src/ts/package.json`, and lockstep optional dependencies (`fathomdb-cli==0.8.34`, `fathomdb-mcp==0.8.34`).
+- **Truth gate (`scripts/check-public-doc-truth.py` & `scripts/tests/test_public_doc_truth.sh`):** Set `"public_docs_target_release": "0.8.34"` in `release-state-0.8.34.json`, register `"0.8.34": 40` in `RELEASE_SCHEMAS`, and update `docs/compatibility/index.md` + `check-public-doc-truth.py:317` + `test_public_doc_truth.sh:267-268` from `"no public automatic migration"` to `"no default automatic migration"` (reflecting `HITL-1`: `CurrentOnly` default open, explicit offline CLI `fathomdb migrate`, and opt-in SDK `Engine.open(..., migrate=True, migrate_backup_dir=...)`).
+- **Operations & Compatibility Docs:** Publish `docs/operations/migration-and-export.md`, `docs/operations/postgres-exit-and-combine.md`, and `docs/release-notes/0.8.34.md`; update `docs/operations/{index,integrity-inspection,erasure}.md`, `docs/compatibility/index.md`, `docs/reference/cli.md`, `docs/embedder.md`, and `mkdocs.yml`.
+
+## 2. Release Workflow Hardening
+
+- **`scripts/release/promote-npm-latest.py`:** On non-zero `npm dist-tag add` exit, emit token-redacted `npm error` lines (preserving `test_npm_promotion.py` secret-redaction guarantees) rather than bare `E403`, paired with audited npm Trusted Publisher configuration on `fathomdb`.
+- **`.github/workflows/release.yml`:**
+  - Add `Swatinem/rust-cache` (matching `ci.yml` SHA) to `build-python`, `build-python-cli`, and `build-python-mcp` (14 matrix jobs) to eliminate cold Rust dependency builds.
+  - Replace unchecksummed `curl | bash` `actionlint` install in `verify-release` with `scripts/install-actionlint.sh`.
+  - Keep `scripts/check-release-contract-truth.py` and `scripts/tests/test_release_workflow_scope.sh` green.
+
+## 3. Release Execution & Cleanup Sequence (Phase D)
+
+1. Merge `dev/0.8.34` to `main` (after full local gate + review); wait for cross-OS `ci.yml` green on `main`.
+2. Obtain explicit HITL publish approval (`pages_publication_authorized: true` in `release-state-0.8.34.json`).
+3. Configure CUDA tag route via `scripts/release/configure-tag-cuda-route.sh v0.8.34`, spin up ephemeral org GPU runner in `/tmp/`, push `v0.8.34` tag, monitor all `release.yml` jobs (including `build-python-cli` golden-matrix migrate smoke), tear down ephemeral GPU runner immediately on completion.
+4. Run Jetson Orin `jetson-tegra-cuda-evidence.yml` (`publish_to_pages=true` on final `RELEASE_SHA`), stop Orin listener, verify `check-tegra-pages-route.sh`.
+5. Verify live registries + clean-venv consumer smokes + HTTP `200` on Docs Pages.
+6. Remove `/mnt/data/worktrees/fathomdb-0.8.34` (`git worktree remove` + `git worktree prune`), delete merged `dev/0.8.34`, and close `STATUS-0.8.34.md`.

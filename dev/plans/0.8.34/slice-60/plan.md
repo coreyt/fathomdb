@@ -1,0 +1,43 @@
+---
+title: FathomDB 0.8.34 Slice 60 Plan — Public Docs Lockstep, Full Qualification & Authorized Publication
+status: DRAFT
+target_release: 0.8.34
+slice: 60
+date: 2026-11-30
+---
+
+# Slice 60 Plan — Public Docs Lockstep, Full Qualification & Authorized `0.8.34` Publication (`DRAFT`)
+
+## 1. Goals & Non-Goals
+
+### Goals
+
+1. **Public documentation & truth-gate lockstep:**
+   - Update `docs/operations/{index,integrity-inspection,erasure}.md`, `docs/compatibility/index.md`, `docs/reference/{cli,errors,index,rust-sdk,rust-api,python-api,typescript-api,config,mcp}.md`, `docs/embedder.md` (replacing "wipe-and-rewrite" with `fathomdb export`/`import`), `docs/inspector/`, and `docs/release-notes/0.8.34.md` (including the stdlib `sqlite3` in-process coexistence warning from `dev/ROADMAP.md:131-134`).
+   - Regenerate `docs/generated/{sdk-operation-map,contributor-map}.md` via `python3 scripts/generate-public-docs.py --write`.
+   - Flip `scripts/check-public-doc-truth.py` (`"0.8.34": 40`), `dev/requirements.md` applicability banner (never touching locked `REQ-001..068`), and check off `PR-01..PR-07` in `PATH-TO-PRODUCTION-CHECKLIST.md`.
+2. **Release CI friction fixes (`S0-P4`, `S7-P4`, `S7-P6`):**
+   - Complete npm Trusted Publisher OIDC audit for `fathomdb` (`promote-npm-latest` `E403`) and add sanitized error diagnostics in `scripts/release/promote-npm-latest.py` (with `test_npm_promotion.py` update).
+   - Add `Swatinem/rust-cache` to `release.yml` `build-python`, `build-python-cli`, and `build-python-mcp` and switch `verify-release` `actionlint` download to checksum-verified `scripts/install-actionlint.sh`.
+3. **Full-workspace & hardware qualification:**
+   - Run full `./scripts/agent-verify.sh` (unconfined if sandbox blocks `strace` `PTRACE_TRACEME` on `AC-036`), `bash scripts/check-low-core-concurrency.sh` (2-core `taskset -c 0,1`), `./scripts/check.sh` (`mkdocs build --strict`), and cross-OS `ci.yml` on `main`.
+   - Retarget `TC-2a9f89fa` to `0.8.35` via `ledgerwrite`.
+4. **Authorized `0.8.34` publication (separate HITL publish gate):**
+   - Only after explicit owner tag/publish authorization: tag `v0.8.34`, configure CUDA route via `scripts/release/configure-tag-cuda-route.sh v0.8.34`, run Jetson Orin `jetson-tegra-cuda-evidence.yml` (`publish_to_pages=true` on final `RELEASE_SHA`), verify live registries (`crates.io`, PyPI `fathomdb`/`fathomdb-cli`/`fathomdb-mcp`, npm `dist-tags`, GitHub Releases, Docs Pages HTTP `200`), run clean-venv consumer smokes, and clean up temporary worktrees/branches per Phase D.
+
+### Non-Goals
+
+- Never push a `v*` tag without explicit HITL publication approval.
+
+## 2. Dependencies & Sequencing
+
+- **Depends on:** Slice 50 green + separate HITL publication authorization.
+
+## 3. Verification Plan
+
+- `./scripts/agent-verify.sh`
+- `bash scripts/check-low-core-concurrency.sh`
+- `./scripts/check.sh` (includes `mkdocs build --strict`)
+- `python3 scripts/check-public-doc-truth.py && bash scripts/tests/test_public_doc_truth.sh`
+- `scripts/check-release-state-views.sh`
+- Cross-OS `ci.yml` on `main` -> tag `v0.8.34` -> post-publish consumer smokes (`smoke-pypi-wheel.sh`, `smoke-pypi-mcp.sh`, `smoke-crates-sdk.sh`, `smoke-crates-mcp.sh`, `smoke-cli-wheel-migrate.sh`).
