@@ -3,10 +3,10 @@ title: FathomDB 0.8.34 Slice 40 Plan — Tier-2 Day-2 Operations (Governed Hot B
 status: DRAFT
 target_release: 0.8.34
 slice: 40
-date: 2026-11-30
+date: 2026-12-01
 ---
 
-# Slice 40 Plan — Tier-2 Day-2 Operations (`PR-03` Phase A, `PR-04`, `PR-05`, `HITL-5`) (`DRAFT` — FIX-1)
+# Slice 40 Plan — Tier-2 Day-2 Operations (`PR-03` Phase A, `PR-04`, `PR-05`, `HITL-5`) (`DRAFT`)
 
 ## 1. Goals & Non-Goals
 
@@ -14,17 +14,19 @@ date: 2026-11-30
 
 1. **In-process governed hot backup & streaming verify (`PR-03` Phase A, `R34-05`, `HITL-5`):**
    - Implement un-gated governed `Engine::backup(out_path)` executing SQLite `VACUUM INTO ?1` via a dedicated method in `reader_pool` (`ReaderWorkerPool`, never acquiring the writer mutex and respecting `ReaderRequest` module-boundary ownership).
+   - Verify `PRAGMA integrity_check == "ok"` on `<out_path>.part` (`immutable_uri`) *before* atomically promoting to `<out_path>` and writing `<out_path>.sha256` (`open_regular_file_nofollow`); clean up `<out_path>.part` (and `<out_path>` if `.sha256` fails) on any error.
    - Replace `std::fs::read(out)` in `Engine::safe_export` (`operator.rs:302`) with `64 KiB` streaming SHA-256 hashing and atomic `.part` -> `fsync` -> rename manifest writes.
-   - Ship `fathomdb doctor verify-export <EXPORT_PATH>` and activate `t_039b_safe_export_tampered_artifact_detected`.
+   - Ship `fathomdb doctor verify-export <EXPORT_PATH> [--json]` (opening snapshots `immutable=1`, safe in read-only directories) and activate `t_039b_safe_export_tampered_artifact_detected`.
 2. **Hot, non-blocking disk-space reclamation (`PR-05`, `R34-06`, `HITL-5`):**
-   - Build on Slice 20's fresh Schema-40 `PRAGMA auto_vacuum = INCREMENTAL` bootstrap to ship un-gated governed `Engine::compact(max_pages)` and CLI `fathomdb doctor compact --max-pages <N>` executing small-batch `PRAGMA incremental_vacuum(N)` + non-blocking `PRAGMA wal_checkpoint(PASSIVE)` (hard ban on live full in-place `VACUUM`; preserving `PRAGMA secure_delete = ON` GDPR zeroing) and returning freelist/page/WAL telemetry.
+   - Build on Slice 20's fresh Schema-40 `PRAGMA auto_vacuum = INCREMENTAL` bootstrap to ship un-gated governed `Engine::compact(max_pages)` and CLI `fathomdb doctor compact --max-pages <N> [--json] <DB>` executing small-batch `PRAGMA incremental_vacuum(N)` + non-blocking `PRAGMA wal_checkpoint(PASSIVE)` (hard ban on live full in-place `VACUUM`; preserving `PRAGMA secure_delete = ON` GDPR zeroing) and returning freelist/page/WAL telemetry.
 3. **Full 7-layer governed SDK parity for `Engine::backup` and `Engine::compact` (`HITL-5`, pre-authorized `58 -> 60` ops, `97 -> 99` allowlist):**
-   - Expose `backup` and `compact` across `fathomdb`, `fathomdb-sdk`, `fathomdb-py` + `src/python/fathomdb/`, and `fathomdb-napi` + `src/ts/`.
-   - Update `src/conformance/governed-operation-parity.json`, `src/conformance/governed-surface-allowlist.json`, `scripts/governed-surface-pin.json`, `fathomdb/tests/governed_surface.rs`, `fathomdb-sdk/tests/surface.rs`, `dev/interfaces/{contracts/erasure-maintenance,rust,rust-sdk,python,typescript}.md`, `scripts/tests/test_check_governed_surface_pin.sh`, `scripts/tests/test_check_sdk_surface_parity.py`, and `src/ts/tests/sdk-surface-parity.test.ts`.
+   - Expose `backup` and `compact` across `fathomdb`, `fathomdb-sdk`, `fathomdb-py` + `src/python/fathomdb/` (including `_fathomdb.pyi` and `python_surface_additions.json` `native_stub_sha256`), and `fathomdb-napi` + `src/ts/`.
+   - Confirm `fathomdb-mcp` does **not** expose `backup` or `compact` (strictly SDK/CLI per `HITL-5`).
+   - Update in lockstep: `src/conformance/governed-operation-parity.json`, `src/conformance/governed-surface-allowlist.json`, `scripts/governed-surface-pin.json`, `fathomdb/tests/governed_surface.rs`, `fathomdb-sdk/tests/surface.rs`, `dev/interfaces/{contracts/erasure-maintenance,cli,rust,rust-sdk,python,typescript}.md` (updating `cli.md` doctor verb count `18 -> 20` + exact JSON schemas and `rust.md` operator counts), `scripts/tests/slice65_managed_connection_owners.py`, `scripts/tests/test_check_governed_surface_pin.sh`, `scripts/tests/test_check_sdk_surface_parity.py`, and `src/ts/tests/sdk-surface-parity.test.ts`.
    - Regenerate `docs/generated/sdk-operation-map.md` via `python3 scripts/generate-public-docs.py --write` in the same slice so `scripts/agent-lint.sh` (`--check`) stays green.
 4. **Resumable 10k-bounded & offline unbounded `data-plane-integrity` + `check-integrity` oracle (`PR-04`, `R34-07`):**
    - Decompose `data_plane_integrity::active_projection_findings` (`1679–2426`) from 6 full-DB `BTreeMap` set-diffs into deterministic, subphase-keyed paged scans + bounded SQLite `EXISTS`/index probes.
-   - Add opaque `--resume <CURSOR>` cursor token returning `Ok({ complete: false, next_cursor: Some(...), ... })` on budget exhaustion (with `proptest` round-trip, prefix-truncation, bit-flip, and snapshot-drift refusal) and `--unbounded` offline full-store mode.
+   - Add opaque `--resume <CURSOR>` cursor token returning `Ok({ complete: false, next_cursor: Some(...), ... })` on budget exhaustion (with `proptest` round-trip, prefix-truncation, bit-flip, checks-mismatch, and snapshot-drift refusal) and `--unbounded` offline full-store mode.
    - Remove no-op `doctor check-integrity --quick` / `--round-trip` flags (updating `parser.rs`, `operator.rs`, `dev/interfaces/cli.md`), add a deterministic real product-table/index data-page corruption test asserting exit `65` (`E_CORRUPT_INTEGRITY_CHECK`), and retire the 7 `#[ignore]` placeholders in `fathomdb-cli/tests/recovery_cli.rs:552-601`.
 
 ### Non-Goals
@@ -34,26 +36,44 @@ date: 2026-11-30
 
 ## 2. Dependencies & Sequencing
 
-- **Depends on:** Slice 20 (Schema 40, fresh `auto_vacuum = INCREMENTAL` bootstrap, hardened `.lock`, `ADR-0.8.34 #104` authorizing `doctor compact` & `HITL-5` governed SDK exposure).
+- **Depends on:** Slice 20 (`e0b7a88e1` + `56b304c20`: Schema 40, fresh `auto_vacuum = INCREMENTAL` bootstrap, hardened `.lock`, `ADR-0.8.34 #104` authorizing `doctor compact` & `HITL-5` governed SDK exposure).
 - **Unblocks:** Slice 50 (end-to-end qualification & recipes).
 
-## 3. Technical Spike (Verify Early)
+## 3. Technical Spike & Lessons Carried Forward From Slice 20
 
-- Verify bundled `rusqlite 0.41` SQLite permits `VACUUM INTO ?1` on a pooled `PRAGMA query_only = ON` connection (if `query_only = ON` rejects `VACUUM INTO`, implement a scoped read-only transaction guard inside `reader_pool` without ever writing to the source DB). Classify `backup`/`compact` appropriately relative to `slow_threshold_ms` profiling telemetry.
+1. **Reader-pool `VACUUM INTO` spike:** Verify bundled `rusqlite 0.41` SQLite permits `VACUUM INTO ?1` on a pooled `PRAGMA query_only = ON` connection (if `query_only = ON` rejects `VACUUM INTO`, implement a scoped read-only transaction guard inside `reader_pool` without ever writing to the source DB). Classify `backup`/`compact` appropriately relative to `slow_threshold_ms` profiling telemetry.
+2. **Slice 20 filesystem/lock discipline (baked into `design.md` § 4):**
+   - Normalize bare relative paths (`parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(".")`) and canonicalize paths before checking collisions (`out_path` vs live DB path or live DB sidecars).
+   - Use `symlink_metadata` + `open_regular_file_nofollow` for `.part`, `.sha256.part`, and `.lock`; verify `<out_path>.part` via `immutable_uri` *before* promoting to `<out_path>`.
+   - Never call `ShmSnapshot::restore()` without holding `.lock`; check `wal_nonempty` (`len() > 0`) vs `immutable=1` on read-only CLI probes (`doctor verify-export`, `doctor data-plane-integrity`).
+   - Update `scripts/tests/slice65_managed_connection_owners.py`, `src/python/fathomdb/_fathomdb.pyi`, `src/python/tests/python_surface_additions.json`, `dev/interfaces/cli.md`, and `dev/interfaces/rust.md` in lockstep.
 
-## 4. TDD Implementation & Proportional Verification Plan
+## 4. TDD Implementation & Adversarial Verification Plan
 
-1. **RED tests first:**
-   - **Probe 6A (`PR-03`):** Concurrent writes + projection worker + erasure maintenance while `Engine::backup(out)` runs (Rust, Python, TS) -> restore snapshot to fresh dir -> `check-integrity --full` + `data-plane-integrity` + hybrid search pass; `doctor verify-export` detects 1-byte tamper (`t_039b`).
-   - **Probe 5B (`PR-05`):** 50k-row 50% update + 50% delete churn on fresh Schema-40 (`auto_vacuum = INCREMENTAL`) -> `Engine::compact(max_pages)` under concurrent readers -> `.sqlite` shrinks measurably, WAL stays bounded, raw-byte GDPR canary = `0`.
-   - **`PR-04`:** >15k-row DB audited via multi-step `--resume` (`10k` budget) and via `--unbounded` yield identical findings/counts; `proptest` on resumable cursor codec; real product-page corruption test on `canonical_nodes`/`vector_default` asserting `doctor check-integrity --full` exit `65` (`E_CORRUPT_INTEGRITY_CHECK`).
-2. **GREEN + proportional verification:**
-   - `cargo check --workspace --all-targets --all-features`
-   - `bash scripts/check-module-boundaries.sh`
-   - `bash scripts/check-low-core-concurrency.sh` (mandatory — touches WAL/reader-pool/compaction concurrency)
-   - `python3 scripts/generate-public-docs.py --check`
-   - `python3 scripts/check-sdk-surface-parity.py && bash scripts/check-governed-surface-pin.sh`
-   - `bash scripts/tests/test_check_governed_surface_pin.sh && pytest scripts/tests/test_check_sdk_surface_parity.py`
-   - `cargo test -p fathomdb -p fathomdb-sdk -p fathomdb-engine --test op_hooks_suite --test operator_only`
-   - `cargo test -p fathomdb-cli --test recovery_cli --test slice55_data_plane_integrity_cli --test slice55_composed_recovery --test parser`
-   - Rebuild owned `.venv` wheel + run Python `pytest` (`backup`/`compact`/parity); run `cd src/ts && npm test` (including `sdk-surface-parity.test.ts`).
+### 4.1 Happy-Path & Probe Tests (`D2-AC-01`, `D2-AC-02`, `D2-AC-03`)
+
+- **Probe 6A (`PR-03`):** Concurrent writes + projection worker + erasure maintenance while `Engine::backup(out)` runs (Rust, Python, TS) -> restore snapshot to fresh dir -> `check-integrity --full` + `data-plane-integrity` + hybrid search pass; `doctor verify-export` detects 1-byte tamper (`t_039b`).
+- **Probe 5B (`PR-05`):** 50k-row 50% update + 50% delete churn on fresh Schema-40 (`auto_vacuum = INCREMENTAL`) -> `Engine::compact(max_pages)` under concurrent readers -> `.sqlite` shrinks measurably, WAL stays bounded, raw-byte GDPR canary = `0`.
+- **`PR-04`:** >15k-row DB audited via multi-step `--resume` (`10k` budget) and via `--unbounded` yield identical findings/counts; `proptest` on resumable cursor codec; real product-page corruption test on `canonical_nodes`/`vector_default` asserting `doctor check-integrity --full` exit `65` (`E_CORRUPT_INTEGRITY_CHECK`).
+
+### 4.2 Adversarial & Negative Test Matrix (Lessons From Slice 20)
+
+- **`Engine::backup` (Rust, Python, TS):** existing non-empty or 0-byte target refused; symlink target refused without touching symlink destination; collision with live DB path (including bare relative filename `"live.sqlite"`) refused; closed engine returns `Closing`; error leaves zero `.part` / orphan `.sha256` files.
+- **`Engine::compact` & `doctor compact`:** legacy `auto_vacuum = NONE` DB returns `auto_vacuum_mode: "none"` with `pages_reclaimed == 0` (never runs full `VACUUM`); closed engine returns `Closing`; `doctor compact` on live locked DB exits `71` without mutating DB; `.lock` symlink exits `70` without touching target.
+- **`doctor verify-export`:** 1-byte tamper exits `65`; missing or malformed `.sha256` exits `70`; corrupt SQLite snapshot with matching `.sha256` exits `65`; read-only directory with 0-byte `-wal` exits `0` via `immutable=1` without creating `-shm`.
+- **`doctor data-plane-integrity --resume` / `--unbounded`:** `.lock` symlink exits `70`; live-DB contention on `--unbounded` exits `71` without clobbering `-shm`; cursor truncation, bit-flip, checks-mask mismatch, and post-mutation snapshot drift all fail closed (`proptest`).
+
+### 4.3 Proportional Verification Commands
+
+- `cargo check --offline --workspace --all-targets`
+- `cargo clippy -p fathomdb-schema -p fathomdb-engine -p fathomdb-sdk -p fathomdb -p fathomdb-cli -p fathomdb-mcp --all-targets -- -D warnings`
+- `bash scripts/check-module-boundaries.sh`
+- `python3 scripts/tests/slice65_managed_connection_owners.py src/rust/crates/fathomdb-engine/src`
+- `bash scripts/check-low-core-concurrency.sh` (mandatory — touches WAL/reader-pool/compaction concurrency)
+- `python3 scripts/generate-public-docs.py --check`
+- `python3 scripts/check-sdk-surface-parity.py && bash scripts/check-governed-surface-pin.sh`
+- `bash scripts/tests/test_check_governed_surface_pin.sh && pytest scripts/tests/test_check_sdk_surface_parity.py`
+- `cargo test -p fathomdb -p fathomdb-sdk -p fathomdb-engine --test op_hooks_suite --test operator_only`
+- `cargo test -p fathomdb-cli --test recovery_cli --test slice55_data_plane_integrity_cli --test slice55_composed_recovery --test parser`
+- Rebuild owned `.venv` wheel + run Python `pytest` (`backup`/`compact`/parity) + `ruff` + `pyright`; run `cd src/ts && npm test` (if `src/ts/node_modules` installed).
+- `./scripts/agent-lint-md.sh`

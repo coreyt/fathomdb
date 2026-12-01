@@ -3,7 +3,7 @@ title: FathomDB 0.8.34 Slice 60 Plan — Public Docs Lockstep, Full Qualificatio
 status: DRAFT
 target_release: 0.8.34
 slice: 60
-date: 2026-11-30
+date: 2026-12-01
 ---
 
 # Slice 60 Plan — Public Docs Lockstep, Full Qualification & Authorized `0.8.34` Publication (`DRAFT`)
@@ -13,9 +13,10 @@ date: 2026-11-30
 ### Goals
 
 1. **Public documentation & truth-gate lockstep:**
-   - Update `docs/operations/{index,integrity-inspection,erasure}.md`, `docs/compatibility/index.md`, `docs/reference/{cli,errors,index,rust-sdk,rust-api,python-api,typescript-api,config,mcp}.md`, `docs/embedder.md` (replacing "wipe-and-rewrite" with `fathomdb export`/`import`), `docs/inspector/`, and `docs/release-notes/0.8.34.md` (including the stdlib `sqlite3` in-process coexistence warning from `dev/ROADMAP.md:131-134`).
+   - Update `docs/operations/{index,integrity-inspection,erasure}.md`, `docs/compatibility/index.md`, `docs/reference/{cli,errors,index,rust-sdk,rust-api,python-api,typescript-api,config,mcp}.md` (documenting `MigrationError.{schema_version_before, schema_version_current, step_id}` / TS camelCase equivalents and `BackupReport` / `CompactReport`), `docs/embedder.md` (replacing "wipe-and-rewrite" with `fathomdb export`/`import`), `docs/inspector/`, and `docs/release-notes/0.8.34.md` (including the stdlib `sqlite3` in-process coexistence warning from `dev/ROADMAP.md:131-134`).
    - Regenerate `docs/generated/{sdk-operation-map,contributor-map}.md` via `python3 scripts/generate-public-docs.py --write`.
    - Flip `scripts/check-public-doc-truth.py` (`"0.8.34": 40`), `dev/requirements.md` applicability banner (never touching locked `REQ-001..068`), and check off `PR-01..PR-07` in `PATH-TO-PRODUCTION-CHECKLIST.md`.
+   - **Pre-tag lockstep audit (Slice 20 lesson):** Verify zero stale `0.8.32` / Schema `39` / operator-count / doctor-verb-count drift across `dev/interfaces/*.md`, `dev/interfaces/contracts/*.md`, `src/inspector/tests/tools/test_local_release.py`, `src/inspector/tests/browser/{package,installed}.mjs`, `src/python/fathomdb/_fathomdb.pyi` + `python_surface_additions.json`, and `Cargo.lock` (`cargo check --offline --locked --workspace --all-targets` after the `0.8.32 -> 0.8.34` version bump).
 2. **Release CI friction fixes (`S0-P4`, `S7-P4`, `S7-P6`):**
    - Complete npm Trusted Publisher OIDC audit for `fathomdb` (`promote-npm-latest` `E403`) and add sanitized error diagnostics in `scripts/release/promote-npm-latest.py` (with `test_npm_promotion.py` update).
    - Add `Swatinem/rust-cache` to `release.yml` `build-python`, `build-python-cli`, and `build-python-mcp` and switch `verify-release` `actionlint` download to checksum-verified `scripts/install-actionlint.sh`.
@@ -35,9 +36,16 @@ date: 2026-11-30
 
 ## 3. Verification Plan
 
+- `cargo check --offline --locked --workspace --all-targets`
 - `./scripts/agent-verify.sh`
 - `bash scripts/check-low-core-concurrency.sh`
 - `./scripts/check.sh` (includes `mkdocs build --strict`)
+- `bash scripts/agent-lint-migrations.sh && bash scripts/check-module-boundaries.sh`
+- `python3 scripts/tests/slice65_managed_connection_owners.py src/rust/crates/fathomdb-engine/src`
+- `python3 -m unittest src/inspector/tests/tools/test_local_release.py`
+- `python3 scripts/check-sdk-surface-parity.py && bash scripts/check-governed-surface-pin.sh`
 - `python3 scripts/check-public-doc-truth.py && bash scripts/tests/test_public_doc_truth.sh`
-- `scripts/check-release-state-views.sh`
+- `python3 scripts/check-release-contract-truth.py`
+- `bash scripts/check-release-state-views.sh && bash scripts/check-board-currency.sh`
+- `./scripts/agent-lint-md.sh && ./scripts/agent-lint-docs.sh`
 - Cross-OS `ci.yml` on `main` -> tag `v0.8.34` -> post-publish consumer smokes (`smoke-pypi-wheel.sh`, `smoke-pypi-mcp.sh`, `smoke-crates-sdk.sh`, `smoke-crates-mcp.sh`, `smoke-cli-wheel-migrate.sh`).
