@@ -8,7 +8,11 @@ from pathlib import Path
 import pytest
 
 from fathomdb import Engine
-from fathomdb.errors import IncompatibleSchemaVersionError, StorageError
+from fathomdb.errors import (
+    DatabaseLockedError,
+    IncompatibleSchemaVersionError,
+    StorageError,
+)
 
 GOLDEN_V37 = (
     Path(__file__).resolve().parents[3]
@@ -95,3 +99,30 @@ def test_python_open_opt_in_migrate_upgrades_37_to_40_multi_hop(
         assert report2.schema_version_after == 40
     finally:
         reopened.close()
+
+
+def test_python_open_opt_in_migrate_negative_guards(tmp_path: Path) -> None:
+    db = tmp_path / "golden39_neg.sqlite"
+    shutil.copy2(GOLDEN_V39, db)
+
+    # Empty backup dir fails closed.
+    with pytest.raises(StorageError):
+        Engine.open(str(db), migrate=True, migrate_backup_dir="")
+
+    # Parent-dir collision fails closed on both Schema 39 and fresh DB.
+    with pytest.raises(StorageError):
+        Engine.open(str(db), migrate=True, migrate_backup_dir=tmp_path)
+    fresh = tmp_path / "fresh_collision.sqlite"
+    with pytest.raises(StorageError):
+        Engine.open(str(fresh), migrate=True, migrate_backup_dir=tmp_path)
+    assert not fresh.exists()
+
+    # Live locked DB fails with DatabaseLockedError.
+    live_db = tmp_path / "live40.sqlite"
+    backup_dir = tmp_path / "backups"
+    live = Engine.open(str(live_db))
+    try:
+        with pytest.raises(DatabaseLockedError):
+            Engine.open(str(live_db), migrate=True, migrate_backup_dir=backup_dir)
+    finally:
+        live.close()

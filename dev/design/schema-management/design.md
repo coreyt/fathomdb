@@ -266,7 +266,7 @@ Rather than duplicating SQL lexing in Python over macro-heavy Rust files (`conca
    - `TC-11` `check_migration_logical_id_pin`,
    - `check_migration_accretion` (`CREATE TABLE` / `ADD COLUMN` offset by `DROP TABLE` / `DROP COLUMN` or `-- MIGRATION-ACCRETION-EXEMPTION:`),
    - Step contiguity and non-vacuous `step_checksum_sha256` verification,
-   - Tier-A/Tier-B `INSERT INTO ... SELECT FROM` allowlisting (explicitly grandfathering Steps `<= 39`, including `STEP_39_SQL`'s `_s39_*_tmp` copies, and requiring `-- DERIVED-BACKFILL-JUSTIFICATION:` or reviewed Tier-A rebuild annotation on `>= 40`), and
+   - Tier-A/Tier-B `INSERT INTO ... SELECT FROM` / `REPLACE INTO ... SELECT FROM` allowlisting (explicitly grandfathering Steps `<= 39`, including `STEP_39_SQL`'s `_s39_*_tmp` copies, and requiring `-- MIGRATION-INSERT-SELECT-ALLOW: <reason>` per statement on `> 39`), and
    - Exhaustiveness against `fathomdb-engine`'s `ENGINE_STEPS` registry.
 
 ---

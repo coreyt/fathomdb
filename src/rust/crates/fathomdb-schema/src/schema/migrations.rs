@@ -138,6 +138,7 @@ pub const STEP_39_SQL: &str = concat!(
     ");\n",
     "INSERT INTO operational_state(collection_name, record_key, payload_json, schema_id, write_cursor, scope)\n",
     "    SELECT collection_name, record_key, payload_json, schema_id, write_cursor, scope FROM _s39_os_tmp;\n",
+    "DELETE FROM _s39_os_tmp;\n",
     "DROP TABLE _s39_os_tmp;\n",
     "CREATE INDEX operational_state_write_cursor_idx ON operational_state(write_cursor);\n",
     "CREATE UNIQUE INDEX operational_state_scope_collection_cursor_page_idx ON operational_state(scope, collection_name, write_cursor);\n",
@@ -197,7 +198,9 @@ pub const STEP_39_SQL: &str = concat!(
     ");\n",
     "INSERT INTO _fathomdb_actuation_receipt_source_refs(operation_id, schema_version, ref_kind, ref_value, scope)\n",
     "    SELECT operation_id, schema_version, ref_kind, ref_value, '' FROM _s39_act_refs_tmp;\n",
+    "DELETE FROM _s39_act_refs_tmp;\n",
     "DROP TABLE _s39_act_refs_tmp;\n",
+    "DELETE FROM _s39_act_tmp;\n",
     "DROP TABLE _s39_act_tmp;\n",
     "CREATE INDEX _fathomdb_actuation_receipt_refs_reverse ON _fathomdb_actuation_receipt_source_refs(scope, ref_kind, ref_value, operation_id);\n",
     "CREATE TRIGGER _fathomdb_actuation_ref_owner_before_insert BEFORE INSERT ON _fathomdb_actuation_receipt_source_refs WHEN NOT EXISTS (SELECT 1 FROM _fathomdb_actuation_receipts WHERE scope = NEW.scope AND operation_id = NEW.operation_id AND outcome != 'erased') BEGIN SELECT RAISE(ABORT, 'actuation receipt reference owner invalid'); END;\n",
@@ -224,6 +227,7 @@ pub const STEP_39_SQL: &str = concat!(
     "               ELSE ''\n",
     "           END\n",
     "      FROM _s39_ar_tmp;\n",
+    "DELETE FROM _s39_ar_tmp;\n",
     "DROP TABLE _s39_ar_tmp;\n",
     "CREATE INDEX _fathomdb_artifact_revisions_write_cursor_idx ON _fathomdb_artifact_revisions(write_cursor);\n",
     "CREATE INDEX _fathomdb_artifact_revisions_scope_write_cursor_idx ON _fathomdb_artifact_revisions(scope, write_cursor);\n",
@@ -242,6 +246,7 @@ pub const STEP_39_SQL: &str = concat!(
     ");\n",
     "INSERT INTO _fathomdb_source_versions(schema_version, source_id, source_version_id, source_revision_id, scope)\n",
     "    SELECT schema_version, source_id, source_version_id, source_revision_id, '' FROM _s39_sv_tmp;\n",
+    "DELETE FROM _s39_sv_tmp;\n",
     "DROP TABLE _s39_sv_tmp;\n",
     "\n",
     // 8. _fathomdb_source_links (composite PK(scope, artifact_revision_id), scoped source_derived index, triggers).
@@ -266,6 +271,7 @@ pub const STEP_39_SQL: &str = concat!(
     "    SELECT schema_version, artifact_revision_id, source_id, source_version_id, source_revision_id, locator_kind, start_byte, end_byte, hash_algorithm, hash_digest,\n",
     "           COALESCE((SELECT scope FROM _fathomdb_artifact_revisions WHERE revision_id = _s39_sl_tmp.artifact_revision_id LIMIT 1), '')\n",
     "      FROM _s39_sl_tmp;\n",
+    "DELETE FROM _s39_sl_tmp;\n",
     "DROP TABLE _s39_sl_tmp;\n",
     "CREATE INDEX _fathomdb_source_links_source_derived_idx ON _fathomdb_source_links(scope, source_revision_id, artifact_revision_id);\n",
     "\n",
@@ -285,6 +291,7 @@ pub const STEP_39_SQL: &str = concat!(
     "    SELECT schema_version, dependency_id, derived_revision_id, registered_dependency_generation,\n",
     "           COALESCE((SELECT scope FROM _fathomdb_artifact_revisions WHERE revision_id = _s39_sd_tmp.derived_revision_id LIMIT 1), '')\n",
     "      FROM _s39_sd_tmp;\n",
+    "DELETE FROM _s39_sd_tmp;\n",
     "DROP TABLE _s39_sd_tmp;\n",
     "CREATE INDEX _fathomdb_source_dependencies_scope_derived_idx ON _fathomdb_source_dependencies(scope, derived_revision_id);\n",
     "\n",
@@ -318,6 +325,7 @@ pub const STEP_39_SQL: &str = concat!(
     ");\n",
     "INSERT INTO _fathomdb_dependency_closures(schema_version, closure_operation_id, root_kind, root_value, cause, effective_at_epoch_s, admitted_write_boundary, admitted_dependency_generation, closure_sequence, retry_fingerprint, phase, affected_count, blocker_code, structural_proof_write_boundary, proof_json, scope)\n",
     "    SELECT schema_version, closure_operation_id, root_kind, root_value, cause, effective_at_epoch_s, admitted_write_boundary, admitted_dependency_generation, closure_sequence, retry_fingerprint, phase, affected_count, blocker_code, structural_proof_write_boundary, proof_json, '' FROM _s39_dc_tmp;\n",
+    "DELETE FROM _s39_dc_tmp;\n",
     "DROP TABLE _s39_dc_tmp;\n",
     "CREATE INDEX _fathomdb_dependency_closures_root ON _fathomdb_dependency_closures(scope, root_kind, root_value, phase);\n",
     "CREATE INDEX _fathomdb_dependency_closures_recovery ON _fathomdb_dependency_closures(scope, phase, closure_sequence);\n",
@@ -339,6 +347,7 @@ pub const STEP_39_SQL: &str = concat!(
     ");\n",
     "INSERT INTO _fathomdb_erasure_requests(ticket, idempotency_key, payload, scope)\n",
     "    SELECT ticket, idempotency_key, payload, '' FROM _s39_er_tmp;\n",
+    "DELETE FROM _s39_er_tmp;\n",
     "DROP TABLE _s39_er_tmp;\n",
     "CREATE INDEX _fathomdb_erasure_requests_phase ON _fathomdb_erasure_requests(phase);\n",
     "CREATE INDEX _fathomdb_erasure_requests_scope_phase ON _fathomdb_erasure_requests(scope, phase);\n",
@@ -359,6 +368,7 @@ pub const STEP_39_SQL: &str = concat!(
     ");\n",
     "INSERT INTO _fathomdb_projection_registry(name, roles, fts_tokenizer, vector_embedder, vector_declared, source, entity_class, vector_kinds)\n",
     "    SELECT name, roles, fts_tokenizer, vector_embedder, vector_declared, source, entity_class, vector_kinds FROM _s39_pr_tmp;\n",
+    "DELETE FROM _s39_pr_tmp;\n",
     "DROP TABLE _s39_pr_tmp;\n",
     "\n",
     // 13. _fathomdb_projection_terminal additive owner_kind column + Schema-38 backfill.
@@ -437,12 +447,12 @@ CREATE TABLE _fathomdb_schema_migrations (
     to_version           INTEGER PRIMARY KEY CHECK (to_version > from_version),
     from_version         INTEGER NOT NULL CHECK (from_version >= 0),
     step_id              TEXT    NOT NULL CHECK (length(step_id) > 0),
-    step_checksum_sha256 TEXT    NOT NULL CHECK (length(step_checksum_sha256) = 64 AND step_checksum_sha256 = lower(step_checksum_sha256)),
+    step_checksum_sha256 TEXT    NOT NULL CHECK (length(step_checksum_sha256) = 64 AND step_checksum_sha256 = lower(step_checksum_sha256) AND step_checksum_sha256 NOT GLOB '*[^0-9a-f]*'),
     applied_at_ms        INTEGER NOT NULL CHECK (applied_at_ms >= 0),
     fathomdb_version     TEXT    NOT NULL CHECK (length(fathomdb_version) > 0),
     backup_sha256        TEXT    CHECK (
         (mode = 'bootstrap' AND backup_sha256 IS NULL) OR
-        (mode = 'offline_migrate' AND backup_sha256 IS NOT NULL AND length(backup_sha256) = 64 AND backup_sha256 = lower(backup_sha256))
+        (mode = 'offline_migrate' AND backup_sha256 IS NOT NULL AND length(backup_sha256) = 64 AND backup_sha256 = lower(backup_sha256) AND backup_sha256 NOT GLOB '*[^0-9a-f]*')
     ),
     duration_ms          INTEGER NOT NULL CHECK (duration_ms >= 0),
     mode                 TEXT    NOT NULL CHECK (mode IN ('bootstrap', 'offline_migrate'))
@@ -518,7 +528,7 @@ pub const UPGRADE_STEPS: &[StepMetadata] = &[
         tier: MigrationTier::TierB,
         sql: STEP_39_SQL,
         rust_apply_version_tag: "engine-s39-v1",
-        step_checksum_sha256: "dc1d1a9317e1f216bb05ce029121d53e73e816d2bc24ddf30bec50c8d1ec0e0b",
+        step_checksum_sha256: "d62e44120755e7e93ac58830ea089555ce91735afd90b5fc2543a011259bb2b0",
         needs_projection_rebuild: false,
     },
     StepMetadata {
@@ -528,7 +538,7 @@ pub const UPGRADE_STEPS: &[StepMetadata] = &[
         tier: MigrationTier::TierA,
         sql: STEP_40_SQL,
         rust_apply_version_tag: "engine-s40-v1",
-        step_checksum_sha256: "099fe25193f6cb1c3e939979885c3cf8ed450252e099ec49bd6fafb4407dd466",
+        step_checksum_sha256: "fcc61944620dbf64f61227af0f751db1dbf9b279bcde357c2a7309fe90ba8e1e",
         needs_projection_rebuild: false,
     },
 ];
@@ -1845,6 +1855,7 @@ pub fn migrate_with_options(
     let mut current = before;
     let mut reports = Vec::new();
 
+    let last_step_id = migrations.last().map(|m| m.step_id).unwrap_or(0);
     for migration in migrations.iter().filter(|migration| migration.step_id > before) {
         if migration.step_id != current.saturating_add(1) {
             return Err(MigrationError::Storage {
@@ -1853,7 +1864,13 @@ pub fn migrate_with_options(
         }
 
         let started = Instant::now();
-        if let Err(_err) = apply_one(conn, migration) {
+        let record_bootstrap =
+            before == 0 && migration.step_id == last_step_id && last_step_id >= 40;
+        if let Err(_err) = apply_one(
+            conn,
+            migration,
+            if record_bootstrap { Some(bootstrap_started) } else { None },
+        ) {
             reports.push(MigrationStepReport {
                 step_id: migration.step_id,
                 duration_ms: Some(duration_ms(started)),
@@ -1878,9 +1895,6 @@ pub fn migrate_with_options(
     }
 
     let after = user_version(conn)?;
-    if before == 0 && after >= 40 && table_exists(conn, "_fathomdb_schema_migrations")? {
-        record_bootstrap_ledger_row(conn, after, duration_ms(bootstrap_started))?;
-    }
 
     Ok(MigrationReport {
         schema_version_before: before,
@@ -1900,22 +1914,20 @@ fn schema_is_empty(conn: &Connection) -> Result<bool, MigrationError> {
     Ok(count == 0)
 }
 
-fn table_exists(conn: &Connection, table: &str) -> Result<bool, MigrationError> {
-    let count: i64 = conn
-        .query_row(
-            "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
-            [table],
-            |row| row.get(0),
-        )
-        .map_err(|_| MigrationError::Storage { message: "could not inspect sqlite_master" })?;
+fn table_exists_raw(conn: &Connection, table: &str) -> rusqlite::Result<bool> {
+    let count: i64 = conn.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+        [table],
+        |row| row.get(0),
+    )?;
     Ok(count > 0)
 }
 
-fn record_bootstrap_ledger_row(
+fn record_bootstrap_ledger_row_in_tx(
     conn: &Connection,
     to_version: u32,
     total_duration_ms: u64,
-) -> Result<(), MigrationError> {
+) -> rusqlite::Result<()> {
     let applied_at_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
@@ -1934,17 +1946,23 @@ fn record_bootstrap_ledger_row(
             env!("CARGO_PKG_VERSION"),
             duration_i64,
         ],
-    )
-    .map_err(|_| MigrationError::Storage {
-        message: "could not record bootstrap migration ledger row",
-    })?;
+    )?;
     Ok(())
 }
 
-fn apply_one(conn: &Connection, migration: &Migration) -> rusqlite::Result<()> {
+fn apply_one(
+    conn: &Connection,
+    migration: &Migration,
+    bootstrap_started: Option<Instant>,
+) -> rusqlite::Result<()> {
     conn.execute_batch("BEGIN IMMEDIATE")?;
     let result = (|| {
         conn.execute_batch(migration.sql)?;
+        if let Some(started) = bootstrap_started {
+            if table_exists_raw(conn, "_fathomdb_schema_migrations")? {
+                record_bootstrap_ledger_row_in_tx(conn, migration.step_id, duration_ms(started))?;
+            }
+        }
         conn.pragma_update(None, PRAGMA_USER_VERSION, migration.step_id)?;
         Ok(())
     })();
@@ -2473,9 +2491,13 @@ fn set_clause(statement: &str) -> Option<&str> {
 }
 
 pub fn check_migration_accretion(name: &str, sql: &str) -> Result<(), MigrationAccretionError> {
-    let upper = sql.to_ascii_uppercase();
-    let adds_schema = upper.contains("CREATE TABLE") || upper.contains("ADD COLUMN");
-    let names_removal = upper.contains("DROP TABLE") || upper.contains("DROP COLUMN");
+    // Strip comments and string literals via `normalized_statements` so
+    // `-- DROP TABLE fake;` in a comment cannot bypass the accretion guard.
+    let stmts = normalized_statements(sql);
+    let adds_schema =
+        stmts.iter().any(|stmt| stmt.contains("CREATE TABLE") || stmt.contains("ADD COLUMN"));
+    let names_removal =
+        stmts.iter().any(|stmt| stmt.contains("DROP TABLE") || stmt.contains("DROP COLUMN"));
     let has_exemption = sql.contains("-- MIGRATION-ACCRETION-EXEMPTION: ");
 
     if adds_schema && !names_removal && !has_exemption {
@@ -2498,11 +2520,12 @@ const INSERT_SELECT_GRANDFATHER_MAX_STEP: u32 = 39;
 ///
 /// Enforces:
 /// (a) step contiguity (`1..=SCHEMA_VERSION` and `UPGRADE_STEPS` contiguity
-///     ending at `SCHEMA_VERSION`) and non-vacuous `step_checksum_sha256`;
+///     ending at `SCHEMA_VERSION`), non-vacuous `step_checksum_sha256`, and
+///     exact SQL equality between `MIGRATIONS[to_version - 1]` and `UPGRADE_STEPS`;
 /// (b) `TC-11` `check_migration_logical_id_pin` across every migration and step;
-/// (c) accretion/exemption discipline on steps `>= 11`;
+/// (c) accretion/exemption discipline on steps `>= 38` (using comment-stripped SQL);
 /// (d) explicit `-- MIGRATION-INSERT-SELECT-ALLOW:` allowlisting on any
-///     `INSERT ... SELECT` in steps `> 39`.
+///     `INSERT/REPLACE ... SELECT` in steps `> 39`.
 pub fn lint_migrations(
     migrations: &[Migration],
     upgrade_steps: &[StepMetadata],
@@ -2583,6 +2606,14 @@ pub fn lint_migrations(
                     step.step_checksum_sha256
                 ));
             }
+            if let Some(m) = migrations.iter().find(|m| m.step_id == step.to_version) {
+                if m.sql != step.sql {
+                    errors.push(format!(
+                        "{label}: UPGRADE_STEPS sql diverges from MIGRATIONS[step {}]",
+                        step.to_version
+                    ));
+                }
+            }
             if let Err(err) = check_migration_logical_id_pin(&label, step.sql) {
                 errors.push(format!("{label}: {err}"));
             }
@@ -2614,18 +2645,102 @@ pub fn lint_migrations(
     }
 }
 
+/// Split raw SQL into statement slices without splitting on `;` inside line
+/// comments (`-- ...`), block comments (`/* ... */`), or single/double-quoted
+/// literals.
+fn split_raw_sql_statements(sql: &str) -> Vec<&str> {
+    let bytes = sql.as_bytes();
+    let mut out = Vec::new();
+    let mut start = 0usize;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'-' if i + 1 < bytes.len() && bytes[i + 1] == b'-' => {
+                i += 2;
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            b'/' if i + 1 < bytes.len() && bytes[i + 1] == b'*' => {
+                i += 2;
+                while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                    i += 1;
+                }
+                i = (i + 2).min(bytes.len());
+            }
+            b'\'' | b'"' | b'`' => {
+                let quote = bytes[i];
+                i += 1;
+                while i < bytes.len() {
+                    if bytes[i] == quote {
+                        if i + 1 < bytes.len() && bytes[i + 1] == quote {
+                            i += 2;
+                            continue;
+                        }
+                        i += 1;
+                        break;
+                    }
+                    i += 1;
+                }
+            }
+            b'[' => {
+                i += 1;
+                while i < bytes.len() && bytes[i] != b']' {
+                    i += 1;
+                }
+                i = (i + 1).min(bytes.len());
+            }
+            b';' => {
+                out.push(&sql[start..i]);
+                i += 1;
+                start = i;
+            }
+            _ => i += 1,
+        }
+    }
+    if start < bytes.len() {
+        out.push(&sql[start..]);
+    }
+    out
+}
+
+fn contains_sql_keyword(stmt: &str, keyword: &str) -> bool {
+    let bytes = stmt.as_bytes();
+    let kw = keyword.as_bytes();
+    if kw.len() > bytes.len() {
+        return false;
+    }
+    for i in 0..=bytes.len() - kw.len() {
+        if &bytes[i..i + kw.len()] == kw {
+            let left_ok = i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_');
+            let right_idx = i + kw.len();
+            let right_ok = right_idx == bytes.len()
+                || !(bytes[right_idx].is_ascii_alphanumeric() || bytes[right_idx] == b'_');
+            if left_ok && right_ok {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn sql_has_unallowlisted_insert_select(sql: &str) -> bool {
-    for raw_stmt in sql.split(';') {
+    for raw_stmt in split_raw_sql_statements(sql) {
         if raw_stmt.contains("-- MIGRATION-INSERT-SELECT-ALLOW:") {
             continue;
         }
-        let Some(stmt) = normalized_statements(raw_stmt).into_iter().next() else {
-            continue;
-        };
-        if (stmt.starts_with("INSERT") || (stmt.starts_with("WITH") && stmt.contains(" INSERT ")))
-            && stmt.contains(" SELECT ")
-        {
-            return true;
+        for stmt in normalized_statements(raw_stmt) {
+            let is_write = stmt.starts_with("INSERT")
+                || stmt.starts_with("REPLACE")
+                || (stmt.starts_with("WITH")
+                    && (contains_sql_keyword(&stmt, "INSERT")
+                        || contains_sql_keyword(&stmt, "REPLACE")))
+                || (stmt.starts_with("CREATE TRIGGER")
+                    && (contains_sql_keyword(&stmt, "INSERT")
+                        || contains_sql_keyword(&stmt, "REPLACE")));
+            if is_write && contains_sql_keyword(&stmt, "SELECT") {
+                return true;
+            }
         }
     }
     false

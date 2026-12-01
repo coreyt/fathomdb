@@ -401,3 +401,50 @@ fn migrate_38_to_39_reshapes_node_and_edge_vectors_preserving_nonzero_scope() {
         conn.query_row("SELECT COUNT(*) FROM _fathomdb_vector_rows", [], |r| r.get(0)).unwrap();
     assert_eq!(vr_count, 7);
 }
+
+#[test]
+fn migrate_37_to_40_step40_fault_rollback_preserves_seen_version_and_resumes_cleanly() {
+    let dir = TempDir::new().unwrap();
+    let golden_v37 = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../../dev/fixtures/golden-0.8.30-schema37.sqlite");
+    let db = dir.path().join("chain37_abort40.sqlite");
+    std::fs::copy(&golden_v37, &db).unwrap();
+    let backup_dir = dir.path().join("backups");
+
+    // Arm fault hook on Step 40 (S40-LEDGER) so 37 -> 38 and 38 -> 39 commit,
+    // then Step 40 aborts and rolls back cleanly.
+    fathomdb_engine::arm_migrate_before_version_stamp_hook_for_test(&db, 40, || {
+        Err("injected Step 40 fault".to_string())
+    });
+    let err = fathomdb_engine::migrate_to_current(&db, &backup_dir, false)
+        .expect_err("injected Step 40 fault must fail closed");
+    assert_eq!(err.code, MigrateErrorCode::RollbackFailedOrDdlAborted);
+    assert_eq!(
+        err.seen_version,
+        Some(37),
+        "seen_version must preserve initial pre-chain version 37"
+    );
+    assert_eq!(err.failed_step.as_deref(), Some("S40-LEDGER"));
+    let completed_ids: Vec<u32> = err.completed_steps.iter().map(|s| s.to_version).collect();
+    assert_eq!(completed_ids, vec![38, 39]);
+    assert!(err.backup_path.is_some());
+
+    // Database must be consistent at Schema 39 (Step 40 rolled back).
+    {
+        let conn = Connection::open(&db).unwrap();
+        let uv: u32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(uv, 39);
+        let integrity: String = conn.query_row("PRAGMA integrity_check", [], |r| r.get(0)).unwrap();
+        assert_eq!(integrity, "ok");
+    }
+
+    // Resuming migrate_to_current finishes 39 -> 40 cleanly and Engine::open admits it.
+    let backup_dir_resume = dir.path().join("backups_resume");
+    let report = fathomdb_engine::migrate_to_current(&db, &backup_dir_resume, false)
+        .expect("resumed 39 -> 40 migration must succeed");
+    assert_eq!(report.from_version, 39);
+    assert_eq!(report.to_version, 40);
+    let opened = Engine::open(&db).expect("resumed Schema-40 DB must open cleanly");
+    assert_eq!(opened.report.schema_version_after, 40);
+    opened.engine.close().unwrap();
+}

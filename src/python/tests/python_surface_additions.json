@@ -3728,6 +3728,6 @@
       }
     }
   ],
-  "native_stub_sha256": "4f3939dbb5bff1f0616cdc3520d1d7d9bcf7f946d9c2d1421d1e7b7f8a2f7dac",
+  "native_stub_sha256": "db456774b892c8991f32fb7a225447d5f4dcd01725a0bd8c57ca187a44b67542",
   "slice85_authority": "Owner-approved 2026-11-04 explicit-maintenance contract (steward-ledger seq-363) and current completion instruction; exact reviewed maintenance declarations only. Frozen pre-move baseline and every previous registry entry remain unchanged."
 }

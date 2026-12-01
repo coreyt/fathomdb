@@ -1,8 +1,8 @@
 ---
 title: Rust SDK Interface (fathomdb-sdk)
-date: 2026-11-29
-target_release: 0.8.32
-desc: Public contract of fathomdb-sdk and its Rust-specific deltas over shared capability contracts for 0.8.32
+date: 2026-12-01
+target_release: 0.8.34
+desc: Public contract of fathomdb-sdk and its Rust-specific deltas over shared capability contracts for 0.8.34
 blast_radius: src/rust/crates/fathomdb-sdk; src/conformance/governed-operation-parity.json; scripts/check-sdk-surface-parity.py
 status: locked
 ---
@@ -51,10 +51,10 @@ The lower-level `fathomdb` facade keeps its separate contract in
 2. **Synchronous `Result`:** Every fallible call returns
    `fathomdb_sdk::Result<T>` (`Result<T, fathomdb_sdk::Error>`).
 3. **Options structs & `Default`:** Optional keyword parameters map to
-   `#[non_exhaustive]` options structs implementing `Clone`, `Debug`,
-   `PartialEq`, and `Default` (matching Python/TS defaults). Build via
-   `Default::default()` + field assignment (`..Default::default()` does not
-   compile outside `fathomdb-sdk`). Optional `view`/`context` arguments in
+   options structs implementing `Clone`, `Debug`, `PartialEq`, and `Default`
+   (matching Python/TS defaults; query/mutation option structs carry
+   `#[non_exhaustive]`, while `OpenOptions` also provides builder helpers such
+   as `with_migrate`). Optional `view`/`context` arguments in
    namespace functions take `Option<&T>`. Core V1 request structs without a
    constructor require explicit field initialization.
 4. **Filter union:** `SearchOptions.filter` uses

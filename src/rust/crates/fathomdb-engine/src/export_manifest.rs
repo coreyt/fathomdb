@@ -31,6 +31,7 @@ pub fn classify_schema_39_table(name: &str) -> Option<ExportClass> {
 }
 
 /// Backward-compatible Schema-38 alias for [`classify_schema_39_table`].
+#[cfg(any(test, feature = "test-hooks", feature = "operator"))]
 pub fn classify_schema_38_table(name: &str) -> Option<ExportClass> {
     classify_schema_39_table(name)
 }
@@ -74,6 +75,7 @@ pub fn audit_schema_39_sqlite_master(
 }
 
 /// Backward-compatible Schema-38 alias for [`audit_schema_39_sqlite_master`].
+#[cfg(any(test, feature = "test-hooks", feature = "operator"))]
 pub fn audit_schema_38_sqlite_master(
     conn: &Connection,
 ) -> Result<BTreeMap<String, ExportClass>, Vec<String>> {

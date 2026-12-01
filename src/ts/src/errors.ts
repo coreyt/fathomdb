@@ -260,7 +260,24 @@ export class CorruptionError extends FathomDbError {
 }
 
 export class IncompatibleSchemaVersionError extends FathomDbError {}
-export class MigrationError extends FathomDbError {}
+export class MigrationError extends FathomDbError {
+  readonly schemaVersionBefore?: number;
+  readonly schemaVersionCurrent?: number;
+  readonly stepId?: number;
+  constructor(
+    message: string,
+    details?: {
+      schemaVersionBefore?: number;
+      schemaVersionCurrent?: number;
+      stepId?: number;
+    },
+  ) {
+    super(message);
+    this.schemaVersionBefore = details?.schemaVersionBefore;
+    this.schemaVersionCurrent = details?.schemaVersionCurrent;
+    this.stepId = details?.stepId;
+  }
+}
 
 export interface EmbedderIdentityMismatchPayload {
   storedName: string;
@@ -729,7 +746,13 @@ function build(envelope: Envelope): Error {
     case "FDB_INCOMPATIBLE_SCHEMA_VERSION":
       return new IncompatibleSchemaVersionError(envelope.message);
     case "FDB_MIGRATION":
-      return new MigrationError(envelope.message);
+      return new MigrationError(envelope.message, {
+        schemaVersionBefore:
+          typeof p.schemaVersionBefore === "number" ? p.schemaVersionBefore : undefined,
+        schemaVersionCurrent:
+          typeof p.schemaVersionCurrent === "number" ? p.schemaVersionCurrent : undefined,
+        stepId: typeof p.stepId === "number" ? p.stepId : undefined,
+      });
     case "FDB_EMBEDDER_IDENTITY_MISMATCH":
       return new EmbedderIdentityMismatchError({
         storedName: String(p.storedName ?? ""),

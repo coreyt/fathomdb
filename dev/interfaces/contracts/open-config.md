@@ -1,7 +1,7 @@
 ---
 title: Open, Configuration & Runtime Admission Contract
-date: 2026-11-29
-target_release: 0.8.32
+date: 2026-12-01
+target_release: 0.8.34
 desc: Cross-language open boundary, EngineConfig, ScopePolicy, SyncMode, embedder/CUDA admission, OpenReport, and visibility state
 blast_radius: fathomdb-engine; fathomdb-sdk; fathomdb-py; fathomdb-napi; fathomdb-mcp
 status: locked

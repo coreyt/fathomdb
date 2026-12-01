@@ -56,7 +56,7 @@ Vector open refusals emit `code: "VectorEquivalenceMismatchError"` (with
 `causeCode`, `causeMessage`, `providerKind`, `providerError`) under exit `70`
 ([`contracts/open-config.md`](contracts/open-config.md)).
 
-## Doctor verbs (`17` subcommands)
+## Doctor verbs (`18` subcommands)
 
 | Verb | Synopsis | Exit class |
 | --- | --- | --- |
@@ -77,6 +77,7 @@ Vector open refusals emit `code: "VectorEquivalenceMismatchError"` (with
 | `dump-mutations` | `fathomdb doctor dump-mutations <collection> [--after-id <n>] [--limit <n>] [--json] <db_path>` | `0 / 70 / 71` |
 | `warm-cache` | `fathomdb doctor warm-cache ...` | `0 / 70` |
 | `orphan-provenance` | `fathomdb doctor orphan-provenance [--json] <db_path>` | `doctor-check-*` = 0 / 65 / 70 / 71 |
+| `migration-history` | `fathomdb doctor migration-history [--json] <db_path>` | `0 / 70` |
 
 Completed `verify-embedder` exits `0` even on mismatch; `safe-export` exits `66`
 on artifact failures and `70` (`E_CORRUPT_HEADER`) on malformed headers without
@@ -231,14 +232,30 @@ Schema `40` (`S40-LEDGER`) in a single pre-chain backup (`Engine::open` stays
    `backup_path` + `backup_sha256` preserved).
 
 `fathomdb migrate --restore <backup.sqlite> [--json] <db_path>` verifies the
-companion `.sha256` receipt, unlinks stale `-wal`/`-shm`/`-journal` sidecars,
-atomically stages and replaces `<db_path>`, and validates `PRAGMA integrity_check`.
+companion `.sha256` receipt, stages `<backup.sqlite>` to `<db_path>.restore.part`,
+validates `PRAGMA integrity_check == "ok"` and `user_version > 0` on the staged
+file *before* mutating `<db_path>`, atomically replaces `<db_path>`, and unlinks
+stale `-wal`/`-shm`/`-journal` sidecars.
 
-JSON emits `verb: "migrate"`, `status` (`"ok" | "already_current" | "findings" | "error"`),
-`from_version`, `to_version: 40`, `db_path`, `backup_path`, `backup_sha256_path`,
-`backup_sha256`, `completed_steps`, `projections_pending`, `queued_erasure_requests`,
-`preflight`, `integrity`, and `findings` (or `code`/`message`/`seen_version`/
-`completed_steps`/`failed_step` on error).
+JSON schemas by mode:
+
+- **Migrate (`--backup-dir`, `--allow-current`):** `verb: "migrate"`, `status`
+  (`"ok" | "already_current" | "findings" | "error"`), `from_version`,
+  `to_version: 40`, `db_path`, `backup_path`, `backup_sha256_path`,
+  `backup_sha256`, `completed_steps`, `projections_pending`,
+  `queued_erasure_requests`, `preflight`, `integrity`, and `findings` (or
+  `code`/`message`/`seen_version`/`completed_steps`/`failed_step` on error).
+- **Plan (`--plan` / `--dry-run`):** `verb: "migrate"`, `mode: "plan"`,
+  `status` (`"plan" | "already_current"`), `db_path`, `from_version`,
+  `to_version: 40`, `steps`, `projections_pending`, `estimated_backup_bytes`,
+  `queued_erasure_requests`, and `preflight`.
+- **Restore (`--restore`):** `verb: "migrate"`, `mode: "restore"`,
+  `status: "ok"`, `db_path`, `backup_path`, `backup_sha256`,
+  `restored_schema_version`, and `removed_sidecars`.
+- **History (`fathomdb doctor migration-history`):** `verb: "migration-history"`,
+  `schema_version`, and `entries` (`[{to_version, from_version, step_id,
+  step_checksum_sha256, applied_at_ms, fathomdb_version, backup_sha256,
+  duration_ms, mode}]`).
 
 ## Python CLI distribution (`fathomdb-cli` / `fathomdb[cli]`)
 

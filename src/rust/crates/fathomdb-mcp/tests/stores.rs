@@ -262,3 +262,29 @@ async fn a_rejected_duplicate_registration_leaves_the_hosts_telemetry_sink_alone
     adapter.shutdown().await;
     one.close().unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn mcp_refuses_schema_39_store_without_migrating_current_only() {
+    let fixture = Fixture::new();
+    let golden_v39 = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../../dev/fixtures/golden-0.8.32-schema39.sqlite");
+    let store_path = fixture.path("legacy39.sqlite");
+    std::fs::copy(&golden_v39, &store_path).unwrap();
+    let bytes_before = std::fs::read(&store_path).unwrap();
+
+    let harness = Harness::start(fixture.config(json!({
+        "stores": {"legacy": {"path": "legacy39.sqlite"}}
+    })))
+    .await;
+    let err = harness.err("search", json!({"store": "legacy", "query": "alpha"})).await;
+    assert_eq!(err["class"], "unavailable", "MCP refusal envelope: {err}");
+    assert_eq!(err["code"], "migration_refused", "MCP refusal envelope: {err}");
+    assert_eq!(err["detail"], "IncompatibleSchemaVersionError", "MCP refusal envelope: {err}");
+    harness.shutdown().await;
+
+    assert_eq!(
+        std::fs::read(&store_path).unwrap(),
+        bytes_before,
+        "MCP refusal must leave Schema-39 store byte-identical"
+    );
+}

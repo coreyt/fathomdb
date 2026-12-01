@@ -94,3 +94,64 @@ fn sdk_open_opt_in_migrate_upgrades_golden_37_to_40_multi_hop() {
     assert_eq!(reopened.open_report().schema_version_after, 40);
     reopened.close().unwrap();
 }
+
+#[test]
+fn sdk_open_opt_in_migrate_negative_guards_fail_closed_without_mutation() {
+    let dir = TempDir::new().unwrap();
+    let db = dir.path().join("golden39_neg.sqlite");
+    std::fs::copy(golden_schema_39_path(), &db).unwrap();
+    let bytes_before = std::fs::read(&db).unwrap();
+
+    // 1. Empty migrate_backup_dir fails closed.
+    let err = Engine::open(&db, OpenOptions::default().with_migrate("")).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::Storage);
+
+    // 2. migrate_backup_dir == db.parent() fails closed on Schema 39 AND on fresh DB.
+    let err = Engine::open(&db, OpenOptions::default().with_migrate(dir.path())).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::Storage);
+    let fresh_db = dir.path().join("fresh_collision.sqlite");
+    let err = Engine::open(&fresh_db, OpenOptions::default().with_migrate(dir.path())).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::Storage);
+    assert!(!fresh_db.exists(), "collision refusal must not create fresh DB");
+
+    // 3. PhysicalErasurePolicy mismatch refuses BEFORE mutating Schema 39 DB or writing backups.
+    // (`golden-0.8.32-schema39.sqlite` is configured with `ExplicitMaintenance`, so `Autonomous` mismatches.)
+    let backup_dir = dir.path().join("policy_backups");
+    let mut mismatch_opts = OpenOptions::default().with_migrate(&backup_dir);
+    mismatch_opts.config.physical_erasure_policy =
+        Some(fathomdb_sdk::PhysicalErasurePolicy::Autonomous);
+    let err = Engine::open(&db, mismatch_opts).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::InvalidArgument);
+    assert_eq!(std::fs::read(&db).unwrap(), bytes_before, "policy refusal must not migrate DB");
+    assert!(!backup_dir.exists(), "policy refusal must not write backup");
+
+    // 4. Future Schema 41 fails closed with IncompatibleSchemaVersion.
+    let future_db = dir.path().join("future41.sqlite");
+    let conn = rusqlite::Connection::open(&future_db).unwrap();
+    conn.execute_batch("CREATE TABLE t(x); PRAGMA user_version = 41;").unwrap();
+    drop(conn);
+    let err =
+        Engine::open(&future_db, OpenOptions::default().with_migrate(&backup_dir)).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::IncompatibleSchemaVersion);
+
+    // 5. DatabaseLocked propagates on already-open Schema 40 DB.
+    let live_db = dir.path().join("live40.sqlite");
+    let live = Engine::open(&live_db, OpenOptions::default()).unwrap();
+    let err = Engine::open(&live_db, OpenOptions::default().with_migrate(&backup_dir)).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::DatabaseLocked);
+    live.close().unwrap();
+
+    // 6. EP-07: create_if_missing = false + migrate = true refuses missing DB with
+    //    DatabaseNotFound without creating files or backups.
+    let missing_db = dir.path().join("does_not_exist.sqlite");
+    let mut no_create_opts = OpenOptions::default().with_migrate(&backup_dir);
+    no_create_opts.create_if_missing = false;
+    let err = Engine::open(&missing_db, no_create_opts).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::DatabaseNotFound);
+    assert!(!missing_db.exists());
+
+    // 7. Bare relative filename ("bare.sqlite") with backup_dir "." fails closed (parent collision).
+    let err = Engine::open("bare_collision_test.sqlite", OpenOptions::default().with_migrate("."))
+        .unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::Storage);
+}

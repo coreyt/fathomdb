@@ -1,8 +1,8 @@
 ---
 title: Wire Format & On-Disk Layout
-date: 2026-11-29
-target_release: 0.8.32
-desc: On-disk Schema 39 file layout, TABLE_MANIFEST, migrate boundary, frozen-read 0x53 0x39 trailers, and V1 wire token/envelope grammars
+date: 2026-12-01
+target_release: 0.8.34
+desc: On-disk Schema 40 file layout, TABLE_MANIFEST, migrate boundary, frozen-read 0x53 0x39 trailers, and V1 wire token/envelope grammars
 blast_radius: dev/design/fathomdb-data-plane-architecture-v2.md; dev/design/engine.md; dev/design/migrations.md
 status: locked
 ---
@@ -32,12 +32,15 @@ optional `<db>.sqlite-journal`. No secondary version manifest exists.
   upgrade quiescent committed Schema `37..=39` stores to Schema `40` in a single
   verified pre-chain backup.
 
-## 2. Schema `39` (`S39-COMPOSITE`) & `TABLE_MANIFEST`
+## 2. Schema `40` (`S40-LEDGER`) & `TABLE_MANIFEST`
 
 `fathomdb_schema::TABLE_MANIFEST` is the single declarative registry of **`36`
 tables** (`31` regular + `5` virtual, classified by `TableExportClass`), paired
 with `FTS5_SHADOW_SUFFIXES`, `VEC0_NAMED_SHADOW_SUFFIXES`,
-`VEC0_NUMBERED_SHADOW_PREFIXES`, and `BUILTIN_NON_VISIBILITY_TRIGGERS`:
+`VEC0_NUMBERED_SHADOW_PREFIXES`, and `BUILTIN_NON_VISIBILITY_TRIGGERS`
+(replacing `_fathomdb_migrations` with `WITHOUT ROWID`
+`_fathomdb_schema_migrations` recording `bootstrap` and `offline_migrate`
+transition lineage):
 
 - **Scope-leading composite keys (`ADR-0.8.32 #100`):** Canonical
   (`canonical_nodes`, `canonical_edges`, `canonical_property_values`),

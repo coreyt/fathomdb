@@ -374,8 +374,7 @@ use projection_worker::{
     connection_has_pending_projection_work, database_has_pending_projection_work,
     pending_embedding_work, projection_dispatcher_loop, projection_worker_loop, ProjectionOutcome,
 };
-#[cfg(any(test, feature = "test-hooks", feature = "operator"))]
-mod export_manifest;
+pub(crate) mod export_manifest;
 #[cfg(any(test, feature = "test-hooks", feature = "operator"))]
 pub use export_manifest::{
     audit_schema_38_sqlite_master, audit_schema_39_sqlite_master, classify_schema_38_table,
@@ -947,6 +946,11 @@ impl Engine {
         {
             return Err(EngineOpenError::EngineConfiguration(error));
         }
+        if let Err(error) = crate::runtime_configuration::resolve_query_stop_words(&config) {
+            return Err(EngineOpenError::EngineConfiguration(error));
+        }
+        migration_runner::preflight_backup_dir_for_sdk_open(&path, &backup_dir)
+            .map_err(migration_runner::map_migrate_error_to_open_error)?;
 
         let wal_path = {
             let mut os = path.as_os_str().to_os_string();
@@ -956,10 +960,28 @@ impl Engine {
         let existing_nonempty = std::fs::metadata(&path)
             .is_ok_and(|meta| meta.is_file() && meta.len() > 0)
             || std::fs::metadata(&wal_path).is_ok_and(|meta| meta.is_file() && meta.len() > 0);
+        if !create_if_missing && !existing_nonempty {
+            // EP-07: refuse missing or zero-length path BEFORE claiming one-shot CUDA pool
+            // or initializing embedders.
+            return Err(EngineOpenError::DatabaseNotFound { path });
+        }
+        if let Err(error) = crate::runtime_configuration::claim_cuda_pool(&config) {
+            return Err(EngineOpenError::EngineConfiguration(error));
+        }
+        #[cfg(feature = "default-reranker")]
+        if let Err(error) = fathomdb_embedder::resolve_default_reranker_device_from_env() {
+            return Err(EngineOpenError::RerankerDevicePolicy(
+                crate::RerankerDevicePolicyError::from(error),
+            ));
+        }
         let migration_outcome = if existing_nonempty {
             Some(
-                migration_runner::run_sdk_opt_in_migration(&path, &backup_dir)
-                    .map_err(migration_runner::map_migrate_error_to_open_error)?,
+                migration_runner::run_sdk_opt_in_migration(
+                    &path,
+                    &backup_dir,
+                    config.physical_erasure_policy,
+                )
+                .map_err(migration_runner::map_migrate_error_to_open_error)?,
             )
         } else {
             None

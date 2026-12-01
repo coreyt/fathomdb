@@ -1149,7 +1149,17 @@ class CorruptionError(EngineError):
     ) -> None: ...
 
 class IncompatibleSchemaVersionError(EngineError): ...
-class MigrationError(EngineError): ...
+class MigrationError(EngineError):
+    schema_version_before: int
+    schema_version_current: int
+    step_id: int
+    def __init__(
+        self,
+        *args: Any,
+        schema_version_before: int = ...,
+        schema_version_current: int = ...,
+        step_id: int = ...,
+    ) -> None: ...
 
 class EmbedderIdentityMismatchError(EngineError):
     stored_name: str

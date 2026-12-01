@@ -557,6 +557,7 @@ fn migrate_golden_schema_39_plan_allow_current_restore_and_history() {
         run_cli_json(&["migrate", "--plan", "--json", db.to_str().unwrap()]);
     assert_eq!(plan_code, 0, "{plan_body}");
     assert_eq!(plan_body["mode"], "plan");
+    assert_eq!(plan_body["status"], "plan");
     assert_eq!(plan_body["from_version"], 39);
     assert_eq!(plan_body["to_version"], 40);
     assert_eq!(plan_body["steps"].as_array().unwrap().len(), 1);
@@ -652,4 +653,193 @@ fn migrate_golden_schema_39_plan_allow_current_restore_and_history() {
     assert_eq!(rest_body["mode"], "restore");
     assert_eq!(rest_body["restored_schema_version"], 39);
     assert_eq!(sha256_file(&db), GOLDEN_SCHEMA_39_SHA256);
+}
+
+#[test]
+fn restore_rejects_tampered_sha256_and_corrupt_backup_without_touching_live_db() {
+    let dir = TempDir::new().unwrap();
+    let db = dir.path().join("live.sqlite");
+    let opened = Engine::open(&db).unwrap();
+    opened.engine.close().unwrap();
+    let live_sha_before = sha256_file(&db);
+
+    // 1) Tampered .sha256 receipt is refused without touching live DB.
+    let bad_sha_backup = dir.path().join("bad_sha.sqlite");
+    fs::copy(&db, &bad_sha_backup).unwrap();
+    fs::write(
+        dir.path().join("bad_sha.sqlite.sha256"),
+        format!("{}  bad_sha.sqlite\n", "0".repeat(64)),
+    )
+    .unwrap();
+    let (code, body) = run_cli_json(&[
+        "migrate",
+        "--restore",
+        bad_sha_backup.to_str().unwrap(),
+        "--json",
+        db.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 70, "{body}");
+    assert_eq!(sha256_file(&db), live_sha_before);
+
+    // 2) Corrupt backup file with a MATCHING .sha256 receipt must fail PRAGMA integrity_check
+    //    on .restore.part BEFORE overwriting the live DB!
+    let corrupt_backup = dir.path().join("corrupt_backup.sqlite");
+    fs::write(&corrupt_backup, b"not-a-valid-sqlite-database-at-all-0123456789").unwrap();
+    let corrupt_sha = sha256_file(&corrupt_backup);
+    fs::write(
+        dir.path().join("corrupt_backup.sqlite.sha256"),
+        format!("{corrupt_sha}  corrupt_backup.sqlite\n"),
+    )
+    .unwrap();
+    let (code, body) = run_cli_json(&[
+        "migrate",
+        "--restore",
+        corrupt_backup.to_str().unwrap(),
+        "--json",
+        db.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 70, "{body}");
+    assert_eq!(
+        sha256_file(&db),
+        live_sha_before,
+        "corrupt backup must NOT overwrite live DB before integrity_check"
+    );
+}
+
+#[test]
+fn doctor_migration_history_safe_on_live_engine_and_readonly_dir_with_zero_wal() {
+    let dir = TempDir::new().unwrap();
+    let db = dir.path().join("live_history.sqlite");
+    let opened = Engine::open(&db).unwrap();
+
+    // 1) Running doctor migration-history against a live open Engine succeeds and
+    //    leaves the live Engine healthy.
+    let (code, body) =
+        run_cli_json(&["doctor", "migration-history", "--json", db.to_str().unwrap()]);
+    assert_eq!(code, 0, "{body}");
+    assert_eq!(body["schema_version"], 40);
+    let entries = body["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["mode"], "bootstrap");
+    opened.engine.close().unwrap();
+
+    // 2) Quiescent DB with a 0-byte -wal file in a read-only directory succeeds via immutable=1.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let ro_dir = dir.path().join("ro_dir");
+        fs::create_dir(&ro_dir).unwrap();
+        let ro_db = ro_dir.join("quiescent.sqlite");
+        fs::copy(&db, &ro_db).unwrap();
+        fs::write(ro_dir.join("quiescent.sqlite-wal"), b"").unwrap();
+        fs::set_permissions(&ro_dir, fs::Permissions::from_mode(0o555)).unwrap();
+
+        let (ro_code, ro_body) =
+            run_cli_json(&["doctor", "migration-history", "--json", ro_db.to_str().unwrap()]);
+        // Restore perms before assertions so TempDir cleanup always succeeds.
+        fs::set_permissions(&ro_dir, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(ro_code, 0, "{ro_body}");
+        assert_eq!(ro_body["schema_version"], 40);
+        assert!(!ro_dir.join("quiescent.sqlite-shm").exists());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn migrate_and_restore_refuse_symlink_lock_without_touching_target() {
+    use std::os::unix::fs::symlink;
+
+    let dir = TempDir::new().unwrap();
+    let db = dir.path().join("sym39.sqlite");
+    fs::copy(golden_schema_39_path(), &db).unwrap();
+    let target = dir.path().join("sentinel.txt");
+    fs::write(&target, b"do-not-touch").unwrap();
+    let lock_path = dir.path().join("sym39.sqlite.lock");
+    symlink(&target, &lock_path).unwrap();
+
+    let backup_dir = dir.path().join("backups");
+    let (code, body) = run_cli_json(&[
+        "migrate",
+        "--backup-dir",
+        backup_dir.to_str().unwrap(),
+        "--json",
+        db.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 70, "{body}");
+    assert_eq!(fs::read(&target).unwrap(), b"do-not-touch");
+    assert!(!backup_dir.exists());
+
+    // Also verify `--restore` refuses symlink `.lock` without touching symlink target.
+    let valid_backup = dir.path().join("valid.sqlite");
+    fs::copy(golden_schema_39_path(), &valid_backup).unwrap();
+    let valid_sha = sha256_file(&valid_backup);
+    fs::write(dir.path().join("valid.sqlite.sha256"), format!("{valid_sha}  valid.sqlite\n"))
+        .unwrap();
+    let (rest_code, rest_body) = run_cli_json(&[
+        "migrate",
+        "--restore",
+        valid_backup.to_str().unwrap(),
+        "--json",
+        db.to_str().unwrap(),
+    ]);
+    assert_eq!(rest_code, 70, "{rest_body}");
+    assert_eq!(fs::read(&target).unwrap(), b"do-not-touch");
+}
+
+#[test]
+fn migrate_refuses_deleted_node_with_active_historical_row_and_cross_scope_edges() {
+    let dir = TempDir::new().unwrap();
+    let db = dir.path().join("tombstone39.sqlite");
+    fs::copy(golden_schema_39_path(), &db).unwrap();
+    {
+        let conn = Connection::open(&db).unwrap();
+        // Give `node-gamma` a superseded active historical row + a current deleted tombstone:
+        // Stage 2 MUST classify `edge-alpha-gamma` as dangling (matching Stage 7).
+        conn.execute_batch(
+            "UPDATE canonical_nodes SET superseded_at = 1 WHERE logical_id = 'node-gamma';
+             INSERT INTO canonical_nodes(
+                 write_cursor, kind, body, source_id, logical_id, superseded_at, row_kind,
+                 importance, state, reason, valid_from, valid_until, properties, scope
+             ) SELECT
+                 write_cursor + 1000, kind, '', source_id, logical_id, NULL, row_kind,
+                 importance, 'deleted', reason, valid_from, valid_until, properties, scope
+             FROM canonical_nodes WHERE logical_id = 'node-gamma' LIMIT 1;",
+        )
+        .unwrap();
+    }
+    let backup_dir = dir.path().join("backups");
+    let (code, body) = run_cli_json(&[
+        "migrate",
+        "--backup-dir",
+        backup_dir.to_str().unwrap(),
+        "--json",
+        db.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 70, "{body}");
+    assert_eq!(body["code"], "E_MIGRATE_DANGLING_EDGES");
+    assert!(body["preflight"]["dangling_edge_endpoints"].as_u64().unwrap_or(0) >= 1);
+
+    // 2) Cross-scope edge endpoint (edge in scope 'other' pointing at default-scope nodes)
+    //    must also fail closed with E_MIGRATE_DANGLING_EDGES.
+    let db_cross = dir.path().join("cross_scope39.sqlite");
+    fs::copy(golden_schema_39_path(), &db_cross).unwrap();
+    {
+        let conn = Connection::open(&db_cross).unwrap();
+        conn.execute(
+            "UPDATE canonical_edges SET scope = 'other-scope' WHERE logical_id = 'edge-alpha-gamma'",
+            [],
+        )
+        .unwrap();
+    }
+    let backup_dir2 = dir.path().join("backups2");
+    let (code2, body2) = run_cli_json(&[
+        "migrate",
+        "--backup-dir",
+        backup_dir2.to_str().unwrap(),
+        "--json",
+        db_cross.to_str().unwrap(),
+    ]);
+    assert_eq!(code2, 70, "{body2}");
+    assert_eq!(body2["code"], "E_MIGRATE_DANGLING_EDGES");
+    assert!(body2["preflight"]["dangling_edge_endpoints"].as_u64().unwrap_or(0) >= 2);
 }

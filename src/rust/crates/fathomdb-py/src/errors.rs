@@ -530,10 +530,8 @@ pub(super) fn engine_open_error_to_py(err: EngineOpenError) -> PyErr {
             exc
         }
         EngineOpenError::DatabaseNotFound { path } => {
-            let exc = DatabaseNotFoundError::new_err(format!(
-                "database not found at {}",
-                path.display()
-            ));
+            let exc =
+                DatabaseNotFoundError::new_err(format!("database not found at {}", path.display()));
             Python::attach(|py| {
                 let _ = exc.value(py).setattr("path", path.to_string_lossy().into_owned());
             });
@@ -549,9 +547,18 @@ pub(super) fn engine_open_error_to_py(err: EngineOpenError) -> PyErr {
             schema_version_before,
             schema_version_current,
             step_id,
-        } => MigrationError::new_err(format!(
-            "schema migration failed at step {step_id}; schema version remained between {schema_version_before} and {schema_version_current}"
-        )),
+        } => {
+            let exc = MigrationError::new_err(format!(
+                "schema migration failed at step {step_id}; schema version remained between {schema_version_before} and {schema_version_current}"
+            ));
+            Python::attach(|py| {
+                let v = exc.value(py);
+                let _ = v.setattr("schema_version_before", schema_version_before);
+                let _ = v.setattr("schema_version_current", schema_version_current);
+                let _ = v.setattr("step_id", step_id);
+            });
+            exc
+        }
         EngineOpenError::EmbedderIdentityMismatch { stored, supplied } => {
             let exc = EmbedderIdentityMismatchError::new_err(format!(
                 "embedder identity mismatch: stored {}@{}, supplied {}@{}",
@@ -578,12 +585,20 @@ pub(super) fn engine_open_error_to_py(err: EngineOpenError) -> PyErr {
             exc
         }
         EngineOpenError::VectorEquivalenceMismatch { reason } => {
-            let exc = VectorEquivalenceMismatchError::new_err(format!("vector equivalence mismatch: {reason}"));
-            Python::attach(|py| { let _ = exc.value(py).setattr("reason", reason); });
+            let exc = VectorEquivalenceMismatchError::new_err(format!(
+                "vector equivalence mismatch: {reason}"
+            ));
+            Python::attach(|py| {
+                let _ = exc.value(py).setattr("reason", reason);
+            });
             exc
         }
-        EngineOpenError::VectorVerification { probe_ordinal, cause } => vector_verification_to_py(probe_ordinal, cause),
-        EngineOpenError::Embedder(err) => embedder_api_error_to_py(err, "embedder error during open"),
+        EngineOpenError::VectorVerification { probe_ordinal, cause } => {
+            vector_verification_to_py(probe_ordinal, cause)
+        }
+        EngineOpenError::Embedder(err) => {
+            embedder_api_error_to_py(err, "embedder error during open")
+        }
         EngineOpenError::EmbedDevicePolicy(error) => {
             let exc = EmbedDevicePolicyError::new_err(error.to_string());
             Python::attach(|py| {

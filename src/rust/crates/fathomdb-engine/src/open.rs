@@ -468,17 +468,19 @@ pub(crate) struct PendingDatabaseLock {
 
 impl PendingDatabaseLock {
     pub(crate) fn initialize(mut self) -> Result<File, EngineOpenError> {
-        let file = self.file.as_mut().expect("pending database lock retains its file");
         let pid = std::process::id().to_string();
-        file.set_len(0).map_err(|_| EngineOpenError::Io {
-            message: "could not initialize database lock file".to_string(),
-        })?;
-        file.seek(SeekFrom::Start(0)).map_err(|_| EngineOpenError::Io {
-            message: "could not initialize database lock file".to_string(),
-        })?;
-        file.write_all(pid.as_bytes()).map_err(|_| EngineOpenError::Io {
-            message: "could not initialize database lock file".to_string(),
-        })?;
+        let write_res = {
+            let file = self.file.as_mut().expect("pending database lock retains its file");
+            file.set_len(0)
+                .and_then(|()| file.seek(SeekFrom::Start(0)))
+                .and_then(|_| file.write_all(pid.as_bytes()))
+        };
+        if write_res.is_err() {
+            self.cleanup_if_created();
+            return Err(EngineOpenError::Io {
+                message: "could not initialize database lock file".to_string(),
+            });
+        }
         Ok(self.file.take().expect("initialized database lock retains its file"))
     }
 
@@ -1087,10 +1089,19 @@ impl Engine {
                 pending_lock.cleanup_if_created();
                 return Err(report_preopen_error(error));
             }
-            if let Err(error) = erasure_maintenance::validate_policy_before_open(
+            let policy_shm = match ShmSnapshot::capture(&canonical_path) {
+                Ok(snapshot) => snapshot,
+                Err(error) => {
+                    pending_lock.cleanup_if_created();
+                    return Err(report_preopen_error(error));
+                }
+            };
+            let policy_res = erasure_maintenance::validate_policy_before_open(
                 &canonical_path,
                 config.physical_erasure_policy,
-            ) {
+            );
+            let _ = policy_shm.restore();
+            if let Err(error) = policy_res {
                 pending_lock.cleanup_if_created();
                 return Err(report_preopen_error(error));
             }

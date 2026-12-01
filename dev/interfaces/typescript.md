@@ -1,8 +1,8 @@
 ---
 title: TypeScript SDK Interface (fathomdb)
-date: 2026-11-29
-target_release: 0.8.32
-desc: Public contract of the TypeScript/Node fathomdb package and its TypeScript-specific deltas over shared capability contracts for 0.8.32
+date: 2026-12-01
+target_release: 0.8.34
+desc: Public contract of the TypeScript/Node fathomdb package and its TypeScript-specific deltas over shared capability contracts for 0.8.34
 blast_radius: src/rust/crates/fathomdb-napi/**; src/ts/src/**; src/ts/tests/**
 status: locked
 ---
@@ -94,4 +94,5 @@ owned by [`dev/interfaces/contracts/`](README.md):
 - No `recover`, `restore`, `repair`, `fix`, or `rebuild` symbols anywhere in
   the exported TypeScript surface (`recovery_denylist`).
 - No raw SQL execution, no custom JS numerical embedder callback injection, no
-  automatic schema migration on `Engine.open`, and no `test-hooks` symbols.
+  automatic schema migration on default `Engine.open` (opt-in only via
+  `migrate: true` + explicit `migrateBackupDir`, § 2), and no `test-hooks` symbols.

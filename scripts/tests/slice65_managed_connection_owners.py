@@ -55,7 +55,7 @@ EXPECTED_RAW_OPENS = Counter({
     ("operator/data_plane.rs", "validate_effective_recovery_schema", "open_with_flags", "read_only_sqlite_uri(path)," + RO_FLAGS): 1,
     ("operator/data_plane.rs", "inspect_data_plane_integrity", "open_with_flags", "immutable_sqlite_uri(&canonical_path),OpenFlags::SQLITE_OPEN_READ_ONLY|OpenFlags::SQLITE_OPEN_NO_MUTEX|OpenFlags::SQLITE_OPEN_URI,"): 1,
     # 0.8.34 Slice 20 un-gated offline Schema 37..=39 -> 40 migration runner (read-only preflights, history probe, restore verify, and exclusive-locked upgrade connection).
-    ("migration_runner.rs", "restore_migration_backup", "open_with_flags", "immutable_uri(&canonical_db)," + RO_FLAGS): 1,
+    ("migration_runner.rs", "restore_migration_backup", "open_with_flags", "immutable_uri(&part_path)," + RO_FLAGS): 1,
     ("migration_runner.rs", "read_migration_history", "open_with_flags", "read_only_sqlite_uri(&canonical_db)," + RO_FLAGS): 1,
     ("migration_runner.rs", "read_migration_history", "open_with_flags", "immutable_uri(&canonical_db)," + RO_FLAGS): 1,
     ("migration_runner.rs", "run_stage2_readonly_preflights", "open_with_flags", "immutable_uri(canonical_path)," + RO_FLAGS): 1,

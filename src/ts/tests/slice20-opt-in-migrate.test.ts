@@ -7,7 +7,12 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { Engine, IncompatibleSchemaVersionError, StorageError } from "../src/index.js";
+import {
+  DatabaseLockedError,
+  Engine,
+  IncompatibleSchemaVersionError,
+  StorageError,
+} from "../src/index.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = resolve(__dirname, "../../../dev/fixtures");
@@ -89,5 +94,32 @@ test("Engine.open with migrate=true upgrades 37 -> 40 multi-hop with single back
     assert.equal(report.schemaVersionAfter, 40);
   } finally {
     await reopened.close();
+  }
+});
+
+test("Engine.open with migrate=true rejects empty backup dir, parent collision, and locked DB", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "fathomdb-ts-migrate-neg-"));
+  const db = join(dir, "golden39.sqlite");
+  copyFileSync(GOLDEN_V39, db);
+
+  await assert.rejects(
+    () => Engine.open(db, { migrate: true, migrateBackupDir: "" }),
+    (err: unknown) => err instanceof StorageError,
+  );
+  await assert.rejects(
+    () => Engine.open(db, { migrate: true, migrateBackupDir: dir }),
+    (err: unknown) => err instanceof StorageError,
+  );
+
+  const liveDb = join(dir, "live40.sqlite");
+  const backupDir = join(dir, "backups");
+  const live = await Engine.open(liveDb);
+  try {
+    await assert.rejects(
+      () => Engine.open(liveDb, { migrate: true, migrateBackupDir: backupDir }),
+      (err: unknown) => err instanceof DatabaseLockedError,
+    );
+  } finally {
+    await live.close();
   }
 });

@@ -1,8 +1,8 @@
 ---
 title: Python SDK Interface (fathomdb)
-date: 2026-11-29
-target_release: 0.8.32
-desc: Public contract of the Python fathomdb package and its Python-specific deltas over shared capability contracts for 0.8.32
+date: 2026-12-01
+target_release: 0.8.34
+desc: Public contract of the Python fathomdb package and its Python-specific deltas over shared capability contracts for 0.8.34
 blast_radius: src/rust/crates/fathomdb-py/**; src/python/fathomdb/**; src/python/tests/**
 status: locked
 ---
@@ -107,4 +107,5 @@ owned by [`dev/interfaces/contracts/`](README.md):
 - No `recover`, `restore`, `repair`, `fix`, or `rebuild` symbols anywhere in
   `fathomdb` (`recovery_denylist`).
 - No raw SQL execution, no custom Python numerical embedder callback injection,
-  no automatic schema migration on `Engine.open`, and no `test-hooks` symbols.
+  no automatic schema migration on default `Engine.open` (opt-in only via
+  `migrate=True` + explicit `migrate_backup_dir`, § 2), and no `test-hooks` symbols.

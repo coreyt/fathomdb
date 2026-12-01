@@ -464,4 +464,16 @@ fn fresh_schema40_engine_open_sets_incremental_auto_vacuum() {
     let av: i64 = conn.query_row("PRAGMA auto_vacuum", [], |r| r.get(0)).expect("av");
     assert_eq!(uv, 40);
     assert_eq!(av, 2, "fresh Schema-40 Engine::open must set PRAGMA auto_vacuum = INCREMENTAL (2)");
+    let (from_v, to_v, step_id, mode, backup_sha): (u32, u32, String, String, Option<String>) =
+        conn.query_row(
+            "SELECT from_version, to_version, step_id, mode, backup_sha256
+             FROM _fathomdb_schema_migrations",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .expect("fresh Schema-40 on-disk DB must have atomic bootstrap ledger row");
+    assert_eq!(
+        (from_v, to_v, step_id.as_str(), mode.as_str(), backup_sha),
+        (0, 40, "BOOTSTRAP", "bootstrap", None)
+    );
 }

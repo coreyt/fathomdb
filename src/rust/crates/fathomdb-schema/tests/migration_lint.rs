@@ -48,7 +48,7 @@ fn linter_rejects_bad_checksum_non_contiguity_accretion_and_unannotated_insert_s
     let errs = lint_migrations(MIGRATIONS, &bad_insert).unwrap_err();
     assert!(errs.iter().any(|e| e.contains("MIGRATION-INSERT-SELECT-ALLOW")), "{errs:?}");
 
-    // 3. Annotated INSERT...SELECT on step > 39 is accepted (per-statement comment)
+    // 3. Annotated INSERT...SELECT on step > 39 is accepted (per-statement comment) when MIGRATIONS matches
     let ok_sql = "DROP TABLE IF EXISTS _old;\n-- MIGRATION-INSERT-SELECT-ALLOW: intentional Tier-A reshape\nINSERT INTO _fathomdb_open_state(key, value) SELECT 'k', 'v';";
     let ok_sha = compute_step_checksum_sha256("S-OK-INS", ok_sql, "v1");
     let ok_sha_leaked: &'static str = Box::leak(ok_sha.into_boxed_str());
@@ -62,7 +62,39 @@ fn linter_rejects_bad_checksum_non_contiguity_accretion_and_unannotated_insert_s
         step_checksum_sha256: ok_sha_leaked,
         needs_projection_rebuild: false,
     }];
-    lint_migrations(MIGRATIONS, &ok_insert).expect("annotated INSERT...SELECT must pass");
+    let mut matching_migrations = MIGRATIONS.to_vec();
+    matching_migrations[SCHEMA_VERSION as usize - 1] =
+        Migration { step_id: SCHEMA_VERSION, sql: ok_sql };
+    lint_migrations(&matching_migrations, &ok_insert)
+        .expect("annotated INSERT...SELECT must pass when MIGRATIONS matches");
+
+    // 3b. UPGRADE_STEPS sql diverging from MIGRATIONS is rejected
+    let errs = lint_migrations(MIGRATIONS, &ok_insert).unwrap_err();
+    assert!(errs.iter().any(|e| e.contains("diverges from MIGRATIONS")), "{errs:?}");
+
+    // 3c. Comment-bypass DROP TABLE and REPLACE/tight INSERT...SELECT are rejected
+    let comment_bypass_sql =
+        "-- DROP TABLE fake;\nCREATE TABLE rogue_comment(id INTEGER PRIMARY KEY);";
+    let mut comment_migrations = MIGRATIONS.to_vec();
+    comment_migrations[SCHEMA_VERSION as usize - 1] =
+        Migration { step_id: SCHEMA_VERSION, sql: comment_bypass_sql };
+    let errs = lint_migrations(&comment_migrations, UPGRADE_STEPS).unwrap_err();
+    assert!(
+        errs.iter().any(|e| e.contains("accretion") || e.contains("MIGRATIONS[step")),
+        "{errs:?}"
+    );
+
+    for sneaky_sql in [
+        "DROP TABLE IF EXISTS _old; REPLACE INTO _fathomdb_open_state(key, value) SELECT 'k', 'v';",
+        "DROP TABLE IF EXISTS _old; INSERT INTO _fathomdb_open_state(key, value)SELECT 'k', 'v';",
+        "DROP TABLE IF EXISTS _old; CREATE TRIGGER sneaky AFTER INSERT ON canonical_nodes BEGIN INSERT INTO _fathomdb_open_state(key, value) SELECT 'k', 'v'; END;",
+    ] {
+        let mut sneaky_migrations = MIGRATIONS.to_vec();
+        sneaky_migrations[SCHEMA_VERSION as usize - 1] =
+            Migration { step_id: SCHEMA_VERSION, sql: sneaky_sql };
+        let errs = lint_migrations(&sneaky_migrations, UPGRADE_STEPS).unwrap_err();
+        assert!(errs.iter().any(|e| e.contains("MIGRATION-INSERT-SELECT-ALLOW")), "{errs:?}");
+    }
 
     // 4. Accretion violator in MIGRATIONS
     let mut bad_migrations = MIGRATIONS.to_vec();

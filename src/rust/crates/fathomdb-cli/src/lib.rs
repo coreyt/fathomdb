@@ -12,14 +12,15 @@
 //!   `check-integrity`, `data-plane-integrity`, `safe-export`,
 //!   `verify-embedder`, `trace`, `dump-schema`, `dump-row-counts`,
 //!   `dump-profile`, `dump-mutations`, `orphan-provenance`, `warm-cache`,
-//!   `recompute-mean`.
+//!   `recompute-mean`, `migration-history`.
 //! - `fathomdb recover --accept-data-loss <flag>` — the only lossy,
 //!   non-bit-preserving root: `--truncate-wal`, `--rebuild-vec0`,
 //!   `--rebuild-projections`, `--excise-source`, and the
 //!   `--excise-collection` / `--excise-record-key` pair.
 //! - `fathomdb migrate --backup-dir <dir> [--json] <db_path>` — explicit
-//!   offline Schema 38 -> 39 (and chained 37 -> 38 -> 39) database upgrade with
-//!   SHA-256-verified backup and post-upgrade full integrity verification.
+//!   offline Schema 37..=39 -> 40 database upgrade (plus `--plan` / `--dry-run`,
+//!   `--allow-current`, and `--restore`) with SHA-256-verified backup and
+//!   post-upgrade full integrity verification.
 //!
 //! `--json` is the normative machine-readable contract on every verb; exit
 //! codes are a stable class set (`0` clean, `64` data-loss acknowledged, `65`
