@@ -11,12 +11,12 @@ date: 2026-11-30
 > Tracked by [`dev/plans/release-state-0.8.34.json`](../release-state-0.8.34.json) and [`dev/plans/runs/STATUS-0.8.34.md`](../runs/STATUS-0.8.34.md). Separate publication authorization is required before any `v0.8.34` tag.
 
 <!-- BEGIN GENERATED release-state:0.8.34:plan-landed-roll-up -->
-**LANDED on `origin/main`, in full:** Slices 10 (`5b8e9d338`) · 20 (`e0b7a88e1`). SCHEMA is 40; remaining ladder = 30 → 40 → 50 → 60.<!-- END GENERATED release-state:0.8.34:plan-landed-roll-up -->
+**LANDED on `origin/main`, in full:** Slices 10 (`5b8e9d338`) · 20 (`e0b7a88e1`) · 30 (`4945e462a`). SCHEMA is 40; remaining ladder = 40 → 50 → 60.<!-- END GENERATED release-state:0.8.34:plan-landed-roll-up -->
 
 <!-- BEGIN GENERATED release-state:0.8.34:plan-immediate-next -->
-**IMMEDIATE NEXT: Slice 30** (`LOGICAL-EXPORT-V2`) — Streaming logical export and import v2 container (PR-01, bounded RSS, mandatory closures, embed probe, proptest)
+**IMMEDIATE NEXT: Slice 40** (`DAY2-OPS`) — Governed SDK hot backup (PR-03 Phase A), online compaction (PR-05), and resumable/unbounded data-plane integrity (PR-04)
 
-**Remaining ladder:** 30 → 40 → 50 → 60.<!-- END GENERATED release-state:0.8.34:plan-immediate-next -->
+**Remaining ladder:** 40 → 50 → 60.<!-- END GENERATED release-state:0.8.34:plan-immediate-next -->
 
 ## 1. Goal & Theme
 

@@ -49,8 +49,8 @@
       "depends_on": [
         20
       ],
-      "status": "NOT_STARTED",
-      "sha": null,
+      "status": "LANDED",
+      "sha": "4945e462a",
       "design_refs": [
         "dev/adr/ADR-0.8.34-standing-migration-and-day2-maintenance.md",
         "dev/design/schema-management/requirements-and-acceptance.md",
@@ -114,15 +114,15 @@
   ],
   "landed": [
     10,
-    20
+    20,
+    30
   ],
   "remaining_ladder": [
-    30,
     40,
     50,
     60
   ],
-  "next_slice": 30,
+  "next_slice": 40,
   "decisions": {
     "ruled": [
       {
