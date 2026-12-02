@@ -67,8 +67,8 @@
       "depends_on": [
         20
       ],
-      "status": "NOT_STARTED",
-      "sha": null,
+      "status": "LANDED",
+      "sha": "cd840f034",
       "design_refs": [
         "dev/adr/ADR-0.8.34-standing-migration-and-day2-maintenance.md",
         "dev/notes/production-readiness/hot-backup-and-disk-reclamation-decisions.md",
@@ -115,14 +115,14 @@
   "landed": [
     10,
     20,
-    30
+    30,
+    40
   ],
   "remaining_ladder": [
-    40,
     50,
     60
   ],
-  "next_slice": 40,
+  "next_slice": 50,
   "decisions": {
     "ruled": [
       {
