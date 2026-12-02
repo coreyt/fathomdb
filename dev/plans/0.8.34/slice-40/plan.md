@@ -42,9 +42,12 @@ date: 2026-12-01
 ## 3. Technical Spike & Lessons Carried Forward From Slice 20
 
 1. **Reader-pool `VACUUM INTO` spike:** Verify bundled `rusqlite 0.41` SQLite permits `VACUUM INTO ?1` on a pooled `PRAGMA query_only = ON` connection (if `query_only = ON` rejects `VACUUM INTO`, implement a scoped read-only transaction guard inside `reader_pool` without ever writing to the source DB). Classify `backup`/`compact` appropriately relative to `slow_threshold_ms` profiling telemetry.
-2. **Slice 20 filesystem/lock discipline (baked into `design.md` § 4):**
+2. **Slice 20 & Slice 30 filesystem, lock, memory & oracle discipline (baked into `design.md` § 1–§ 4):**
    - Normalize bare relative paths (`parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(".")`) and canonicalize paths before checking collisions (`out_path` vs live DB path or live DB sidecars).
-   - Use `symlink_metadata` + `open_regular_file_nofollow` for `.part`, `.sha256.part`, and `.lock`; verify `<out_path>.part` via `immutable_uri` *before* promoting to `<out_path>`.
+   - **Pre-existing staging-file safety (Slice 30 lesson):** Check `symlink_metadata` on **all four** backup paths (`out_path`, `<out_path>.part`, `<out_path>.sha256`, `<out_path>.sha256.part`) before invoking `VACUUM INTO`, and track `created_part` / `created_sha_part` booleans so error cleanup **never** deletes a pre-existing `.part` file or symlink.
+   - **All-sidecar symlink checks (Slice 30 lesson):** Validate `symlink_metadata` on `-journal`, `-wal`, **and `-shm`** under `.lock` on offline CLI verbs (`doctor compact`, `doctor data-plane-integrity --unbounded`), and reject symlink `<PATH>` / `<PATH>.sha256` on `doctor verify-export`.
+   - **Byte-bounded streaming (Slice 30 lesson):** `data_plane_integrity::active_projection_findings` decomposition MUST stream 1 row at a time (`LIMIT 1` keyset) or byte-budgeted pages (`<= 1 MiB` accumulated body bytes, min 1 row) — never fixed `LIMIT 256` over unbounded `body` strings!
+   - **Falsifying tests (Slice 30 lesson):** Every negative test that mutates SQLite state (legacy `auto_vacuum = NONE`, product-page flip, snapshot drift) MUST assert the precondition state directly before invoking the verb; `--unbounded` RSS tests MUST run in a dedicated subprocess measuring `VmHWM` over a `>= 40 MiB` store (`> 256` large-body rows); and restored `Engine::backup` snapshots MUST pass real `fathomdb-inspector` `admission::preflight` (reusing the `src/inspector/Cargo.toml` dev-deps landed in Slice 30).
    - Never call `ShmSnapshot::restore()` without holding `.lock`; check `wal_nonempty` (`len() > 0`) vs `immutable=1` on read-only CLI probes (`doctor verify-export`, `doctor data-plane-integrity`).
    - Update `scripts/tests/slice65_managed_connection_owners.py`, `src/python/fathomdb/_fathomdb.pyi`, `src/python/tests/python_surface_additions.json`, `dev/interfaces/cli.md`, and `dev/interfaces/rust.md` in lockstep.
 
@@ -52,16 +55,16 @@ date: 2026-12-01
 
 ### 4.1 Happy-Path & Probe Tests (`D2-AC-01`, `D2-AC-02`, `D2-AC-03`)
 
-- **Probe 6A (`PR-03`):** Concurrent writes + projection worker + erasure maintenance while `Engine::backup(out)` runs (Rust, Python, TS) -> restore snapshot to fresh dir -> `check-integrity --full` + `data-plane-integrity` + hybrid search pass; `doctor verify-export` detects 1-byte tamper (`t_039b`).
+- **Probe 6A (`PR-03`):** Concurrent writes + projection worker + erasure maintenance while `Engine::backup(out)` runs (Rust, Python, TS) -> restore snapshot to fresh dir -> `fathomdb-inspector` `admission::preflight` + `check-integrity --full` + `data-plane-integrity` + hybrid search pass; `doctor verify-export` detects 1-byte tamper (`t_039b`).
 - **Probe 5B (`PR-05`):** 50k-row 50% update + 50% delete churn on fresh Schema-40 (`auto_vacuum = INCREMENTAL`) -> `Engine::compact(max_pages)` under concurrent readers -> `.sqlite` shrinks measurably, WAL stays bounded, raw-byte GDPR canary = `0`.
-- **`PR-04`:** >15k-row DB audited via multi-step `--resume` (`10k` budget) and via `--unbounded` yield identical findings/counts; `proptest` on resumable cursor codec; real product-page corruption test on `canonical_nodes`/`vector_default` asserting `doctor check-integrity --full` exit `65` (`E_CORRUPT_INTEGRITY_CHECK`).
+- **`PR-04`:** >15k-row DB audited via multi-step `--resume` (`10k` budget) and via `--unbounded` yield identical findings/counts; subprocess `VmHWM` test proves `--unbounded` stays `<= 16 MiB` `VmHWM` delta on a `>= 40 MiB` store (`> 256` large-body rows); `proptest` on resumable cursor codec; real product-page corruption test on `canonical_nodes`/`vector_default` (verifying flipped page is a product leaf page, not header byte 0) asserting `doctor check-integrity --full` exit `65` (`E_CORRUPT_INTEGRITY_CHECK`).
 
-### 4.2 Adversarial & Negative Test Matrix (Lessons From Slice 20)
+### 4.2 Adversarial & Negative Test Matrix (Lessons From Slices 20 & 30)
 
-- **`Engine::backup` (Rust, Python, TS):** existing non-empty or 0-byte target refused; symlink target refused without touching symlink destination; collision with live DB path (including bare relative filename `"live.sqlite"`) refused; closed engine returns `Closing`; error leaves zero `.part` / orphan `.sha256` files.
-- **`Engine::compact` & `doctor compact`:** legacy `auto_vacuum = NONE` DB returns `auto_vacuum_mode: "none"` with `pages_reclaimed == 0` (never runs full `VACUUM`); closed engine returns `Closing`; `doctor compact` on live locked DB exits `71` without mutating DB; `.lock` symlink exits `70` without touching target.
-- **`doctor verify-export`:** 1-byte tamper exits `65`; missing or malformed `.sha256` exits `70`; corrupt SQLite snapshot with matching `.sha256` exits `65`; read-only directory with 0-byte `-wal` exits `0` via `immutable=1` without creating `-shm`.
-- **`doctor data-plane-integrity --resume` / `--unbounded`:** `.lock` symlink exits `70`; live-DB contention on `--unbounded` exits `71` without clobbering `-shm`; cursor truncation, bit-flip, checks-mask mismatch, and post-mutation snapshot drift all fail closed (`proptest`).
+- **`Engine::backup` (Rust, Python, TS):** existing non-empty or 0-byte target refused; pre-existing `<out>.part` or `<out>.sha256.part` refused **and preserved intact** (never deleted); symlink target refused without touching symlink destination; collision with live DB path (including bare relative filename `"live.sqlite"`) refused; closed engine returns `Closing`; error leaves zero newly created `.part` / orphan `.sha256` files.
+- **`Engine::compact` & `doctor compact`:** legacy `auto_vacuum = NONE` DB (verified `PRAGMA auto_vacuum == 0` beforehand) returns `auto_vacuum_mode: "none"` with `pages_reclaimed == 0` (never runs full `VACUUM`); closed engine returns `Closing`; `doctor compact` on live locked DB exits `71` without mutating DB; `.lock` or `-shm`/`-wal`/`-journal` symlink exits `70` without touching target.
+- **`doctor verify-export`:** 1-byte tamper exits `65`; missing, symlinked, or malformed `.sha256` exits `70`; corrupt SQLite snapshot with matching `.sha256` exits `65`; read-only directory with 0-byte `-wal` exits `0` via `immutable=1` without creating `-shm`.
+- **`doctor data-plane-integrity --resume` / `--unbounded`:** `.lock` or `-shm`/`-wal`/`-journal` symlink exits `70`; live-DB contention on `--unbounded` exits `71` without clobbering `-shm`; cursor truncation, bit-flip, checks-mask mismatch, and post-mutation snapshot drift (precondition verified) all fail closed (`proptest`).
 
 ### 4.3 Proportional Verification Commands
 
