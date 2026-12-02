@@ -1,7 +1,7 @@
 ---
 title: Shared Error Taxonomy Contract
 date: 2026-11-29
-target_release: 0.8.32
+target_release: 0.8.34
 desc: Cross-language 49-class error taxonomy contract across Rust Engine/SDK, Python, TypeScript, CLI, and MCP
 blast_radius: fathomdb-engine; fathomdb-sdk; fathomdb-py; fathomdb-napi; fathomdb-cli; fathomdb-mcp
 status: locked
@@ -9,7 +9,7 @@ status: locked
 
 # Shared Error Taxonomy Contract
 
-Cross-language error taxonomy for FathomDB `0.8.32`. Semantic authority lives in
+Cross-language error taxonomy for FathomDB `0.8.34`. Semantic authority lives in
 [`dev/design/errors.md`](../../design/errors.md) and
 [`ADR-0.6.0-error-taxonomy.md`](../../adr/ADR-0.6.0-error-taxonomy.md).
 
@@ -27,7 +27,16 @@ Rust SDK (`1` catch-all base + `48` concrete leaf classes, verified by
   `RuntimeConfigurationError`, `DatabaseLockedError`, `DatabaseNotFoundError`,
   `CorruptionError` (carries `CorruptionDetail`: `stage`, `kind`, `code`,
   `locator`, `recovery_hint`, `doc_anchor`), `IncompatibleSchemaVersionError`,
-  `MigrationError`, `EmbedderIdentityMismatchError`,
+  `MigrationError` (carries typed `schema_version_before`, `schema_version_current`,
+  `step_id` in Rust/Python and `schemaVersionBefore`, `schemaVersionCurrent`,
+  `stepId` in TypeScript; during opt-in `Engine::open(..., migrate=true)`,
+  `MigrateErrorCode::LockHeld` maps to `DatabaseLockedError`,
+  `UnsupportedVersion` maps to `IncompatibleSchemaVersionError`,
+  `RollbackFailedOrDdlAborted` with `failed_step: Some(...)` maps to `MigrationError`,
+  `DatabaseInvalid` with prefix `"PHYSICAL_ERASURE_POLICY_MISMATCH:"` maps to
+  `InvalidArgumentError`, and `BackupDirInvalid`/`PendingErasure`/`DanglingEdges`/
+  `AlreadyCurrent`/`DatabaseInvalid` (other causes)/`RollbackFailedOrDdlAborted`
+  without `failed_step` plus missing/empty `migrate_backup_dir` map to `StorageError`), `EmbedderIdentityMismatchError`,
   `EmbedderDimensionMismatchError`, `EmbedDevicePolicyError`,
   `RerankerDevicePolicyError`, `VectorEquivalenceMismatchError`,
   `VectorVerificationError`, `CudaPoolExhaustedError`, `CudaContextLostError`,

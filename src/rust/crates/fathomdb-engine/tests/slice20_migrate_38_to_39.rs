@@ -434,13 +434,153 @@ fn migrate_37_to_40_step40_fault_rollback_preserves_seen_version_and_resumes_cle
         assert_eq!(integrity, "ok");
     }
 
-    // Resuming migrate_to_current finishes 39 -> 40 cleanly and Engine::open admits it.
+    // Resuming migrate_to_current finishes 39 -> 40 cleanly and Engine::open admits it,
+    // with all pre-40 steps (38, 39) drained durably from _fathomdb_open_state into
+    // _fathomdb_schema_migrations alongside Step 40 (L1).
     let backup_dir_resume = dir.path().join("backups_resume");
     let report = fathomdb_engine::migrate_to_current(&db, &backup_dir_resume, false)
         .expect("resumed 39 -> 40 migration must succeed");
     assert_eq!(report.from_version, 39);
     assert_eq!(report.to_version, 40);
+    {
+        let (_schema_ver, entries) = fathomdb_engine::read_migration_history(&db)
+            .expect("read_migration_history after resumed chain");
+        let versions: Vec<u32> = entries.iter().map(|e| e.to_version).collect();
+        assert_eq!(versions, vec![38, 39, 40], "all pre-40 steps must be preserved in ledger");
+    }
     let opened = Engine::open(&db).expect("resumed Schema-40 DB must open cleanly");
     assert_eq!(opened.report.schema_version_after, 40);
     opened.engine.close().unwrap();
+}
+
+/// Create a real SQLite non-empty hot rollback `-journal` on a `journal_mode=DELETE`
+/// store by starting a mutating transaction, copying the active `-journal` + modified
+/// DB bytes out while the transaction is uncommitted, and writing them into `target_db`.
+fn materialize_real_hot_journal_snapshot(
+    golden_v39: &std::path::Path,
+    target_db: &std::path::Path,
+) {
+    let work_dir = tempfile::tempdir().unwrap();
+    let src_db = work_dir.path().join("live.sqlite");
+    std::fs::copy(golden_v39, &src_db).unwrap();
+    let conn = Connection::open(&src_db).unwrap();
+    let mode: String = conn.query_row("PRAGMA journal_mode = DELETE", [], |r| r.get(0)).unwrap();
+    assert_eq!(mode.to_ascii_lowercase(), "delete");
+    conn.execute_batch(
+        "PRAGMA cache_size = 1; BEGIN IMMEDIATE; CREATE TABLE _tmp_hot_journal_probe(x BLOB);",
+    )
+    .unwrap();
+    let big_blob = vec![0xABu8; 8192];
+    for _ in 0..8 {
+        conn.execute("INSERT INTO _tmp_hot_journal_probe(x) VALUES (?1)", [&big_blob]).unwrap();
+    }
+    // Force SQLite to spill a real hot rollback journal to disk.
+    let src_journal = work_dir.path().join("live.sqlite-journal");
+    assert!(
+        std::fs::metadata(&src_journal).map(|m| m.len() > 0).unwrap_or(false),
+        "expected SQLite to create a non-empty hot -journal"
+    );
+    std::fs::copy(&src_db, target_db).unwrap();
+    let mut dst_journal = target_db.as_os_str().to_os_string();
+    dst_journal.push("-journal");
+    std::fs::copy(&src_journal, std::path::PathBuf::from(dst_journal)).unwrap();
+    drop(conn);
+}
+
+#[test]
+fn h1_hot_journal_recovers_via_migrate_to_current_and_sdk_opt_in_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let golden_v39 = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../../dev/fixtures/golden-0.8.32-schema39.sqlite");
+
+    // 1. Offline migrate_to_current recovers from a real non-empty hot -journal.
+    let db1 = dir.path().join("hot_journal_offline.sqlite");
+    materialize_real_hot_journal_snapshot(&golden_v39, &db1);
+    let backup1 = dir.path().join("backups_offline");
+    let report = fathomdb_engine::migrate_to_current(&db1, &backup1, false)
+        .expect("migrate_to_current must recover from a real hot -journal");
+    assert_eq!(report.from_version, 39);
+    assert_eq!(report.to_version, 40);
+    let opened1 = Engine::open(&db1).expect("migrated DB must open cleanly");
+    opened1.engine.close().unwrap();
+
+    // 2. SDK opt-in Engine::open(..., migrate=true) recovers from a real non-empty hot -journal.
+    let db2 = dir.path().join("hot_journal_sdk.sqlite");
+    materialize_real_hot_journal_snapshot(&golden_v39, &db2);
+    let backup2 = dir.path().join("backups_sdk");
+    let opened2 = Engine::open_with_choice_config_create_and_migrate(
+        &db2,
+        fathomdb_engine::EmbedderChoice::None,
+        fathomdb_engine::EngineConfig::default(),
+        false,
+        true,
+        Some(backup2),
+    )
+    .expect("Engine::open(..., migrate=true) must recover from a real hot -journal");
+    assert_eq!(opened2.report.schema_version_before, 39);
+    assert_eq!(opened2.report.schema_version_after, 40);
+    opened2.engine.close().unwrap();
+
+    // 3. Symlink -journal is still refused fail-closed.
+    #[cfg(unix)]
+    {
+        let db3 = dir.path().join("symlink_journal.sqlite");
+        std::fs::copy(&golden_v39, &db3).unwrap();
+        let target_file = dir.path().join("decoy.bin");
+        std::fs::write(&target_file, b"decoy-journal-bytes").unwrap();
+        let mut jpath = db3.as_os_str().to_os_string();
+        jpath.push("-journal");
+        std::os::unix::fs::symlink(&target_file, std::path::PathBuf::from(jpath)).unwrap();
+        let err = fathomdb_engine::migrate_to_current(&db3, dir.path().join("backups_sym"), false)
+            .expect_err("symlink -journal must fail closed");
+        assert_eq!(err.code, MigrateErrorCode::DatabaseInvalid);
+    }
+}
+
+#[test]
+fn m1_opt_in_migrate_refuses_stray_wal_without_db_and_dangling_backup_symlink() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("missing.sqlite");
+    let mut wal = db.as_os_str().to_os_string();
+    wal.push("-wal");
+    std::fs::write(std::path::PathBuf::from(wal), vec![0u8; 64]).unwrap();
+    let backup = dir.path().join("backups");
+
+    // EP-07: stray -wal without an existing DB file must return DatabaseNotFound.
+    let err = Engine::open_with_choice_config_create_and_migrate(
+        &db,
+        fathomdb_engine::EmbedderChoice::None,
+        fathomdb_engine::EngineConfig::default(),
+        false,
+        true,
+        Some(backup),
+    )
+    .expect_err("stray -wal without DB file must fail with DatabaseNotFound");
+    assert!(
+        matches!(err, fathomdb_engine::EngineOpenError::DatabaseNotFound { .. }),
+        "expected DatabaseNotFound, got {err:?}"
+    );
+
+    #[cfg(unix)]
+    {
+        let golden_v39 = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../../dev/fixtures/golden-0.8.32-schema39.sqlite");
+        let db_live = dir.path().join("live.sqlite");
+        std::fs::copy(&golden_v39, &db_live).unwrap();
+        let dangling_backup = dir.path().join("dangling_backup_dir");
+        std::os::unix::fs::symlink(dir.path().join("does_not_exist"), &dangling_backup).unwrap();
+        let err = Engine::open_with_choice_config_create_and_migrate(
+            &db_live,
+            fathomdb_engine::EmbedderChoice::None,
+            fathomdb_engine::EngineConfig::default(),
+            false,
+            true,
+            Some(dangling_backup),
+        )
+        .expect_err("dangling symlink migrate_backup_dir must fail closed");
+        assert!(
+            matches!(err, fathomdb_engine::EngineOpenError::Io { .. }),
+            "expected Io for dangling backup dir symlink, got {err:?}"
+        );
+    }
 }

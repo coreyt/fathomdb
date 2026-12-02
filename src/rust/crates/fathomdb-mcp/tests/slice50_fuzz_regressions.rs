@@ -76,7 +76,8 @@ fn fuzz_regression_mcp_config_malformed_and_sync_mode_conflicts() {
 
 #[test]
 fn fuzz_regression_mcp_tool_args_anti_spoof_and_forbidden_tools() {
-    // All 15 forbidden operator/bulk/day2 tool names must be refused unconditionally.
+    // All 18 forbidden operator/bulk/day2 tool names must be refused unconditionally
+    // with the exact "forbidden tool name" diagnostic (H4).
     for tool in [
         "recover",
         "restore",
@@ -89,12 +90,19 @@ fn fuzz_regression_mcp_tool_args_anti_spoof_and_forbidden_tools() {
         "safe_export",
         "backup",
         "compact",
+        "export",
+        "import",
+        "verify_export",
         "sql",
         "execute_sql",
         "bulk_write",
         "write_with_options",
     ] {
-        assert!(parse_tool_arguments_for_fuzz(tool, "{}").is_err());
+        assert_eq!(
+            parse_tool_arguments_for_fuzz(tool, "{}"),
+            Err("forbidden tool name".to_string()),
+            "tool '{tool}' must be rejected as a forbidden tool name"
+        );
     }
 
     // Anti-spoof scope & forbidden bulk/raw-SQL keys must be refused across actuate ops,

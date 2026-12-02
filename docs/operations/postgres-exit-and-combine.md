@@ -1,5 +1,9 @@
 # Postgres + `pgvector` Exit and Multi-Database Combine Recipes
 
+> [!NOTE]
+> **Requires FathomDB 0.8.34+ (Schema 40)** and the streaming
+> `fathomdb.logical-export/v2` directory format (`fathomdb export` / `fathomdb import`).
+
 This runbook documents two operator workflows built on the streaming
 `fathomdb.logical-export/v2` directory format (`fathomdb export` /
 `fathomdb import`):
@@ -55,7 +59,7 @@ CREATE TABLE IF NOT EXISTS fathom_nodes (
     write_cursor BIGINT PRIMARY KEY,
     scope        TEXT NOT NULL,
     logical_id   TEXT,
-    source_id    TEXT NOT NULL,
+    source_id    TEXT,
     kind         TEXT NOT NULL,
     state        TEXT NOT NULL,
     body         TEXT NOT NULL,
@@ -67,7 +71,7 @@ CREATE TABLE IF NOT EXISTS fathom_edges (
     write_cursor  BIGINT PRIMARY KEY,
     scope         TEXT NOT NULL,
     logical_id    TEXT,
-    source_id     TEXT NOT NULL,
+    source_id     TEXT,
     kind          TEXT NOT NULL,
     from_id       TEXT NOT NULL,
     to_id         TEXT NOT NULL,
@@ -117,11 +121,23 @@ def verify_manifest(export_dir: Path) -> dict:
     return manifest
 
 
+def normalize_properties(raw) -> str | None:
+    """Normalize a v2 NDJSON properties field into canonical JSON text for JSONB
+    without double-encoding already-serialized JSON object strings."""
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        return json.dumps(json.loads(raw))
+    return json.dumps(raw)
+
+
 def stream_nodes(export_dir: Path):
     with (export_dir / "canonical_nodes.ndjson").open("r", encoding="utf-8") as fh:
         for line in fh:
             if line.strip():
-                yield json.loads(line)
+                row = json.loads(line)
+                row["properties"] = normalize_properties(row.get("properties"))
+                yield row
 
 
 def stream_vectors(export_dir: Path, dim: int):

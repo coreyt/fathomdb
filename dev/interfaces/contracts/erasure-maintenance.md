@@ -99,5 +99,7 @@ Python, TypeScript) and are excluded from `fathomdb-mcp` (`ADR-0.6.0-mcp-scope`)
   live `VACUUM`), preserving `PRAGMA secure_delete = ON`. Legacy `auto_vacuum =
   NONE` stores report `auto_vacuum_mode = "none"` and `pages_reclaimed = 0`.
   `CompactReport` carries `auto_vacuum_mode`, `page_count_before`,
-  `page_count_after`, `freelist_before`, `freelist_after`, `pages_reclaimed`,
+  `page_count_after`, `freelist_before`, `freelist_after`, `pages_reclaimed`
+  (total pages reclaimed across `incremental_vacuum` chunks; may differ from
+  `page_count_before - page_count_after` under concurrent writes),
   `wal_busy`, `wal_log`, and `wal_checkpointed` (`camelCase` in TS).

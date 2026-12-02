@@ -35,8 +35,8 @@ jobs:
           toolchain: "1.95.0"
       - name: Install cargo-deny and cargo-audit
         run: |
-          cargo install --locked cargo-deny
-          cargo install --locked cargo-audit
+          cargo install --locked cargo-deny@0.22.2
+          cargo install --locked cargo-audit@0.22.1
       - name: Run cargo deny check
         run: cargo deny --features default-embedder check
       - name: Run cargo audit
@@ -69,7 +69,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install pip-audit
-        run: python -m pip install --upgrade pip pip-audit
+        run: python -m pip install --upgrade pip "pip-audit==2.9.0"
       - name: Audit shipped Python runtime dependencies (src/python)
         run: |
           python - <<'PY'

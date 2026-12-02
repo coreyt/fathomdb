@@ -1,7 +1,7 @@
 ---
 title: Search, Filtering, Read Namespace & Context Contract
 date: 2026-11-29
-target_release: 0.8.32
+target_release: 0.8.34
 desc: Cross-language contract for search, search_text_only, Filter/Predicate, read.*, ReadView, limits, snippets, stop words, pack_context, stored-head coverage, and hints
 blast_radius: fathomdb-query; fathomdb-engine; fathomdb-sdk; fathomdb-py; fathomdb-napi; fathomdb-mcp
 status: locked

@@ -1,7 +1,7 @@
 ---
 title: Graph Traversal, Frozen Reads & Evidence Contract
 date: 2026-11-29
-target_release: 0.8.32
+target_release: 0.8.34
 desc: Cross-language contract for graph.{expand,neighbors,search_expand}, historical as_of graphs, freeze_read_context, partitioned additive stability, and ranked/graph evidence resolution
 blast_radius: fathomdb-engine; fathomdb-sdk; fathomdb-py; fathomdb-napi; fathomdb-mcp
 status: locked
@@ -48,13 +48,13 @@ and [`ADR-0.8.32 #103`](../../adr/ADR-0.8.32-frozen-read-additive-stability-and-
 ## 2. Frozen read contexts & partitioned additive stability (`ADR-0.8.32 #103`)
 
 - **`engine.freeze_read_context(ReadContextV1) -> FrozenReadContextV1`:** Mints
-  an opaque, HMAC-authenticated, database-local token (`<= 1 KiB`; Schema 39
+  an opaque, HMAC-authenticated, database-local token (`<= 1 KiB`; Schema 39/40
   tokens are `492 B` unscoped / `556 B` scoped with trailing `0x53 0x39`
   `SurfaceTags`). Binds database ID, canonicalized `ScopePolicy` SHA-256 digest,
   effective `valid_as_of`, `ReadContextV1.eligibility`, global structural epoch,
   and partitioned visibility watermarks. Not a held SQLite transaction or lease;
   every operation opens a fresh reader transaction and revalidates.
-- **Selective `ReadSurface` validation (Schema 39+):**
+- **Selective `ReadSurface` validation (Schema 39/40):**
   - **Preserved (no drift):** Disjoint-`kind` additive writes/actuations,
     `AppendOnlyLog` (`operational_mutations`) appends, `LatestState` upserts
     (against canonical/search/evidence/graph surfaces), writes/transitions/

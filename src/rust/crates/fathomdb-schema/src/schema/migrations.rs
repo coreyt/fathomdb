@@ -493,7 +493,17 @@ UPDATE _fathomdb_projection_terminal
           AND NOT EXISTS (SELECT 1 FROM canonical_property_values WHERE write_cursor = cand.write_cursor)
           AND NOT EXISTS (SELECT 1 FROM operational_mutations WHERE write_cursor = cand.write_cursor)
           AND NOT EXISTS (SELECT 1 FROM operational_state WHERE write_cursor = cand.write_cursor)
-   ) <= (SELECT COUNT(*) FROM operational_collections WHERE name != 'projection_failures');
+   ) <= (
+       (SELECT COUNT(*) FROM operational_collections WHERE name != 'projection_failures')
+       + COALESCE((
+           SELECT SUM(
+               COALESCE(CAST(json_extract(payload_json, '$.records_excised') AS INTEGER), 0)
+               + COALESCE(CAST(json_extract(payload_json, '$.state_rows_excised') AS INTEGER), 0)
+           )
+             FROM operational_mutations
+            WHERE collection_name = 'excise_record_audit'
+       ), 0)
+   );
 ";
 
 /// Three-tier schema change classification for declarative upgrade steps.
@@ -575,7 +585,7 @@ pub const UPGRADE_STEPS: &[StepMetadata] = &[
         tier: MigrationTier::TierA,
         sql: STEP_40_SQL,
         rust_apply_version_tag: "engine-s40-v1",
-        step_checksum_sha256: "9a7c53ae797b03c7a1ac7c3fa90402bfa60ee1cf44c08a31bbf2d911f1c2bce5",
+        step_checksum_sha256: "1914446b832334dd9ee8169876e6ea8d44041d1901db3686df9d429d0188d93d",
         needs_projection_rebuild: false,
     },
 ];

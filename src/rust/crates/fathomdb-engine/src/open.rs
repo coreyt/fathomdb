@@ -392,7 +392,7 @@ fn read_effective_schema_version(path: &Path) -> Result<u32, EngineOpenError> {
         .map_err(|error| map_open_sqlite_error(error, OpenStage::SchemaProbe))
 }
 
-fn ensure_existing_database_present(path: &Path) -> Result<(), EngineOpenError> {
+pub(crate) fn ensure_existing_database_present(path: &Path) -> Result<(), EngineOpenError> {
     let metadata = match std::fs::metadata(path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -511,7 +511,7 @@ pub(crate) struct PendingDatabaseLock {
 }
 
 impl PendingDatabaseLock {
-    pub(crate) fn initialize(mut self) -> Result<File, EngineOpenError> {
+    pub(crate) fn initialize_in_place(&mut self) -> Result<(), EngineOpenError> {
         let pid = std::process::id().to_string();
         let write_res = {
             let file = self.file.as_mut().expect("pending database lock retains its file");
@@ -520,12 +520,17 @@ impl PendingDatabaseLock {
                 .and_then(|_| file.write_all(pid.as_bytes()))
         };
         if write_res.is_err() {
-            self.cleanup_if_created();
+            self.cleanup_inner();
             return Err(EngineOpenError::Io {
                 message: "could not initialize database lock file".to_string(),
             });
         }
         self.created = false;
+        Ok(())
+    }
+
+    pub(crate) fn initialize(mut self) -> Result<File, EngineOpenError> {
+        self.initialize_in_place()?;
         Ok(self.file.take().expect("initialized database lock retains its file"))
     }
 
@@ -724,11 +729,34 @@ impl Engine {
                 return Err(error);
             }
         }
+        Self::open_with_choice_config_and_create_pre_locked(
+            canonical_path,
+            pending_lock,
+            choice,
+            config,
+            create_if_missing,
+        )
+    }
+
+    pub(crate) fn open_with_choice_config_and_create_pre_locked(
+        canonical_path: PathBuf,
+        pending_lock: PendingDatabaseLock,
+        choice: EmbedderChoice,
+        config: EngineConfig,
+        create_if_missing: bool,
+    ) -> Result<OpenedEngine, EngineOpenError> {
         // Before the embedder choice: the default embedder's device probe
         // builds the process's first CUDA device.
         if let Err(error) = crate::runtime_configuration::claim_cuda_pool(&config) {
             pending_lock.cleanup_if_created();
             return Err(EngineOpenError::EngineConfiguration(error));
+        }
+        #[cfg(feature = "default-reranker")]
+        if let Err(error) = fathomdb_embedder::resolve_default_reranker_device_from_env() {
+            pending_lock.cleanup_if_created();
+            return Err(EngineOpenError::RerankerDevicePolicy(
+                crate::RerankerDevicePolicyError::from(error),
+            ));
         }
         match choice {
             EmbedderChoice::Default => Self::open_default_embedder(
@@ -2111,7 +2139,7 @@ pub(crate) fn classify_wal_sidecar(db_path: &Path) -> Result<WalSidecarHeader, E
     // and copy the entire WAL into memory before SQLite touches
     // recovery — a real latency + RSS regression on AC-035.
     use std::io::Read;
-    let mut file = match std::fs::File::open(&wal_path) {
+    let mut file = match open_regular_file_nofollow(&wal_path, false, false) {
         Ok(file) => file,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
             return Ok(WalSidecarHeader::AbsentOrShort)

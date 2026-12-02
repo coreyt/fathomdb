@@ -2489,3 +2489,94 @@ fn slice55_non_canonical_multi_op_overwritten_latest_state_and_pruned_log_pass_i
         );
     }
 }
+
+#[test]
+fn h2_schema40_store_without_vector_default_passes_integrity_check() {
+    let dir = TempDir::new().unwrap();
+    let db = dir.path().join(format!("no_vector_default{SQLITE_SUFFIX}"));
+    let opened = Engine::open_with_choice(&db, fathomdb_engine::EmbedderChoice::None).unwrap();
+    opened.engine.close().unwrap();
+
+    // Simulate a valid pre-embedder Schema-40 store without `vector_default`.
+    {
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute_batch("DROP TABLE IF EXISTS vector_default;").unwrap();
+        let exists: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='vector_default')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(!exists, "vector_default must be absent for H2 regression test");
+    }
+
+    let report = fathomdb_engine::inspect_data_plane_integrity(
+        &db,
+        DataPlaneIntegrityRequestV1::all(10_000, 64).unwrap(),
+    )
+    .expect("Schema-40 store without vector_default must not abort with IntegrityCorrupt");
+    assert!(report.findings.is_empty(), "expected 0 findings: {report:#?}");
+    assert!(report.next_cursor.is_none());
+}
+
+#[test]
+fn h3_long_attr_name_resumes_cleanly_within_cursor_bound() {
+    let dir = TempDir::new().unwrap();
+    let db = dir.path().join(format!("long_attr_resume{SQLITE_SUFFIX}"));
+    let opened = Engine::open_with_choice(&db, fathomdb_engine::EmbedderChoice::None).unwrap();
+    let long_attr = "a".repeat(256);
+    opened
+        .engine
+        .configure_projections(
+            &[ProjectionSpec {
+                name: long_attr.clone(),
+                roles: BTreeSet::from([ProjectionRole::Filterable]),
+                fts: None,
+                vector: None,
+                source: None,
+                entity_class: fathomdb_engine::PropertyEntityClass::Node,
+            }],
+            &[],
+        )
+        .expect("256-byte attr_name must be accepted");
+
+    // Exceeding 256 bytes is rejected at configure_projections time.
+    assert!(opened
+        .engine
+        .configure_projections(
+            &[ProjectionSpec {
+                name: "b".repeat(257),
+                roles: BTreeSet::from([ProjectionRole::Filterable]),
+                fts: None,
+                vector: None,
+                source: None,
+                entity_class: fathomdb_engine::PropertyEntityClass::Node,
+            }],
+            &[],
+        )
+        .is_err());
+
+    let body = serde_json::json!({ &long_attr: "hello" }).to_string();
+    opened.engine.write(&[canonical("rev-long-attr", "log-long-attr", &body)]).unwrap();
+    opened.engine.close().unwrap();
+
+    // Resume across small work-unit budgets until completion.
+    let mut cursor: Option<String> = None;
+    let mut rounds = 0;
+    loop {
+        rounds += 1;
+        assert!(rounds <= 200, "resume loop did not terminate");
+        let mut req = request(DataPlaneIntegrityCheckV1::ActiveSearchableOrphans, 1);
+        if let Some(tok) = cursor.take() {
+            req = req.with_resume_cursor(tok);
+        }
+        let report = fathomdb_engine::inspect_data_plane_integrity(&db, req)
+            .expect("resumed long-attr integrity scan must succeed");
+        assert!(report.findings.is_empty(), "unexpected findings: {report:#?}");
+        match report.next_cursor {
+            None => break,
+            Some(next) => cursor = Some(next),
+        }
+    }
+}

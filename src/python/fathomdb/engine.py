@@ -385,7 +385,9 @@ class Engine:
     def compact(self, max_pages: int = 4096) -> CompactReport:
         """Reclaim up to ``max_pages`` freelist pages incrementally without
         blocking concurrent readers, followed by ``PRAGMA wal_checkpoint(PASSIVE)``."""
-        if isinstance(max_pages, bool) or not isinstance(max_pages, int) or not (0 <= max_pages <= 0xFFFF_FFFF):
+        if isinstance(max_pages, bool) or not isinstance(max_pages, int):
+            raise TypeError("max_pages must be an int")
+        if not (0 <= max_pages <= 0xFFFF_FFFF):
             raise ValueError("max_pages must be an integer in 0..=4294967295")
         raw = self._native.compact(max_pages)
         return CompactReport(

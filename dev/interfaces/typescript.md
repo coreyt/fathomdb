@@ -59,6 +59,9 @@ owned by [`dev/interfaces/contracts/`](README.md):
   - V1 wire `u64` fields (`maxWorkUnits`, `workUnits`, `writeCursor`,
     `asOfWriteCursor`) use canonical unsigned base-10 decimal strings;
     `asOfEpochMs` validates `Number.isSafeInteger`.
+  - Day-2 maintenance report counters (`BackupReport.bytes`,
+    `CompactReport.{pageCountBefore, pageCountAfter, freelistBefore, freelistAfter, pagesReclaimed}`)
+    are IEEE-754 `number` values (exact up to `Number.MAX_SAFE_INTEGER = 2^53 - 1`).
 - **Open & CUDA diagnostics:**
   - `OpenReport` exposes `` `visibleCudaDevices: readonly CudaVisibleDevice[]` ``.
   - Forced CUDA is an open rejection, never a CPU report.

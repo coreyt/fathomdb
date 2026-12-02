@@ -4,11 +4,13 @@
     "slice15-identity-provenance.test.js",
     "slice15b-search-validity.test.js",
     "slice15d-projection-registry.test.js",
+    "slice20-opt-in-migrate.test.js",
     "slice20-source-dependencies.test.js",
     "slice22-projection-status.test.js",
     "slice25-actuation.test.js",
     "slice30-dependency-closure.test.js",
     "slice35-frozen-read.test.js",
+    "slice40-day2-ops.test.js",
     "slice45-pagination.test.js",
     "slice50-evidence.test.js",
     "slice50-evidence-response-validation.test.js",
@@ -18,6 +20,8 @@
   "fixtures": [
     "src/conformance/provenance-v1.json",
     "src/conformance/governed-surface-allowlist.json",
+    "dev/fixtures/golden-0.8.30-schema37.sqlite",
+    "dev/fixtures/golden-0.8.32-schema39.sqlite",
     "dev/fixtures/slice20-dependency-conformance-v1.json",
     "dev/fixtures/slice25-actuation-conformance-v1.json",
     "dev/fixtures/slice60-graph-expand-conformance-v1.json"

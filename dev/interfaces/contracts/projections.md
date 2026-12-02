@@ -1,7 +1,7 @@
 ---
 title: Projections, Readiness & Projected Text Contract
 date: 2026-11-29
-target_release: 0.8.32
+target_release: 0.8.34
 desc: Cross-language contract for ProjectionSpec, nested-source projections, configure_projections, DenseReadiness, generation/mutation status, and search_projected_text
 blast_radius: fathomdb-engine; fathomdb-sdk; fathomdb-py; fathomdb-napi; fathomdb-mcp
 status: locked

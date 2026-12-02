@@ -114,6 +114,14 @@ def test_compact_reclaims_freelist_pages_and_respects_max_pages(tmp_path: Path) 
 
         with pytest.raises(ValueError):
             engine.compact(max_pages=-1)
+        with pytest.raises(ValueError):
+            engine.compact(max_pages=0x1_0000_0000)
+        with pytest.raises(TypeError):
+            engine.compact(max_pages=True)  # type: ignore[arg-type]
+        with pytest.raises(TypeError):
+            engine.compact(max_pages=1.5)  # type: ignore[arg-type]
+        with pytest.raises(TypeError):
+            engine.compact(max_pages="10")  # type: ignore[arg-type]
     finally:
         engine.close()
 

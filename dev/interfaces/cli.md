@@ -9,7 +9,7 @@ status: locked
 
 # CLI Interface
 
-Public CLI surface for the `0.8.32` operator binary (`fathomdb`). Recovery
+Public CLI surface for the `0.8.34` operator binary (`fathomdb`). Recovery
 semantics are owned by [`recovery.md`](../design/recovery.md); shared open,
 erasure, and error theory live in [`contracts/open-config.md`](contracts/open-config.md),
 [`contracts/erasure-maintenance.md`](contracts/erasure-maintenance.md), and
@@ -52,11 +52,16 @@ verb. `--accept-data-loss` is declared on `recover` only (`doctor` rejects it).
 | `71` | lock-held (`DatabaseLocked`, `Closing`) or busy WAL checkpoint | this file + [`bindings.md`](../design/bindings.md) |
 
 All runtime/open `EngineError` and `EngineOpenError` variants map to exit `70`,
-except `EngineOpenError::DatabaseLocked` and `EngineError::Closing` (`71`).
+except `EngineOpenError::DatabaseLocked`, `EngineError::Closing`, and
+`EngineError::ErasureIncomplete` (`71`), and `doctor compact` which additionally
+maps `EngineOpenError::Corruption` to `65` (and `DatabaseLocked` to `71`).
 Vector open refusals emit `code: "VectorEquivalenceMismatchError"` (with
 `reason`) or `code: "VectorVerificationError"` (with `probeOrdinal`,
 `causeCode`, `causeMessage`, `providerKind`, `providerError`) under exit `70`
 ([`contracts/open-config.md`](contracts/open-config.md)).
+The JSON-emitting `doctor` verbs (`compact`, `data-plane-integrity`,
+`migration-history`, `verify-export`) always emit one canonical JSON object on
+stdout; `--json` is accepted as an explicit compatibility flag.
 
 ## Doctor verbs (`20` subcommands)
 
@@ -217,7 +222,7 @@ fathomdb recover --accept-data-loss
 Exit class `0 / 64 / 70 / 71`:
 
 - `--truncate-wal`: Path-scoped locked recovery (`mode=rw`, no create) for
-  Schema 39 stores; refuses rollback journals or non-current stores (`70`),
+  Schema 40 stores; refuses rollback journals or non-current stores (`70`),
   returns `status: "done"` (`64`) or `"busy"` (`71`, `discarded_corrupt_wal: false`).
 - `--complete-erasures`: Discharges pending physical closures and root/FTS debt
   (`status: "clean"` -> `0`, `"done"` -> `64`, `"busy"` -> `71`, owed telemetry
@@ -239,7 +244,8 @@ Schema `40` (`S40-LEDGER`) in a single pre-chain backup (`Engine::open` stays
 
 1. Acquire hardened exclusive `<db>.lock` (`O_NOFOLLOW | O_CLOEXEC` /
    `FILE_ATTRIBUTE_REPARSE_POINT` refusal; `71` if held, `70` on symlink/non-regular)
-   without initializing `.lock` during read-only preflights; refuse non-empty `-journal`.
+   without initializing `.lock` during read-only preflights; refuse symlinked/non-regular
+   `-journal` files and replay any non-empty regular hot `-journal` under `.lock`.
 2. Admit `user_version` `37..=39` (`36-`, `41+`, or corrupt -> `70`; `40` ->
    `E_MIGRATE_ALREADY_CURRENT` exit `70`, or exit `0` with `status: "already_current"`
    under `--allow-current`). `--plan` / `--dry-run` exits `0` after Stage 2 leaving
@@ -264,17 +270,19 @@ Schema `40` (`S40-LEDGER`) in a single pre-chain backup (`Engine::open` stays
 `fathomdb migrate --restore <backup.sqlite> [--json] <db_path>` verifies the
 companion `.sha256` receipt, stages `<backup.sqlite>` to `<db_path>.restore.part`,
 validates `PRAGMA integrity_check == "ok"` and `user_version > 0` on the staged
-file *before* mutating `<db_path>`, atomically replaces `<db_path>`, and unlinks
-stale `-wal`/`-shm`/`-journal` sidecars.
+file *before* mutating `<db_path>`, unlinks stale `-wal`/`-shm`/`-journal`
+sidecars under `.lock`, and atomically replaces `<db_path>`.
 
 JSON schemas by mode:
 
 - **Migrate (`--backup-dir`, `--allow-current`):** `verb: "migrate"`, `status`
   (`"ok" | "already_current" | "findings" | "error"`), `from_version`,
-  `to_version: 40`, `db_path`, `backup_path`, `backup_sha256_path`,
-  `backup_sha256`, `completed_steps`, `projections_pending`,
-  `queued_erasure_requests`, `preflight`, `integrity`, and `findings` (or
-  `code`/`message`/`seen_version`/`completed_steps`/`failed_step` on error).
+  `to_version: 40`, `db_path`, `completed_steps`, `projections_pending`,
+  `queued_erasure_requests`, plus `backup_path`, `backup_sha256_path`,
+  `backup_sha256`, `preflight`, `integrity`, and `findings` on `"ok"` / `"findings"`
+  (omitted on `"already_current"`). On `"error"`, emits `verb`, `status: "error"`,
+  `db_path`, `code`, `message`, `seen_version`, `completed_steps`, `failed_step`,
+  `preflight`, `backup_path`, and `backup_sha256`.
 - **Plan (`--plan` / `--dry-run`):** `verb: "migrate"`, `mode: "plan"`,
   `status` (`"plan" | "already_current"`), `db_path`, `from_version`,
   `to_version: 40`, `steps`, `projections_pending`, `estimated_backup_bytes`,
@@ -283,9 +291,19 @@ JSON schemas by mode:
   `status: "ok"`, `db_path`, `backup_path`, `backup_sha256`,
   `restored_schema_version`, and `removed_sidecars`.
 - **History (`fathomdb doctor migration-history`):** `verb: "migration-history"`,
-  `schema_version`, and `entries` (`[{to_version, from_version, step_id,
-  step_checksum_sha256, applied_at_ms, fathomdb_version, backup_sha256,
-  duration_ms, mode}]`).
+  `status` (`"ok" | "error"`), `db_path`, `schema_version`, and `entries`
+  (`[{to_version, from_version, step_id, step_checksum_sha256, applied_at_ms,
+  fathomdb_version, backup_sha256, duration_ms, mode}]`, or `code`/`message` on
+  error).
+- **Verify export (`fathomdb doctor verify-export`):** `verb: "verify-export"`,
+  `status` (`"ok" | "corrupt" | "error"`), `path`, `sha256`, `bytes`,
+  `schema_version`, and `integrity` (`"ok"`) on success, or `code`/`message` on
+  `corrupt` (`65`) / `error` (`70`).
+- **Offline compact (`fathomdb doctor compact`):** `verb: "compact"`,
+  `status` (`"ok" | "error"`), `db_path`, `auto_vacuum_mode`,
+  `page_count_before`, `page_count_after`, `freelist_before`, `freelist_after`,
+  `pages_reclaimed`, `wal_busy`, `wal_log`, and `wal_checkpointed` on success,
+  or `code`/`message` on error (`65` corruption, `71` lock held, `70` other).
 
 ## Streaming logical export & import (`fathomdb export` / `fathomdb import`, `0.8.34` Slice 30)
 

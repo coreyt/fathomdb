@@ -333,19 +333,36 @@ fn check_body_fts_canonical_to_physical(
                     )
                     .is_err()
                 {
-                    let (terminal, sidecar, physical, span): (bool, bool, bool, bool) = connection
-                        .prepare_cached(
-                            "SELECT \
-                               EXISTS(SELECT 1 FROM _fathomdb_projection_terminal WHERE write_cursor=?1),\
-                               EXISTS(SELECT 1 FROM _fathomdb_vector_rows WHERE write_cursor=?1),\
-                               EXISTS(SELECT 1 FROM vector_default WHERE rowid=?1),\
-                               EXISTS(SELECT 1 FROM _fathomdb_vector_spans WHERE vector_rowid=?1 OR write_cursor=?1)",
-                        )
-                        .map_err(|_| EngineError::Storage)?
-                        .query_row([cursor], |row| {
-                            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
-                        })
-                        .map_err(|_| EngineError::Storage)?;
+                    let (terminal, sidecar, physical, span): (bool, bool, bool, bool) =
+                        if vector_default_table_exists(connection)? {
+                            connection
+                                .prepare_cached(
+                                    "SELECT \
+                                       EXISTS(SELECT 1 FROM _fathomdb_projection_terminal WHERE write_cursor=?1),\
+                                       EXISTS(SELECT 1 FROM _fathomdb_vector_rows WHERE write_cursor=?1),\
+                                       EXISTS(SELECT 1 FROM vector_default WHERE rowid=?1),\
+                                       EXISTS(SELECT 1 FROM _fathomdb_vector_spans WHERE vector_rowid=?1 OR write_cursor=?1)",
+                                )
+                                .map_err(|_| EngineError::Storage)?
+                                .query_row([cursor], |row| {
+                                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                                })
+                                .map_err(|_| EngineError::Storage)?
+                        } else {
+                            connection
+                                .prepare_cached(
+                                    "SELECT \
+                                       EXISTS(SELECT 1 FROM _fathomdb_projection_terminal WHERE write_cursor=?1),\
+                                       EXISTS(SELECT 1 FROM _fathomdb_vector_rows WHERE write_cursor=?1),\
+                                       0,\
+                                       EXISTS(SELECT 1 FROM _fathomdb_vector_spans WHERE vector_rowid=?1 OR write_cursor=?1)",
+                                )
+                                .map_err(|_| EngineError::Storage)?
+                                .query_row([cursor], |row| {
+                                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                                })
+                                .map_err(|_| EngineError::Storage)?
+                        };
                     let present = u8::from(terminal)
                         + u8::from(sidecar)
                         + u8::from(physical)
@@ -529,10 +546,15 @@ fn check_dense_physical_table(
             "SELECT vector_rowid, write_cursor FROM _fathomdb_vector_spans WHERE vector_rowid >= ?1 ORDER BY vector_rowid LIMIT 1",
             "SELECT vector_rowid, write_cursor FROM _fathomdb_vector_spans WHERE vector_rowid > ?1 ORDER BY vector_rowid LIMIT 1",
         ),
-        _ => (
-            "SELECT rowid, rowid FROM vector_default WHERE rowid >= ?1 ORDER BY rowid LIMIT 1",
-            "SELECT rowid, rowid FROM vector_default WHERE rowid > ?1 ORDER BY rowid LIMIT 1",
-        ),
+        _ => {
+            if !vector_default_table_exists(connection)? {
+                return Ok(());
+            }
+            (
+                "SELECT rowid, rowid FROM vector_default WHERE rowid >= ?1 ORDER BY rowid LIMIT 1",
+                "SELECT rowid, rowid FROM vector_default WHERE rowid > ?1 ORDER BY rowid LIMIT 1",
+            )
+        }
     };
 
     loop {
@@ -1105,19 +1127,36 @@ fn run_active_searchable_orphans(
                         )
                         .is_err()
                     {
-                        let (terminal, sidecar, physical, span): (bool, bool, bool, bool) = connection
-                        .prepare_cached(
-                            "SELECT \
-                               EXISTS(SELECT 1 FROM _fathomdb_projection_terminal WHERE write_cursor=?1),\
-                               EXISTS(SELECT 1 FROM _fathomdb_vector_rows WHERE write_cursor=?1),\
-                               EXISTS(SELECT 1 FROM vector_default WHERE rowid=?1),\
-                               EXISTS(SELECT 1 FROM _fathomdb_vector_spans WHERE vector_rowid=?1 OR write_cursor=?1)",
-                        )
-                        .map_err(|_| EngineError::Storage)?
-                        .query_row([cursor], |row| {
-                            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
-                        })
-                        .map_err(|_| EngineError::Storage)?;
+                        let (terminal, sidecar, physical, span): (bool, bool, bool, bool) =
+                            if vector_default_table_exists(connection)? {
+                                connection
+                                .prepare_cached(
+                                    "SELECT \
+                                       EXISTS(SELECT 1 FROM _fathomdb_projection_terminal WHERE write_cursor=?1),\
+                                       EXISTS(SELECT 1 FROM _fathomdb_vector_rows WHERE write_cursor=?1),\
+                                       EXISTS(SELECT 1 FROM vector_default WHERE rowid=?1),\
+                                       EXISTS(SELECT 1 FROM _fathomdb_vector_spans WHERE vector_rowid=?1 OR write_cursor=?1)",
+                                )
+                                .map_err(|_| EngineError::Storage)?
+                                .query_row([cursor], |row| {
+                                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                                })
+                                .map_err(|_| EngineError::Storage)?
+                            } else {
+                                connection
+                                .prepare_cached(
+                                    "SELECT \
+                                       EXISTS(SELECT 1 FROM _fathomdb_projection_terminal WHERE write_cursor=?1),\
+                                       EXISTS(SELECT 1 FROM _fathomdb_vector_rows WHERE write_cursor=?1),\
+                                       0,\
+                                       EXISTS(SELECT 1 FROM _fathomdb_vector_spans WHERE vector_rowid=?1 OR write_cursor=?1)",
+                                )
+                                .map_err(|_| EngineError::Storage)?
+                                .query_row([cursor], |row| {
+                                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                                })
+                                .map_err(|_| EngineError::Storage)?
+                            };
                         let present = u8::from(terminal)
                             + u8::from(sidecar)
                             + u8::from(physical)

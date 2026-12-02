@@ -971,43 +971,41 @@ impl Engine {
         migration_runner::preflight_backup_dir_for_sdk_open(&path, &backup_dir)
             .map_err(migration_runner::map_migrate_error_to_open_error)?;
 
-        let wal_path = {
-            let mut os = path.as_os_str().to_os_string();
-            os.push("-wal");
-            PathBuf::from(os)
-        };
-        let existing_nonempty = std::fs::metadata(&path)
-            .is_ok_and(|meta| meta.is_file() && meta.len() > 0)
-            || std::fs::metadata(&wal_path).is_ok_and(|meta| meta.is_file() && meta.len() > 0);
-        if !create_if_missing && !existing_nonempty {
-            // EP-07: refuse missing or zero-length path BEFORE claiming one-shot CUDA pool
-            // or initializing embedders.
-            return Err(EngineOpenError::DatabaseNotFound { path });
+        let canonical_path = crate::open::canonical_database_path(&path)?;
+        let mut pending_lock =
+            crate::open::acquire_lock_without_metadata_mutation(&canonical_path)?;
+        if !create_if_missing {
+            if let Err(error) = crate::open::ensure_existing_database_present(&canonical_path) {
+                pending_lock.cleanup_if_created();
+                return Err(error);
+            }
         }
-        if let Err(error) = crate::runtime_configuration::claim_cuda_pool(&config) {
-            return Err(EngineOpenError::EngineConfiguration(error));
-        }
-        #[cfg(feature = "default-reranker")]
-        if let Err(error) = fathomdb_embedder::resolve_default_reranker_device_from_env() {
-            return Err(EngineOpenError::RerankerDevicePolicy(
-                crate::RerankerDevicePolicyError::from(error),
-            ));
-        }
+        let existing_nonempty = std::fs::symlink_metadata(&canonical_path)
+            .is_ok_and(|meta| meta.file_type().is_file() && meta.len() > 0);
         let migration_outcome = if existing_nonempty {
-            Some(
-                migration_runner::run_sdk_opt_in_migration(
-                    &path,
-                    &backup_dir,
-                    config.physical_erasure_policy,
-                )
-                .map_err(migration_runner::map_migrate_error_to_open_error)?,
-            )
+            match migration_runner::run_sdk_opt_in_migration_locked(
+                &canonical_path,
+                &mut pending_lock,
+                &backup_dir,
+                config.physical_erasure_policy,
+            ) {
+                Ok(outcome) => Some(outcome),
+                Err(err) => {
+                    pending_lock.cleanup_if_created();
+                    return Err(migration_runner::map_migrate_error_to_open_error(err));
+                }
+            }
         } else {
             None
         };
 
-        let mut opened =
-            Self::open_with_choice_config_and_create(path, choice, config, create_if_missing)?;
+        let mut opened = Self::open_with_choice_config_and_create_pre_locked(
+            canonical_path,
+            pending_lock,
+            choice,
+            config,
+            create_if_missing,
+        )?;
         if let Some(outcome) = migration_outcome {
             if !outcome.already_current {
                 opened.report.schema_version_before = outcome.from_version;

@@ -154,4 +154,20 @@ fn sdk_open_opt_in_migrate_negative_guards_fail_closed_without_mutation() {
     let err = Engine::open("bare_collision_test.sqlite", OpenOptions::default().with_migrate("."))
         .unwrap_err();
     assert_eq!(err.kind(), ErrorKind::Storage);
+
+    // 8. M5: guard::path rejects embedded NUL in migrate_backup_dir with WriteValidation
+    //    both when migrate=false and when migrate=true.
+    let bad_opts = OpenOptions {
+        migrate_backup_dir: Some(std::path::PathBuf::from("bad\0backup")),
+        ..Default::default()
+    };
+    let err = Engine::open(dir.path().join("guard_check.sqlite"), bad_opts).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::WriteValidation);
+
+    let err = Engine::open(
+        dir.path().join("guard_nul_migrate.sqlite"),
+        OpenOptions::default().with_migrate("bad\0dir"),
+    )
+    .unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::WriteValidation);
 }

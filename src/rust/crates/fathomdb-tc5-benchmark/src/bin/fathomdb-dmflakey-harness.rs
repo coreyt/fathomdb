@@ -1575,32 +1575,20 @@ fn verify_migrate_cut(args: &VerifyArgs) -> Result<VerifySummary, String> {
         .clone()
         .unwrap_or_else(|| args.db.parent().unwrap_or_else(|| Path::new(".")).join("backups"));
 
-    // If power loss interrupted a rollback-journal or WAL migration leaving a non-empty hot
-    // `-journal` or `-wal` sidecar, open read-write once to let SQLite roll back / replay
-    // cleanly before pre-Engine::open read-only inspection and resume.
     let journal_path = {
         let mut os = args.db.as_os_str().to_os_string();
         os.push("-journal");
         PathBuf::from(os)
     };
-    let wal_path = wal_file_path(&args.db);
     let has_hot_journal =
-        journal_path.is_file() && fs::metadata(&journal_path).map(|m| m.len() > 0).unwrap_or(false);
-    let has_wal =
-        wal_path.is_file() && fs::metadata(&wal_path).map(|m| m.len() > 0).unwrap_or(false);
-    if has_hot_journal || has_wal {
-        let rw_conn = Connection::open_with_flags(&args.db, OpenFlags::SQLITE_OPEN_READ_WRITE)
-            .map_err(|e| format!("open post-cut DB read-write for journal/WAL recovery: {e}"))?;
-        let qc: String = rw_conn
-            .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))
-            .map_err(|e| format!("journal/WAL recovery PRAGMA quick_check failed: {e}"))?;
-        if qc != "ok" {
-            return Err(format!("journal/WAL recovery PRAGMA quick_check returned '{qc}'"));
-        }
-    }
+        fs::symlink_metadata(&journal_path).is_ok_and(|m| m.file_type().is_file() && m.len() > 0);
 
-    // Dual-outcome pre-Engine::open inspection.
-    let (observed_version, pending_before): (u32, usize) = {
+    // Dual-outcome pre-Engine::open inspection (skipped when a hot `-journal`
+    // is present so `migrate_to_current` itself proves production hot-journal
+    // recovery without any raw `rusqlite` pre-open workaround).
+    let (observed_version, pending_before): (u32, usize) = if has_hot_journal {
+        (start_info.from_version, 0)
+    } else {
         let conn = Connection::open_with_flags(&args.db, OpenFlags::SQLITE_OPEN_READ_ONLY)
             .map_err(|e| format!("open post-cut DB read-only: {e}"))?;
         let uv: u32 = conn
@@ -1711,14 +1699,25 @@ fn verify_migrate_cut(args: &VerifyArgs) -> Result<VerifySummary, String> {
         }
     }
 
-    // Outcome A: resume cleanly to SCHEMA_VERSION.
-    if observed_version < SCHEMA_VERSION {
+    // Outcome A (or hot `-journal` recovery): resume cleanly to SCHEMA_VERSION.
+    if has_hot_journal || observed_version < SCHEMA_VERSION {
         let resume_backup_dir = backup_dir.join("resume");
         fs::create_dir_all(&resume_backup_dir).map_err(|e| {
             format!("create resume backup dir {}: {e}", resume_backup_dir.display())
         })?;
-        let report = migrate_to_current(&args.db, &resume_backup_dir, false)
+        let report = migrate_to_current(&args.db, &resume_backup_dir, has_hot_journal)
             .map_err(|e| format!("Outcome A resume migrate_to_current failed: {e}"))?;
+        if !args.allow_drop_writes_rollback
+            && args.sync_mode == SyncMode::Full
+            && timeline.last_acked_index() > 0
+            && !report.already_current
+        {
+            return Err(format!(
+                "DURABILITY VIOLATION: migrate ACK {} was lost after hot-journal recovery (from_version={})",
+                timeline.last_acked_index(),
+                report.from_version
+            ));
+        }
         if report.to_version != SCHEMA_VERSION || !report.integrity_clean() {
             return Err(format!(
                 "Outcome A resume migrate_to_current did not finish cleanly: to_version={} clean={}",
@@ -1728,7 +1727,7 @@ fn verify_migrate_cut(args: &VerifyArgs) -> Result<VerifySummary, String> {
         }
     }
 
-    // Common post-recovery SQLite schema, visibility, trigger, and FK verification.
+    // Common post-recovery SQLite schema, visibility, trigger, ledger, and FK verification.
     let active_nodes: usize;
     let deleted_nodes: usize;
     {
@@ -1739,6 +1738,24 @@ fn verify_migrate_cut(args: &VerifyArgs) -> Result<VerifySummary, String> {
             .map_err(|e| format!("read final PRAGMA user_version: {e}"))?;
         if uv != SCHEMA_VERSION {
             return Err(format!("final user_version={uv}, expected {SCHEMA_VERSION}"));
+        }
+        // L1: Verify full `((start_version + 1)..=SCHEMA_VERSION)` ledger presence after
+        // BOTH Outcome A resume and Outcome B atomic commit.
+        let mut ledger_stmt = conn
+            .prepare("SELECT to_version FROM _fathomdb_schema_migrations ORDER BY to_version ASC")
+            .map_err(|e| format!("prepare final _fathomdb_schema_migrations check: {e}"))?;
+        let recorded: Vec<u32> = ledger_stmt
+            .query_map([], |row| row.get(0))
+            .map_err(|e| format!("query final _fathomdb_schema_migrations: {e}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("read final _fathomdb_schema_migrations row: {e}"))?;
+        let expected: Vec<u32> = ((start_info.from_version + 1)..=SCHEMA_VERSION).collect();
+        for step_v in &expected {
+            if !recorded.contains(step_v) {
+                return Err(format!(
+                    "post-recovery _fathomdb_schema_migrations missing target step {step_v}: got {recorded:?}"
+                ));
+            }
         }
         let mut fk_stmt = conn
             .prepare("PRAGMA foreign_key_check")

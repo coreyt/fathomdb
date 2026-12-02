@@ -10,12 +10,78 @@ use crate::data_plane_integrity::{
     DataPlaneIntegrityCheckV1, DataPlaneIntegrityErrorReasonV1, DataPlaneIntegrityErrorV1,
 };
 use crate::errors::EngineError;
-use crate::frozen_read::{hex_decode, hex_encode};
+use crate::frozen_read::hex_encode;
 
 const CURSOR_PREFIX: &str = "fdbdpi1";
 const CURSOR_VERSION: u32 = 1;
 const CURSOR_MAX_BYTES: usize = 4 * 1024;
 const CURSOR_MAC_DOMAIN: &[u8] = b"fathomdb.data-plane-integrity-cursor.v1\0";
+
+const BASE64URL_ALPHABET: &[u8; 64] =
+    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+fn base64url_encode(input: &[u8]) -> String {
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0];
+        let b1 = if chunk.len() > 1 { chunk[1] } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] } else { 0 };
+        out.push(BASE64URL_ALPHABET[(b0 >> 2) as usize] as char);
+        out.push(BASE64URL_ALPHABET[(((b0 & 0x03) << 4) | (b1 >> 4)) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(BASE64URL_ALPHABET[(((b1 & 0x0f) << 2) | (b2 >> 6)) as usize] as char);
+        }
+        if chunk.len() > 2 {
+            out.push(BASE64URL_ALPHABET[(b2 & 0x3f) as usize] as char);
+        }
+    }
+    out
+}
+
+fn base64url_decode(input: &str) -> Option<Vec<u8>> {
+    let bytes = input.as_bytes();
+    if bytes.len() % 4 == 1 {
+        return None;
+    }
+    let mut out = Vec::with_capacity((bytes.len() * 3) / 4);
+    let decode_val = |b: u8| -> Option<u8> {
+        match b {
+            b'A'..=b'Z' => Some(b - b'A'),
+            b'a'..=b'z' => Some(b - b'a' + 26),
+            b'0'..=b'9' => Some(b - b'0' + 52),
+            b'-' => Some(62),
+            b'_' => Some(63),
+            _ => None,
+        }
+    };
+    let mut i = 0;
+    while i < bytes.len() {
+        let rem = bytes.len() - i;
+        let v0 = decode_val(bytes[i])?;
+        let v1 = decode_val(bytes[i + 1])?;
+        out.push((v0 << 2) | (v1 >> 4));
+        if rem >= 3 {
+            let v2 = decode_val(bytes[i + 2])?;
+            out.push((v1 << 4) | (v2 >> 2));
+            if rem >= 4 {
+                let v3 = decode_val(bytes[i + 3])?;
+                out.push((v2 << 6) | v3);
+                i += 4;
+            } else {
+                if (v2 & 0x03) != 0 {
+                    return None;
+                }
+                i += 3;
+            }
+        } else {
+            if (v1 & 0x0f) != 0 {
+                return None;
+            }
+            i += 2;
+        }
+    }
+    Some(out)
+}
 
 /// Deterministic resume position across all 5 data-plane integrity checks.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -53,7 +119,7 @@ pub(crate) struct SnapshotFingerprint {
     pub(crate) mean_vec_digest: String,
 }
 
-/// Canonical JSON payload authenticated inside `fdbdpi1.<hex>.<hex>`.
+/// Canonical JSON payload authenticated inside `fdbdpi1.<base64url>.<hex>`.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub(crate) struct DataPlaneIntegrityCursorV1 {
     pub(crate) v: u32,
@@ -245,8 +311,12 @@ pub(crate) fn encode_cursor(
 ) -> Result<String, EngineError> {
     let payload_bytes = serde_json::to_vec(cursor).map_err(|_| EngineError::Storage)?;
     let mac = compute_cursor_mac(read_context_key, &payload_bytes);
-    let hex_payload = hex_encode(&payload_bytes);
-    Ok(format!("{CURSOR_PREFIX}.{hex_payload}.{mac}"))
+    let b64_payload = base64url_encode(&payload_bytes);
+    let token = format!("{CURSOR_PREFIX}.{b64_payload}.{mac}");
+    if token.len() > CURSOR_MAX_BYTES {
+        return Err(EngineError::Storage);
+    }
+    Ok(token)
 }
 
 fn malformed_cursor_error() -> EngineError {
@@ -273,12 +343,12 @@ pub(crate) fn decode_and_verify_cursor(
     }
     let mut parts = token.split('.');
     let prefix = parts.next().ok_or_else(malformed_cursor_error)?;
-    let hex_payload = parts.next().ok_or_else(malformed_cursor_error)?;
+    let b64_payload = parts.next().ok_or_else(malformed_cursor_error)?;
     let mac = parts.next().ok_or_else(malformed_cursor_error)?;
     if parts.next().is_some() || prefix != CURSOR_PREFIX || mac.len() != 64 {
         return Err(malformed_cursor_error());
     }
-    let payload_bytes = hex_decode(hex_payload).ok_or_else(malformed_cursor_error)?;
+    let payload_bytes = base64url_decode(b64_payload).ok_or_else(malformed_cursor_error)?;
     let expected_mac = compute_cursor_mac(read_context_key, &payload_bytes);
     if !constant_time_eq(mac.as_bytes(), expected_mac.as_bytes()) {
         return Err(malformed_cursor_error());
@@ -429,5 +499,38 @@ mod proptest_cursor {
                     if e.reason == DataPlaneIntegrityErrorReasonV1::SnapshotDrifted
             ));
         }
+    }
+
+    #[test]
+    fn long_attr_name_cursor_fits_and_oversized_encode_fails_closed() {
+        let key = "test-read-context-key-0123456789abcdef";
+        let db_id = "db-id-slice40";
+        let fp = sample_fp(42, 11, 22);
+        let max_attr_cursor = DataPlaneIntegrityCursorV1 {
+            v: CURSOR_VERSION,
+            db: db_id.to_string(),
+            checks: 31,
+            eff: 1_750_000_000,
+            fp: fp.clone(),
+            pos: CursorPosition {
+                ci: 1,
+                sp: 15,
+                li: 99,
+                li2: 0,
+                ls1: "node".to_string(),
+                ls2: "a".repeat(256),
+                si: 0,
+            },
+        };
+        let token = encode_cursor(&max_attr_cursor, key).expect("256-byte attr_name must encode");
+        assert!(token.len() <= CURSOR_MAX_BYTES);
+        let decoded = decode_and_verify_cursor(&token, key, db_id, 31, &fp).expect("must decode");
+        assert_eq!(decoded, max_attr_cursor);
+
+        let huge_cursor = DataPlaneIntegrityCursorV1 {
+            pos: CursorPosition { ls2: "x".repeat(4096), ..max_attr_cursor.pos },
+            ..max_attr_cursor
+        };
+        assert!(encode_cursor(&huge_cursor, key).is_err());
     }
 }

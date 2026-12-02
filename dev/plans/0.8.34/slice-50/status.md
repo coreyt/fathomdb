@@ -10,7 +10,7 @@ date: 2026-12-02
 
 - **Branch:** `dev/0.8.34`
 - **Plan & Design Commit:** `1ebdf8196` (`APPROVE` on `FIX-1`, read-only `research` / `pro` reviewer)
-- **Implementation Commit:** `f0547d5d2` (`APPROVE` on `FIX-1`, read-only `research` / `pro` reviewer)
+- **Implementation Commit:** `f0547d5d2` (`APPROVE` on `FIX-1`, read-only `research` / `pro` reviewer); hardening follow-up `02f221d13`
 
 ## Deliverables Summary
 

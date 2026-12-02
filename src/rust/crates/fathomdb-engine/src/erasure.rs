@@ -2053,6 +2053,13 @@ impl Engine {
             params![record_digest, payload, audit_cursor],
         )
         .map_err(|_| EngineError::Storage)?;
+        crate::projection_commit::record_projection_terminal(
+            &tx,
+            audit_cursor,
+            "up_to_date",
+            crate::projection_commit::ProjectionTerminalOwnerKind::NonCanonical,
+        )
+        .map_err(|_| EngineError::Storage)?;
 
         tx.commit().map_err(|_| EngineError::Storage)?;
         self.next_cursor.fetch_max(audit_cursor, Ordering::SeqCst);

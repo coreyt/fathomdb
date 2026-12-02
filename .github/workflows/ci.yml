@@ -275,6 +275,8 @@ jobs:
               - 'src/conformance/provenance-v1.json'
               - 'src/conformance/governed-surface-allowlist.json'
               - 'dev/fixtures/golden-*.sqlite'
+              - 'dev/fixtures/golden-0.8.30-schema37.sqlite'
+              - 'dev/fixtures/golden-0.8.32-schema39.sqlite'
               - 'dev/fixtures/slice20-dependency-conformance-v1.json'
               - 'dev/fixtures/slice25-actuation-conformance-v1.json'
               - 'dev/fixtures/slice60-graph-expand-conformance-v1.json'
@@ -1505,6 +1507,32 @@ jobs:
           args: --release --out dist --locked
           manylinux: ${{ matrix.manylinux }}
           working-directory: src/python-cli
+      - name: Verify local CLI wheel contents
+        shell: bash
+        run: python3 scripts/check_python_wheel_contents.py --kind cli src/python-cli/dist/*.whl
+      - name: Assert local Linux CLI binary glibc floor
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          . scripts/release/glibc-floor-contract.sh
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          python3 - "$tmp" src/python-cli/dist/*.whl <<'PY'
+          from pathlib import Path
+          import sys
+          from zipfile import ZipFile
+
+          out_dir = Path(sys.argv[1])
+          wheels = sys.argv[2:]
+          assert len(wheels) == 1, f"expected 1 CLI wheel, got {wheels}"
+          with ZipFile(wheels[0]) as archive:
+              bins = [n for n in archive.namelist() if n.endswith(".data/scripts/fathomdb")]
+              assert len(bins) == 1, f"expected 1 fathomdb binary in wheel, got {bins}"
+              target = out_dir / "fathomdb"
+              target.write_bytes(archive.read(bins[0]))
+          PY
+          bash scripts/check-glibc-floor.sh --floor "$GLIBC_FLOOR" "$tmp/fathomdb"
       - name: Smoke packaged CLI wheel migration matrix (Unix)
         if: matrix.label != 'win32-x64-msvc'
         shell: bash

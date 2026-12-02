@@ -1,7 +1,7 @@
 ---
 title: Write, Actuation, Provenance & Dependencies Contract
 date: 2026-11-29
-target_release: 0.8.32
+target_release: 0.8.34
 desc: Cross-language contract for write, write_with_options, actuate, put_latest_state, inline properties, validity windows, provenance, dependencies, closure, and BYO-LLM ingest/consolidate
 blast_radius: fathomdb-engine; fathomdb-sdk; fathomdb-py; fathomdb-napi; fathomdb-mcp
 status: locked

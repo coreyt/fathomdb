@@ -1,6 +1,6 @@
 # FathomDB 0.8.34 release status
 
-**ACTIVE — `dev/0.8.34` in progress (Slice 10 `PREWORK-PREP`).**
+**ACTIVE — `dev/0.8.34` in progress (Slices 10–50 `LANDED`; next is Slice 60 `DOCS-AND-PUBLICATION`).**
 The [state](../release-state-0.8.34.json) owns structured status, decisions, and delivery receipts.
 The [master plan](../0.8.34/plan.md), [scope](../0.8.34/scope.md), and [Slice 9 triage](../0.8.34/prework/slice-9-triage.md) own settled HITL decisions, requirements, and execution contracts.
 
@@ -22,6 +22,7 @@ The [master plan](../0.8.34/plan.md), [scope](../0.8.34/scope.md), and [Slice 9 
 - **Slice 20 (`SCHEMA40-MIGRATE`) — LANDED (`e0b7a88e1`):** Schema `40` ledger (`_fathomdb_schema_migrations`), fresh `PRAGMA auto_vacuum = INCREMENTAL` bootstrap, `PR-06` `.lock` symlink/reparse hardening & refusal cleanup, un-gated `MigrationChainRunner` + CLI `migrate` + `doctor migration-history`, `HITL-1` opt-in SDK `Engine.open(..., migrate=True, migrate_backup_dir=...)` (Rust/Python/TS), and Rust-backed migration linter (`fathomdb_schema::lint_migrations`).
 - **Slice 30 (`LOGICAL-EXPORT-V2`) — LANDED (`4945e462a`):** Streaming `fathomdb.logical-export/v2` engine container (`logical_export_v2.rs`, flat dir + zero-dep POSIX USTAR `.tar`, `<= 16 MiB` bounded RSS, all 12 `DurableAuthority` tables + mandatory closures + opt-in audit/vectors/45-probe, `HITL-3` queued erasure refusal, atomic `.import.part` staging), operator CLI `fathomdb export` / `fathomdb import`, `proptest` + fuzz targets, and lifecycle promotion of `dev/design/schema-management/*.md` to `ACTIVE`/`maintained`.
 - **Slice 40 (`DAY2-OPS`) — LANDED (`cd840f034`):** Governed `Engine::backup` (`PR-03` Phase A via `ReaderWorkerPool::vacuum_into`, streaming `64 KiB` SHA-256 + `immutable=1` integrity verify + atomic rename + Probe 6A inspector preflight) and `Engine::compact` (`PR-05` bounded `PRAGMA incremental_vacuum` + `wal_checkpoint(PASSIVE)` + `PendingDatabaseLock::Drop`), full 7-layer governed SDK parity (`HITL-5`: `58 -> 60` ops, `97 -> 99` allowlist, `45 -> 47` Rust facade types, MCP excluded), CLI `doctor verify-export` / `doctor compact`, resumable `LIMIT 1` streaming + offline `--unbounded` (`VmHWM <= 16 MiB` on `>= 40 MiB` store) `doctor data-plane-integrity` with HMAC `DataPlaneIntegrityCursorV1` (`PR-04`), and `doctor check-integrity` oracle cleanup (dead `--quick`/`--round-trip` removed, all 7 `#[ignore]` placeholders retired).
+- **Slice 50 (`QUALIFICATION-MATRIX`) — LANDED (`f0547d5d2`, hardening `02f221d13`):** QEMU/KVM `dm-flakey` mid-`fathomdb migrate` power-loss cut (`full_migrate_v39_poweroff`, `full_migrate_v37_drop_writes`), packaged `fathomdb-cli` wheel golden-matrix smoke (`SM-AC-14`) wired into `ci.yml` and `release.yml`, tested Postgres + `pgvector` exit & multi-DB combine recipes (`docs/operations/postgres-exit-and-combine.md`, `test_slice50_postgres_exit_and_combine.py`), TypeScript full build/runtime gate (`697/697`), and Scale Probes 5B & 6A.
 
 ## Slice ladder
 
@@ -31,7 +32,7 @@ The [master plan](../0.8.34/plan.md), [scope](../0.8.34/scope.md), and [Slice 9 
 | 20 | `SCHEMA40-MIGRATE` | Schema `40` ledger, fresh `auto_vacuum` bootstrap, `PR-06` `.lock` hardening, un-gated `MigrationChainRunner`, `HITL-1` SDK opt-in `migrate`, and Rust migration linter | 10 | `LANDED` (`e0b7a88e1`) |
 | 30 | `LOGICAL-EXPORT-V2` | Streaming logical export & import `v2` container (`PR-01`, bounded RSS, mandatory closures, embed probe, `proptest`) | 20 | `LANDED` (`4945e462a`) |
 | 40 | `DAY2-OPS` | Governed SDK hot backup (`PR-03` Phase A), online compaction (`PR-05`), and resumable/unbounded data-plane integrity (`PR-04`) | 20 | `LANDED` (`cd840f034`) |
-| 50 | `QUALIFICATION-MATRIX` | QEMU/KVM `dm-flakey` mid-migrate cut, packaged CLI wheel smoke (`SM-AC-14`), and Postgres exit / multi-DB combine recipes | 30, 40 | `NOT_STARTED` |
+| 50 | `QUALIFICATION-MATRIX` | QEMU/KVM `dm-flakey` mid-migrate cut, packaged CLI wheel smoke (`SM-AC-14`), and Postgres exit / multi-DB combine recipes | 30, 40 | `LANDED` (`f0547d5d2`, hardening `02f221d13`) |
 | 60 | `DOCS-AND-PUBLICATION` | Targeted `0.8.34` public docs lockstep, full-workspace qualification, and separately HITL-gated publication | 50 | `NOT_STARTED` |
 
 ## Next action

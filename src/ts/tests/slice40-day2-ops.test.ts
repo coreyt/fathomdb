@@ -117,6 +117,10 @@ test("Engine.compact reclaims freelist pages incrementally and validates maxPage
     assert.ok(report.pagesReclaimed > 0);
 
     await assert.rejects(() => engine.compact(-1), RangeError);
+    await assert.rejects(() => engine.compact(1.5), RangeError);
+    await assert.rejects(() => engine.compact(0x1_0000_0000), RangeError);
+    await assert.rejects(() => engine.compact("10" as unknown as number), TypeError);
+    await assert.rejects(() => engine.compact(true as unknown as number), TypeError);
   } finally {
     await engine.close();
   }

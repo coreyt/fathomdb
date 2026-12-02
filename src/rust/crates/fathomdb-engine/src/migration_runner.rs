@@ -26,11 +26,14 @@ use crate::errors::{
     OpenStage, RecoveryHint,
 };
 use crate::frozen_read;
+#[cfg(feature = "operator")]
+use crate::open::acquire_lock_without_metadata_mutation;
+#[cfg(any(test, feature = "operator", feature = "migration-test-hooks"))]
+use crate::open::canonical_database_path;
 use crate::open::{
-    acquire_lock_without_metadata_mutation, admit_current_database, canonical_database_path,
-    classify_wal_sidecar, open_regular_file_nofollow, probe_database_header, probe_open_integrity,
-    read_only_sqlite_uri, reject_legacy_shape, sqlite_uri, validate_dependency_generation_on_open,
-    ShmSnapshot, WalSidecarHeader,
+    admit_current_database, classify_wal_sidecar, open_regular_file_nofollow,
+    probe_database_header, probe_open_integrity, read_only_sqlite_uri, reject_legacy_shape,
+    sqlite_uri, validate_dependency_generation_on_open, ShmSnapshot, WalSidecarHeader,
 };
 use crate::physical_erasure;
 use crate::projection_generation;
@@ -532,6 +535,7 @@ where
     run_migration_chain_with_policy_and_verifier(db_path, backup_dir, options, None, post_verify)
 }
 
+#[cfg(feature = "operator")]
 fn run_migration_chain_with_policy_and_verifier<V, T>(
     db_path: &Path,
     backup_dir: &Path,
@@ -549,23 +553,58 @@ where
         .map_err(|err| map_open_error_for_migrate(err, target_version))?;
 
     // Stage 1: Acquire hardened .lock WITHOUT initializing/mutating it.
-    let pending_lock = acquire_lock_without_metadata_mutation(&canonical_path)
+    let mut pending_lock = acquire_lock_without_metadata_mutation(&canonical_path)
         .map_err(|err| map_open_error_for_migrate(err, target_version))?;
+
+    let result = run_migration_chain_with_policy_and_verifier_locked(
+        &canonical_path,
+        &mut pending_lock,
+        backup_dir,
+        options,
+        requested_physical_erasure_policy,
+        post_verify,
+    );
+    match result {
+        Ok((outcome, verified)) => {
+            if outcome.already_current {
+                pending_lock.cleanup_if_created();
+            }
+            Ok((outcome, verified))
+        }
+        Err(err) => {
+            pending_lock.cleanup_if_created();
+            Err(err)
+        }
+    }
+}
+
+fn run_migration_chain_with_policy_and_verifier_locked<V, T>(
+    canonical_path: &Path,
+    pending_lock: &mut crate::open::PendingDatabaseLock,
+    backup_dir: &Path,
+    options: MigrateChainOptions,
+    requested_physical_erasure_policy: Option<crate::PhysicalErasurePolicy>,
+    post_verify: V,
+) -> Result<(MigrateChainOutcome, Option<T>), MigrateError>
+where
+    V: FnOnce(&Connection) -> Result<T, MigrateError>,
+{
+    let target_version = options.target_version;
 
     // Run Stages 1–3 before initializing .lock so any refusal leaves .lock and -shm untouched.
     let stage2_res = (|| -> Result<(Stage2Preflight, ShmSnapshot), MigrateError> {
-        validate_database_file(&canonical_path)
+        validate_database_file(canonical_path)
             .map_err(|err| map_open_error_for_migrate(err, target_version))?;
-        reject_nonempty_journal(&canonical_path)?;
         configure_runtime_for_open().map_err(|err| {
             map_open_error_for_migrate(EngineOpenError::RuntimeConfiguration(err), target_version)
         })?;
         register_sqlite_vec_extension();
+        recover_hot_journal_under_lock(canonical_path, target_version)?;
 
-        let shm = ShmSnapshot::capture(&canonical_path)
+        let shm = ShmSnapshot::capture(canonical_path)
             .map_err(|err| map_open_error_for_migrate(err, target_version))?;
         match run_stage2_readonly_preflights(
-            &canonical_path,
+            canonical_path,
             target_version,
             requested_physical_erasure_policy,
         ) {
@@ -577,24 +616,17 @@ where
         }
     })();
 
-    let (stage2, shm) = match stage2_res {
-        Ok(pair) => pair,
-        Err(err) => {
-            pending_lock.cleanup_if_created();
-            return Err(err);
-        }
-    };
+    let (stage2, shm) = stage2_res?;
 
     if stage2.seen_version == target_version {
         let _ = shm.restore();
-        pending_lock.cleanup_if_created();
         if options.allow_current {
             return Ok((
                 MigrateChainOutcome {
                     already_current: true,
                     from_version: stage2.seen_version,
                     to_version: target_version,
-                    db_path: canonical_path,
+                    db_path: canonical_path.to_path_buf(),
                     backup_path: None,
                     backup_sha256_path: None,
                     backup_sha256: None,
@@ -622,51 +654,41 @@ where
         Ok(chain) => chain,
         Err(err) => {
             let _ = shm.restore();
-            pending_lock.cleanup_if_created();
             return Err(err);
         }
     };
 
     // Stage 3: Validate --backup-dir (including parent-dir collision) before mutating DB/lock.
-    let canon_backup_dir = match validate_and_prepare_backup_dir(backup_dir, &canonical_path) {
+    let canon_backup_dir = match validate_and_prepare_backup_dir(backup_dir, canonical_path) {
         Ok(dir) => dir,
         Err(err) => {
             let _ = shm.restore();
-            pending_lock.cleanup_if_created();
             return Err(err);
         }
     };
     // We are entering the mutating WAL-truncate + free-space + backup phase;
-    // keep the exclusive flock via `pending_lock` and clean up `.lock` on any
-    // pre-backup refusal.
+    // keep the exclusive flock via `pending_lock`.
     drop(shm);
 
-    let connection = match open_hardened_rw_connection(&canonical_path, target_version) {
-        Ok(conn) => conn,
-        Err(err) => {
-            pending_lock.cleanup_if_created();
-            return Err(err);
-        }
-    };
-    if let Err(err) = checkpoint_truncate_quiescent(&connection, &canonical_path, target_version) {
+    let connection = open_hardened_rw_connection(canonical_path, target_version)?;
+    if let Err(err) = checkpoint_truncate_quiescent(&connection, canonical_path, target_version) {
         drop(connection);
-        pending_lock.cleanup_if_created();
         return Err(err);
     }
 
     // Post-truncate free-space preflight (hard refusal on insufficient space).
-    if let Err(err) = check_post_truncate_free_space(&canonical_path, &canon_backup_dir) {
+    if let Err(err) = check_post_truncate_free_space(canonical_path, &canon_backup_dir) {
         drop(connection);
-        pending_lock.cleanup_if_created();
         return Err(err);
     }
 
-    let _lock =
-        pending_lock.initialize().map_err(|err| map_open_error_for_migrate(err, target_version))?;
+    pending_lock
+        .initialize_in_place()
+        .map_err(|err| map_open_error_for_migrate(err, target_version))?;
 
     // Stage 4: Single atomic streaming pre-chain backup + SHA-256 receipt.
     let (backup_path, backup_sha256_path, backup_sha256) =
-        write_verified_backup_atomic(&canonical_path, &canon_backup_dir, stage2.seen_version)?;
+        write_verified_backup_atomic(canonical_path, &canon_backup_dir, stage2.seen_version)?;
 
     // Stage 5: Per-step atomic BEGIN IMMEDIATE execution loop.
     let mut ctx = MigrationContext {
@@ -717,7 +739,7 @@ where
             }
             (step.apply_pre_stamp)(&connection, &mut ctx)?;
             #[cfg(any(test, feature = "migration-test-hooks"))]
-            fire_migrate_before_version_stamp_hook(&canonical_path, step.meta.to_version)?;
+            fire_migrate_before_version_stamp_hook(canonical_path, step.meta.to_version)?;
             connection.pragma_update(None, "user_version", step.meta.to_version).map_err(
                 |err| {
                     format!("failed to stamp PRAGMA user_version = {}: {err}", step.meta.to_version)
@@ -738,10 +760,12 @@ where
                 ctx.projections_pending = true;
             }
             if step.meta.to_version < 40 {
+                persist_pending_pre40_step(&connection, &record, &ctx.backup_sha256)?;
                 ctx.buffered_pre40_rows.push(record.clone());
             } else {
+                drain_pending_pre40_steps(&connection)?;
                 for prior in &ctx.buffered_pre40_rows {
-                    insert_offline_ledger_row(&connection, prior, &ctx.backup_sha256)?;
+                    insert_offline_ledger_row_if_absent(&connection, prior, &ctx.backup_sha256)?;
                 }
                 ctx.buffered_pre40_rows.clear();
                 insert_offline_ledger_row(&connection, &record, &ctx.backup_sha256)?;
@@ -794,8 +818,7 @@ where
     }
 
     // Stage 6: Post-chain WAL truncation, PRAGMA foreign_key_check, and schema invariants.
-    if let Err(mut err) =
-        checkpoint_truncate_quiescent(&connection, &canonical_path, target_version)
+    if let Err(mut err) = checkpoint_truncate_quiescent(&connection, canonical_path, target_version)
     {
         drop(connection);
         err.seen_version = Some(stage2.seen_version);
@@ -865,7 +888,7 @@ where
     drop(connection);
 
     if target_version == SCHEMA_VERSION {
-        admit_current_database(&canonical_path).map_err(|err| MigrateError {
+        admit_current_database(canonical_path).map_err(|err| MigrateError {
             code: MigrateErrorCode::DatabaseInvalid,
             message: format!("post-upgrade Schema {target_version} admission failed: {err}"),
             seen_version: Some(target_version),
@@ -882,7 +905,7 @@ where
             already_current: false,
             from_version: stage2.seen_version,
             to_version: target_version,
-            db_path: canonical_path,
+            db_path: canonical_path.to_path_buf(),
             backup_path: Some(backup_path),
             backup_sha256_path: Some(backup_sha256_path),
             backup_sha256: Some(backup_sha256),
@@ -898,15 +921,17 @@ where
 /// Un-gated SDK opt-in migration entry point (`HITL-1`).
 ///
 /// Runs the full 8-stage `MigrationChainRunner` to `SCHEMA_VERSION` with
-/// `allow_current = true` and `PRAGMA integrity_check` verification, then
-/// releases the lock so `Engine::open` can open the upgraded store.
-pub(crate) fn run_sdk_opt_in_migration(
-    db_path: &Path,
+/// `allow_current = true` and `PRAGMA integrity_check` verification while
+/// holding the caller's `PendingDatabaseLock` (zero lock gap before `Engine::open`).
+pub(crate) fn run_sdk_opt_in_migration_locked(
+    canonical_db_path: &Path,
+    pending_lock: &mut crate::open::PendingDatabaseLock,
     backup_dir: &Path,
     requested_physical_erasure_policy: Option<crate::PhysicalErasurePolicy>,
 ) -> Result<MigrateChainOutcome, MigrateError> {
-    let (outcome, _) = run_migration_chain_with_policy_and_verifier(
-        db_path,
+    let (outcome, _) = run_migration_chain_with_policy_and_verifier_locked(
+        canonical_db_path,
+        pending_lock,
         backup_dir,
         MigrateChainOptions { target_version: SCHEMA_VERSION, allow_current: true },
         requested_physical_erasure_policy,
@@ -981,12 +1006,38 @@ pub fn restore_migration_backup(
     let mut sha_os = backup_path.as_os_str().to_os_string();
     sha_os.push(".sha256");
     let sha_path = PathBuf::from(sha_os);
-    let receipt_text = std::fs::read_to_string(&sha_path).map_err(|err| {
-        MigrateError::simple(
-            MigrateErrorCode::BackupDirInvalid,
-            format!("missing or unreadable SHA-256 receipt '{}': {err}", sha_path.display()),
-        )
-    })?;
+    const MAX_SHA256_RECEIPT_BYTES: u64 = 16 * 1024;
+    let receipt_text = (|| -> Result<String, MigrateError> {
+        let sha_file = open_regular_file_nofollow(&sha_path, false, false).map_err(|err| {
+            MigrateError::simple(
+                MigrateErrorCode::BackupDirInvalid,
+                format!("missing or unreadable SHA-256 receipt '{}': {err}", sha_path.display()),
+            )
+        })?;
+        let mut buf = Vec::new();
+        sha_file.take(MAX_SHA256_RECEIPT_BYTES + 1).read_to_end(&mut buf).map_err(|err| {
+            MigrateError::simple(
+                MigrateErrorCode::BackupDirInvalid,
+                format!("failed to read SHA-256 receipt '{}': {err}", sha_path.display()),
+            )
+        })?;
+        if buf.len() as u64 > MAX_SHA256_RECEIPT_BYTES {
+            return Err(MigrateError::simple(
+                MigrateErrorCode::BackupDirInvalid,
+                format!(
+                    "SHA-256 receipt '{}' exceeds {} bytes",
+                    sha_path.display(),
+                    MAX_SHA256_RECEIPT_BYTES
+                ),
+            ));
+        }
+        String::from_utf8(buf).map_err(|_| {
+            MigrateError::simple(
+                MigrateErrorCode::BackupDirInvalid,
+                format!("SHA-256 receipt '{}' is not valid UTF-8", sha_path.display()),
+            )
+        })
+    })()?;
     let expected_sha = receipt_text.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
     if expected_sha.len() != 64 || !expected_sha.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err(MigrateError::simple(
@@ -1019,7 +1070,7 @@ pub fn restore_migration_backup(
 
     let stage_and_verify = (|| -> Result<u32, MigrateError> {
         let copy_res: std::io::Result<()> = (|| {
-            let mut src = File::open(&backup_path)?;
+            let mut src = open_regular_file_nofollow(&backup_path, false, false)?;
             let mut dst = open_regular_file_nofollow(&part_path, true, true)?;
             let mut buf = [0u8; 64 * 1024];
             loop {
@@ -1097,19 +1148,15 @@ pub fn restore_migration_backup(
     let _lock =
         pending_lock.initialize().map_err(|err| map_open_error_for_migrate(err, SCHEMA_VERSION))?;
 
-    std::fs::rename(&part_path, &canonical_db).map_err(|err| {
-        let _ = std::fs::remove_file(&part_path);
-        MigrateError::simple(
-            MigrateErrorCode::DatabaseInvalid,
-            format!("failed to atomically replace database '{}': {err}", canonical_db.display()),
-        )
-    })?;
-
+    // Unlink stale sidecars under `.lock` BEFORE atomically renaming the verified
+    // backup over `canonical_db` so a crash after rename can never replay a stale
+    // `-wal` or `-journal` against the restored database file.
     let mut removed_sidecars = Vec::new();
     for suffix in ["-wal", "-shm", "-journal"] {
         let sidecar = sidecar_path(&canonical_db, suffix);
         if std::fs::symlink_metadata(&sidecar).is_ok() {
             std::fs::remove_file(&sidecar).map_err(|err| {
+                let _ = std::fs::remove_file(&part_path);
                 MigrateError::simple(
                     MigrateErrorCode::DatabaseInvalid,
                     format!("failed to remove stale sidecar '{}': {err}", sidecar.display()),
@@ -1118,6 +1165,14 @@ pub fn restore_migration_backup(
             removed_sidecars.push(suffix.to_string());
         }
     }
+
+    std::fs::rename(&part_path, &canonical_db).map_err(|err| {
+        let _ = std::fs::remove_file(&part_path);
+        MigrateError::simple(
+            MigrateErrorCode::DatabaseInvalid,
+            format!("failed to atomically replace database '{}': {err}", canonical_db.display()),
+        )
+    })?;
 
     #[cfg(unix)]
     if let Some(parent) = canonical_db.parent() {
@@ -1353,8 +1408,16 @@ fn run_stage2_readonly_preflights(
     let wal_header = classify_wal_sidecar(canonical_path)
         .map_err(|err| map_open_error_for_migrate(err, target_version))?;
     let malformed_wal = matches!(wal_header, WalSidecarHeader::Malformed { .. });
-    let wal_short_nonempty = match std::fs::metadata(sidecar_path(canonical_path, "-wal")) {
-        Ok(metadata) => metadata.len() > 0 && metadata.len() < 32,
+    let wal_short_nonempty = match std::fs::symlink_metadata(sidecar_path(canonical_path, "-wal")) {
+        Ok(metadata) => {
+            if !metadata.file_type().is_file() {
+                return Err(MigrateError::simple(
+                    MigrateErrorCode::DatabaseInvalid,
+                    "database WAL sidecar must be a regular file",
+                ));
+            }
+            metadata.len() > 0 && metadata.len() < 32
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
         Err(_) => {
             return Err(MigrateError::simple(
@@ -2097,6 +2160,116 @@ fn allocate_unique_backup_part(
     ))
 }
 
+const PENDING_MIGRATION_STEP_KEY_PREFIX: &str = "_fathomdb_pending_migration_step_";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PersistedPendingStep {
+    from_version: u32,
+    to_version: u32,
+    step_id: String,
+    step_checksum_sha256: String,
+    duration_ms: u64,
+    applied_at_ms: i64,
+    backup_sha256: String,
+}
+
+fn persist_pending_pre40_step(
+    conn: &Connection,
+    record: &MigrateStepRecord,
+    backup_sha256: &str,
+) -> Result<(), String> {
+    let key = format!("{PENDING_MIGRATION_STEP_KEY_PREFIX}{}", record.to_version);
+    let payload = serde_json::to_string(&PersistedPendingStep {
+        from_version: record.from_version,
+        to_version: record.to_version,
+        step_id: record.step_id.clone(),
+        step_checksum_sha256: record.step_checksum_sha256.clone(),
+        duration_ms: record.duration_ms,
+        applied_at_ms: record.applied_at_ms,
+        backup_sha256: backup_sha256.to_string(),
+    })
+    .map_err(|err| format!("failed to serialize pending pre-40 step {}: {err}", record.step_id))?;
+    conn.execute(
+        "INSERT OR REPLACE INTO _fathomdb_open_state(key, value) VALUES (?1, ?2)",
+        rusqlite::params![key, payload],
+    )
+    .map_err(|err| format!("failed to persist pending pre-40 step {}: {err}", record.step_id))?;
+    Ok(())
+}
+
+fn drain_pending_pre40_steps(conn: &Connection) -> Result<(), String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT key, value FROM _fathomdb_open_state
+             WHERE substr(key, 1, ?1) = ?2
+             ORDER BY key ASC",
+        )
+        .map_err(|err| format!("failed to query pending pre-40 migration steps: {err}"))?;
+    let prefix_len = PENDING_MIGRATION_STEP_KEY_PREFIX.len() as i64;
+    let rows = stmt
+        .query_map(rusqlite::params![prefix_len, PENDING_MIGRATION_STEP_KEY_PREFIX], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(|err| format!("failed to iterate pending pre-40 migration steps: {err}"))?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(|err| format!("failed to read pending pre-40 migration steps: {err}"))?;
+    drop(stmt);
+
+    let mut parsed: Vec<PersistedPendingStep> = Vec::with_capacity(rows.len());
+    for (key, raw) in rows {
+        let step: PersistedPendingStep = serde_json::from_str(&raw).map_err(|err| {
+            format!("corrupt pending pre-40 migration step record '{key}': {err}")
+        })?;
+        parsed.push(step);
+    }
+    parsed.sort_by_key(|step| step.to_version);
+    for step in parsed {
+        let record = MigrateStepRecord {
+            from_version: step.from_version,
+            to_version: step.to_version,
+            step_id: step.step_id,
+            step_checksum_sha256: step.step_checksum_sha256,
+            duration_ms: step.duration_ms,
+            applied_at_ms: step.applied_at_ms,
+        };
+        insert_offline_ledger_row_if_absent(conn, &record, &step.backup_sha256)?;
+    }
+    conn.execute(
+        "DELETE FROM _fathomdb_open_state WHERE substr(key, 1, ?1) = ?2",
+        rusqlite::params![prefix_len, PENDING_MIGRATION_STEP_KEY_PREFIX],
+    )
+    .map_err(|err| format!("failed to clear pending pre-40 migration steps: {err}"))?;
+    Ok(())
+}
+
+fn insert_offline_ledger_row_if_absent(
+    conn: &Connection,
+    record: &MigrateStepRecord,
+    backup_sha256: &str,
+) -> Result<(), String> {
+    let duration_i64 = i64::try_from(record.duration_ms).unwrap_or(i64::MAX);
+    conn.execute(
+        "INSERT OR IGNORE INTO _fathomdb_schema_migrations (
+             to_version, from_version, step_id, step_checksum_sha256,
+             applied_at_ms, fathomdb_version, backup_sha256, duration_ms, mode
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'offline_migrate')",
+        rusqlite::params![
+            record.to_version,
+            record.from_version,
+            record.step_id,
+            record.step_checksum_sha256,
+            record.applied_at_ms,
+            env!("CARGO_PKG_VERSION"),
+            backup_sha256,
+            duration_i64,
+        ],
+    )
+    .map_err(|err| {
+        format!("failed to insert _fathomdb_schema_migrations row for {}: {err}", record.step_id)
+    })?;
+    Ok(())
+}
+
 fn insert_offline_ledger_row(
     conn: &Connection,
     record: &MigrateStepRecord,
@@ -2189,12 +2362,73 @@ fn validate_database_file(path: &Path) -> Result<(), EngineOpenError> {
     Ok(())
 }
 
+#[cfg(feature = "operator")]
 fn reject_nonempty_journal(canonical_path: &Path) -> Result<(), MigrateError> {
-    match std::fs::metadata(sidecar_path(canonical_path, "-journal")) {
+    match std::fs::symlink_metadata(sidecar_path(canonical_path, "-journal")) {
+        Ok(metadata) if !metadata.file_type().is_file() => Err(MigrateError::simple(
+            MigrateErrorCode::DatabaseInvalid,
+            "database rollback journal must be a regular file",
+        )),
         Ok(metadata) if metadata.len() > 0 => Err(MigrateError::simple(
             MigrateErrorCode::DatabaseInvalid,
             "non-empty rollback journal blocks offline migration",
         )),
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(MigrateError::simple(
+            MigrateErrorCode::DatabaseInvalid,
+            "database rollback journal is not accessible",
+        )),
+    }
+}
+
+/// Under the exclusive `.lock`, validate `-journal` is a regular file (never a
+/// symlink or FIFO) and, when a non-empty hot rollback journal is present from
+/// an interrupted `journal_mode=DELETE` migration/write, replay it cleanly via
+/// SQLite's own rollback recovery before Stage 2 read-only preflights.
+fn recover_hot_journal_under_lock(
+    canonical_path: &Path,
+    target_version: u32,
+) -> Result<(), MigrateError> {
+    let journal_path = sidecar_path(canonical_path, "-journal");
+    match std::fs::symlink_metadata(&journal_path) {
+        Ok(metadata) if !metadata.file_type().is_file() => Err(MigrateError::simple(
+            MigrateErrorCode::DatabaseInvalid,
+            "database rollback journal must be a regular file",
+        )),
+        Ok(metadata) if metadata.len() > 0 => {
+            let conn = open_hardened_rw_connection(canonical_path, target_version)?;
+            // Trigger SQLite hot-journal rollback recovery on read, and if a
+            // zeroed-header or PERSIST-mode journal file remains, let SQLite
+            // finalize/delete it via a no-op IMMEDIATE transaction.
+            let qc: String =
+                conn.query_row("PRAGMA quick_check(1)", [], |row| row.get(0)).map_err(|err| {
+                    MigrateError::simple(
+                        MigrateErrorCode::DatabaseInvalid,
+                        format!("hot rollback journal recovery failed PRAGMA quick_check: {err}"),
+                    )
+                })?;
+            if qc != "ok" {
+                drop(conn);
+                return Err(MigrateError::simple(
+                    MigrateErrorCode::DatabaseInvalid,
+                    format!("hot rollback journal recovery reported PRAGMA quick_check='{qc}'"),
+                ));
+            }
+            if std::fs::symlink_metadata(&journal_path).is_ok_and(|m| m.len() > 0) {
+                let _ = conn.execute_batch("BEGIN IMMEDIATE; ROLLBACK;");
+            }
+            drop(conn);
+            if let Ok(post_meta) = std::fs::symlink_metadata(&journal_path) {
+                if !post_meta.file_type().is_file() || post_meta.len() > 0 {
+                    return Err(MigrateError::simple(
+                        MigrateErrorCode::DatabaseInvalid,
+                        "non-empty rollback journal remained after recovery",
+                    ));
+                }
+            }
+            Ok(())
+        }
         Ok(_) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(_) => Err(MigrateError::simple(
@@ -2298,7 +2532,7 @@ fn hex_encode(bytes: &[u8]) -> String {
 }
 
 fn sha256_path(path: &Path) -> std::io::Result<String> {
-    let mut file = File::open(path)?;
+    let mut file = open_regular_file_nofollow(path, false, false)?;
     let mut hasher = sha2::Sha256::new();
     let mut buf = [0u8; 64 * 1024];
     loop {
@@ -2391,11 +2625,36 @@ pub(crate) fn preflight_backup_dir_for_sdk_open(
             "migrate=true requires an explicit non-empty migrate_backup_dir",
         ));
     }
-    if let Ok(meta) = std::fs::metadata(backup_dir) {
-        if !meta.is_dir() {
+    match std::fs::symlink_metadata(backup_dir) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            let target_meta = std::fs::metadata(backup_dir).map_err(|_| {
+                MigrateError::simple(
+                    MigrateErrorCode::BackupDirInvalid,
+                    format!(
+                        "backup path '{}' is a dangling or inaccessible symlink",
+                        backup_dir.display()
+                    ),
+                )
+            })?;
+            if !target_meta.is_dir() {
+                return Err(MigrateError::simple(
+                    MigrateErrorCode::BackupDirInvalid,
+                    format!("backup path '{}' exists and is not a directory", backup_dir.display()),
+                ));
+            }
+        }
+        Ok(meta) if !meta.is_dir() => {
             return Err(MigrateError::simple(
                 MigrateErrorCode::BackupDirInvalid,
                 format!("backup path '{}' exists and is not a directory", backup_dir.display()),
+            ));
+        }
+        Ok(_) => {}
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => {
+            return Err(MigrateError::simple(
+                MigrateErrorCode::BackupDirInvalid,
+                format!("backup path '{}' is not accessible", backup_dir.display()),
             ));
         }
     }

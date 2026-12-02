@@ -605,3 +605,18 @@ fn sync_mode_and_open_options_surface() {
     let opts = OpenOptions::default().with_sync_mode(SyncMode::Full);
     assert_eq!(opts.config.sync_mode, Some(SyncMode::Full));
 }
+
+#[test]
+fn backup_path_guard_rejects_nul_with_write_validation() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("backup_guard.sqlite");
+    let engine = Engine::open(&db, OpenOptions::default()).unwrap();
+
+    let err = engine.backup("bad\0out.sqlite").unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::WriteValidation);
+
+    let err = engine.backup("").unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::Storage);
+
+    engine.close().unwrap();
+}

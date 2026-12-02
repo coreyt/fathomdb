@@ -61,6 +61,9 @@ impl Engine {
     pub fn open<P: AsRef<Path>>(path: P, options: OpenOptions) -> Result<Engine> {
         let path = path.as_ref();
         guard::path(path)?;
+        if let Some(ref backup_dir) = options.migrate_backup_dir {
+            guard::path(backup_dir)?;
+        }
         let choice = if options.use_default_embedder {
             EmbedderChoice::Default
         } else {
@@ -470,6 +473,8 @@ impl Engine {
     /// Materialize a hot, point-in-time SQLite backup at `out_path` without
     /// acquiring the writer lock, writing its companion `<out_path>.sha256`.
     pub fn backup<P: AsRef<Path>>(&self, out_path: P) -> Result<BackupReport> {
+        let out_path = out_path.as_ref();
+        guard::path(out_path)?;
         Ok(self.core.backup(out_path)?)
     }
 

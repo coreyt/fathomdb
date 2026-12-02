@@ -1,7 +1,7 @@
 ---
 title: Recovery Subsystem Design
 date: 2026-11-26
-target_release: 0.8.32
+target_release: 0.8.34
 desc: Current operator diagnostics, maintenance, export, backup/restore/rebuild, migration, and loss-authorized recovery boundary
 blast_radius: fathomdb-cli; operator feature; requirements REQ-035..REQ-040 and REQ-054; interfaces/cli.md
 status: ACTIVE
@@ -17,22 +17,27 @@ in [`recovery-0.8.25.md`](recovery-0.8.25.md).
 
 ## Operator boundary
 
-The binary exposes three roots:
+The binary exposes five roots:
 
 - `fathomdb doctor <command>` for diagnostics, inspection, export/cache work,
-  and one explicitly authorized non-lossy derived-vector maintenance command;
+  and explicitly authorized non-lossy maintenance commands (`doctor recompute-mean`
+  and `doctor compact`);
 - `fathomdb recover --accept-data-loss <action> <db_path>` for CLI
-  data-loss-authorized operator recovery; and
+  data-loss-authorized operator recovery;
 - `fathomdb migrate --backup-dir <dir> [--json] <db_path>` for offline
-  Schema `38 -> 39` (and chained `37 -> 38 -> 39`) upgrades with pre-upgrade
-  SHA-256 backup verification.
+  Schema `37..=39 -> 40` upgrades (plus `--plan` and `--restore`) with
+  pre-upgrade SHA-256 backup verification; and
+- `fathomdb export` / `fathomdb import` for streaming `fathomdb.logical-export/v2`
+  archival and restore.
 
 This split is not equivalent to “all doctor commands are read-only.” The narrow
 successor
 [`ADR-0.8.26-cli-derived-maintenance-boundary.md`](../adr/ADR-0.8.26-cli-derived-maintenance-boundary.md)
-grandfathers only `doctor recompute-mean` as mutable derived maintenance. It
-does not authorize another mutable doctor command or weaken the required
-recovery acknowledgement.
+grandfathers `doctor recompute-mean` as mutable derived maintenance, and
+[`ADR-0.8.34-standing-migration-and-day2-maintenance.md`](../adr/ADR-0.8.34-standing-migration-and-day2-maintenance.md)
+(`ADR-0.8.34 #104`) authorizes non-lossy `doctor compact` incremental vacuum
+without weakening the required recovery acknowledgement on lossy `recover`
+actions.
 
 Neither root is an SDK command family. Governed SDK `purge` and `erase_source`
 are application lifecycle/erasure operations, so the CLI is not the sole
@@ -138,7 +143,7 @@ open-time heal and not a separate `regenerate` root.
 Most database-bearing commands use operator-enabled Engine methods and inherit
 the engine's admission lock, primary writer, reader, projection, and close
 rules. Readout does not imply that `Engine::open` itself is immutable: public
-0.8.32 admission accepts only a current schema-39 database or a fresh path.
+0.8.34 admission accepts only a current schema-40 database or a fresh path (unless explicit opt-in `migrate=true` + `migrate_backup_dir` is requested).
 
 `data-plane-integrity` is the deliberate exception. It does not call
 `Engine::open`, does not start workers, and does not migrate, repair, rebuild,
@@ -157,7 +162,7 @@ requires an existing nonempty regular database, acquires the canonical product
 lock, rechecks those facts, and refuses a nonempty rollback journal. It probes
 the main file through immutable/read-only/query-only SQLite before classifying
 the fixed 32-byte WAL header under the lock. A malformed WAL may be discarded
-only when the standalone main file is schema 39 and satisfies current Fathom
+only when the standalone main file is schema 40 and satisfies current Fathom
 schema invariants; a valid WAL is checked through SQLite's effective
 main-plus-WAL view because it may carry pending schema state. The effective-view
 probe snapshots transient SHM state and restores it when validation refuses.

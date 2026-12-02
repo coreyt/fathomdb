@@ -757,12 +757,10 @@ export class Engine {
    */
   async compact(maxPages?: number): Promise<CompactReport> {
     if (maxPages !== undefined) {
-      if (
-        typeof maxPages !== "number"
-        || !Number.isInteger(maxPages)
-        || maxPages < 0
-        || maxPages > 0xffff_ffff
-      ) {
+      if (typeof maxPages !== "number") {
+        throw new TypeError("maxPages must be a number");
+      }
+      if (!Number.isInteger(maxPages) || maxPages < 0 || maxPages > 0xffff_ffff) {
         throw new RangeError("maxPages must be an integer in 0..=4294967295");
       }
     }

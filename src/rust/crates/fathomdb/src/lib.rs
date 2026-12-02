@@ -331,6 +331,41 @@ pub use fathomdb_engine::{
 ///     let _ = fathomdb::import_logical_archive_v2(inp, db, Default::default());
 /// }
 /// ```
+///
+/// The offline migration chain planner does not resolve on the default facade:
+/// ```compile_fail
+/// fn _no_plan_migration_chain(db: std::path::PathBuf) {
+///     let _ = fathomdb::plan_migration_chain(db);
+/// }
+/// ```
+///
+/// The offline migration history reader does not resolve on the default facade:
+/// ```compile_fail
+/// fn _no_read_migration_history(db: std::path::PathBuf) {
+///     let _ = fathomdb::read_migration_history(db);
+/// }
+/// ```
+///
+/// The offline migration backup restore helper does not resolve on the default facade:
+/// ```compile_fail
+/// fn _no_restore_migration_backup(db: std::path::PathBuf, bak: std::path::PathBuf) {
+///     let _ = fathomdb::restore_migration_backup(db, bak);
+/// }
+/// ```
+///
+/// The offline export verification helper does not resolve on the default facade:
+/// ```compile_fail
+/// fn _no_verify_export_file(path: std::path::PathBuf) {
+///     let _ = fathomdb::verify_export_file(path);
+/// }
+/// ```
+///
+/// The offline compaction helper does not resolve on the default facade:
+/// ```compile_fail
+/// fn _no_compact_offline(db: std::path::PathBuf) {
+///     let _ = fathomdb::compact_offline(db, 128);
+/// }
+/// ```
 #[cfg(not(feature = "operator"))]
 #[doc(hidden)]
 pub mod governed_surface_method_absence_proof {}

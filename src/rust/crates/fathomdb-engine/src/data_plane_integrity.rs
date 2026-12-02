@@ -1281,6 +1281,17 @@ struct DensePhysicalShape {
 }
 
 #[cfg(feature = "operator")]
+pub(super) fn vector_default_table_exists(connection: &Connection) -> Result<bool, EngineError> {
+    connection
+        .prepare_cached(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='vector_default')",
+        )
+        .map_err(|_| EngineError::Storage)?
+        .query_row([], |row| row.get(0))
+        .map_err(|_| EngineError::Storage)
+}
+
+#[cfg(feature = "operator")]
 fn dense_physical_shape(
     connection: &Connection,
     cursor: i64,
@@ -1302,12 +1313,18 @@ fn dense_physical_shape(
         )
         .optional()
         .map_err(|_| EngineError::Storage)?;
-    let vector = connection
-        .query_row("SELECT source_type,kind FROM vector_default WHERE rowid=?1", [cursor], |row| {
-            Ok((text_value(row, 0), text_value(row, 1)))
-        })
-        .optional()
-        .map_err(|_| EngineError::Storage)?;
+    let vector = if vector_default_table_exists(connection)? {
+        connection
+            .query_row(
+                "SELECT source_type,kind FROM vector_default WHERE rowid=?1",
+                [cursor],
+                |row| Ok((text_value(row, 0), text_value(row, 1))),
+            )
+            .optional()
+            .map_err(|_| EngineError::Storage)?
+    } else {
+        None
+    };
     let span_count = crate::vector_spans::count_for_cursor(connection, cursor as u64)
         .map_err(|_| EngineError::Storage)?;
     let span_valid = crate::vector_spans::validate(connection, Some(cursor as u64)).is_ok();
@@ -1428,11 +1445,17 @@ fn node_is_legitimate_non_vector_terminal_only(
     if has_sidecar {
         return Ok(false);
     }
-    let has_vector: bool = connection
-        .query_row("SELECT EXISTS(SELECT 1 FROM vector_default WHERE rowid=?1)", [cursor], |row| {
-            row.get(0)
-        })
-        .map_err(|_| EngineError::Storage)?;
+    let has_vector: bool = if vector_default_table_exists(connection)? {
+        connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM vector_default WHERE rowid=?1)",
+                [cursor],
+                |row| row.get(0),
+            )
+            .map_err(|_| EngineError::Storage)?
+    } else {
+        false
+    };
     if has_vector {
         return Ok(false);
     }
@@ -1470,11 +1493,17 @@ fn non_canonical_is_legitimate_terminal_only(
     if has_sidecar {
         return Ok(false);
     }
-    let has_vector: bool = connection
-        .query_row("SELECT EXISTS(SELECT 1 FROM vector_default WHERE rowid=?1)", [cursor], |row| {
-            row.get(0)
-        })
-        .map_err(|_| EngineError::Storage)?;
+    let has_vector: bool = if vector_default_table_exists(connection)? {
+        connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM vector_default WHERE rowid=?1)",
+                [cursor],
+                |row| row.get(0),
+            )
+            .map_err(|_| EngineError::Storage)?
+    } else {
+        false
+    };
     if has_vector {
         return Ok(false);
     }

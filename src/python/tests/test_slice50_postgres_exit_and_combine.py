@@ -40,7 +40,7 @@ def _find_cli() -> str:
     found = shutil.which("fathomdb")
     if found:
         return found
-    pytest.skip("fathomdb CLI binary not built (target/{debug,release}/fathomdb)")
+    raise AssertionError("fathomdb CLI binary not built (target/{debug,release}/fathomdb)")
 
 
 def _find_inspector() -> str | None:
@@ -190,6 +190,14 @@ def stream_ndjson(path: Path) -> Iterator[dict]:
                 yield json.loads(line)
 
 
+def _normalize_properties_json(raw: object) -> str | None:
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        return json.dumps(json.loads(raw))
+    return json.dumps(raw)
+
+
 def stream_pgvector_exit(export_dir: Path) -> tuple[list[str], list[tuple], list[tuple], list[tuple]]:
     """Stream a verified logical-export/v2 directory into Postgres + pgvector DDL and row tuples."""
     manifest = verify_v2_manifest(export_dir)
@@ -201,13 +209,13 @@ def stream_pgvector_exit(export_dir: Path) -> tuple[list[str], list[tuple], list
         (
             "CREATE TABLE IF NOT EXISTS fathom_nodes ("
             "write_cursor BIGINT PRIMARY KEY, scope TEXT NOT NULL, logical_id TEXT, "
-            "source_id TEXT NOT NULL, kind TEXT NOT NULL, state TEXT NOT NULL, "
+            "source_id TEXT, kind TEXT NOT NULL, state TEXT NOT NULL, "
             "body TEXT NOT NULL, properties JSONB, superseded_at BIGINT);"
         ),
         (
             "CREATE TABLE IF NOT EXISTS fathom_edges ("
             "write_cursor BIGINT PRIMARY KEY, scope TEXT NOT NULL, logical_id TEXT, "
-            "source_id TEXT NOT NULL, kind TEXT NOT NULL, from_id TEXT NOT NULL, "
+            "source_id TEXT, kind TEXT NOT NULL, from_id TEXT NOT NULL, "
             "to_id TEXT NOT NULL, body TEXT, properties JSONB, superseded_at BIGINT);"
         ),
         (
@@ -221,13 +229,14 @@ def stream_pgvector_exit(export_dir: Path) -> tuple[list[str], list[tuple], list
     for row in stream_ndjson(export_dir / "canonical_nodes.ndjson"):
         assert isinstance(row["write_cursor"], int)
         assert row["logical_id"] is None or isinstance(row["logical_id"], str)
-        props_json = json.dumps(row["properties"]) if row.get("properties") is not None else None
+        assert row.get("source_id") is None or isinstance(row["source_id"], str)
+        props_json = _normalize_properties_json(row.get("properties"))
         node_rows.append(
             (
                 row["write_cursor"],
                 row["scope"],
                 row["logical_id"],
-                row["source_id"],
+                row.get("source_id"),
                 row["kind"],
                 row["state"],
                 row["body"],
@@ -240,13 +249,14 @@ def stream_pgvector_exit(export_dir: Path) -> tuple[list[str], list[tuple], list
     for row in stream_ndjson(export_dir / "canonical_edges.ndjson"):
         assert isinstance(row["from_id"], str) and isinstance(row["to_id"], str)
         assert row.get("logical_id") is None or isinstance(row["logical_id"], str)
-        props_json = json.dumps(row["properties"]) if row.get("properties") is not None else None
+        assert row.get("source_id") is None or isinstance(row["source_id"], str)
+        props_json = _normalize_properties_json(row.get("properties"))
         edge_rows.append(
             (
                 row["write_cursor"],
                 row["scope"],
                 row.get("logical_id"),
-                row["source_id"],
+                row.get("source_id"),
                 row["kind"],
                 row["from_id"],
                 row["to_id"],
@@ -704,7 +714,8 @@ def test_postgres_pgvector_exit_streaming_from_real_v2_export(tmp_path: Path) ->
     shutil.copy2(FIXTURES_DIR / "golden-0.8.31-schema38.sqlite", db)
     _run_cli(cli, ["migrate", "--backup-dir", str(tmp_path / "backups"), "--json", str(db)])
 
-    # Add an anonymous node (logical_id = None) and anonymous edge to prove NULL logical_id handling.
+    # Add an anonymous node (logical_id = None) with typed properties and an anonymous edge
+    # to prove NULL logical_id and non-double-encoded JSONB properties handling.
     eng = Engine.open(str(db), use_default_embedder=False)
     try:
         eng.write(
@@ -713,6 +724,7 @@ def test_postgres_pgvector_exit_streaming_from_real_v2_export(tmp_path: Path) ->
                     "kind": "anon_note",
                     "body": "anonymous node without logical_id",
                     "source_id": "src-anon",
+                    "properties": {"priority": 1, "verified": True, "tag": "exit"},
                 },
                 {
                     "edge": {
@@ -728,16 +740,28 @@ def test_postgres_pgvector_exit_streaming_from_real_v2_export(tmp_path: Path) ->
     finally:
         eng.close()
 
+    # Also verify nullable source_id (migrated pre-provenance legacy rows) round-trips cleanly.
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute("UPDATE canonical_nodes SET source_id = NULL WHERE kind = 'anon_note'")
+        conn.commit()
+    finally:
+        conn.close()
+
     export_dir = tmp_path / "pg-export-v2"
     _run_cli(cli, ["export", "--include-vectors", "--out", str(export_dir), "--json", str(db)])
 
     ddl, node_rows, edge_rows, vector_rows = stream_pgvector_exit(export_dir)
     assert len(ddl) == 4
-    assert any("CREATE TABLE IF NOT EXISTS fathom_nodes" in stmt and "logical_id TEXT," in stmt for stmt in ddl)
-    assert any("CREATE TABLE IF NOT EXISTS fathom_edges" in stmt and "logical_id TEXT," in stmt for stmt in ddl)
+    assert any("CREATE TABLE IF NOT EXISTS fathom_nodes" in stmt and "logical_id TEXT," in stmt and "source_id TEXT," in stmt for stmt in ddl)
+    assert any("CREATE TABLE IF NOT EXISTS fathom_edges" in stmt and "logical_id TEXT," in stmt and "source_id TEXT," in stmt for stmt in ddl)
     assert any("vector(384)" in stmt for stmt in ddl)
     assert len(node_rows) >= 7, f"real-data precondition failed: nodes={len(node_rows)}"
     assert any(r[2] is None for r in node_rows), "expected anonymous node (logical_id=None)"
+    assert any(r[3] is None for r in node_rows), "expected nullable source_id=None node"
+    anon_props = [r[7] for r in node_rows if r[4] == "anon_note"]
+    assert len(anon_props) == 1 and isinstance(anon_props[0], str)
+    assert json.loads(anon_props[0]) == {"priority": 1, "verified": True, "tag": "exit"}
     assert len(edge_rows) >= 2, f"real-data precondition failed: edges={len(edge_rows)}"
     assert any(r[2] is None for r in edge_rows), "expected anonymous edge (logical_id=None)"
     assert len(vector_rows) == 7, f"real-data precondition failed: vectors={len(vector_rows)}"

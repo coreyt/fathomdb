@@ -1,7 +1,7 @@
 ---
 title: MCP Tools, Envelope & Field Census (fathomdb-mcp)
 date: 2026-11-29
-target_release: 0.8.32
+target_release: 0.8.34
 desc: Common tool arguments, compact text grammar, serialized field census, hints vocabulary, and all 7 read + 2 opt-in write tool schemas for fathomdb-mcp
 blast_radius: src/rust/crates/fathomdb-mcp/**; dev/interfaces/mcp.md; docs/reference/mcp.md
 status: locked

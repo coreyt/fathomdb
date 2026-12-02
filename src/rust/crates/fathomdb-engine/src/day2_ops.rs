@@ -63,7 +63,8 @@ pub struct CompactReport {
     pub freelist_before: u64,
     /// Freelist page count after compaction.
     pub freelist_after: u64,
-    /// Net database pages reclaimed (`page_count_before.saturating_sub(page_count_after)`).
+    /// Total pages reclaimed across `PRAGMA incremental_vacuum` chunks (may differ
+    /// from `page_count_before - page_count_after` under concurrent writes).
     pub pages_reclaimed: u64,
     /// SQLite `PRAGMA wal_checkpoint(PASSIVE)` busy indicator (`0` = not blocked).
     pub wal_busy: u32,
@@ -258,6 +259,9 @@ impl Engine {
             return Err(EngineError::Storage);
         }
         let target = canon_parent.join(file_name);
+        #[cfg(windows)]
+        crate::connection_runtime::ensure_sqlite_local_verbatim_path_safe(&target)
+            .map_err(|_| EngineError::Storage)?;
         let fixed_part = append_suffix(&target, ".part");
         let sha_path = append_suffix(&target, ".sha256");
         let sha_part_path = append_suffix(&target, ".sha256.part");
@@ -291,6 +295,9 @@ impl Engine {
         // Use an unpredictable staging filename in `canon_parent` so SQLite's
         // `sqlite3OsOpen` cannot be raced with a pre-planted dangling symlink.
         let staging_path = append_suffix(&target, &format!(".part.{}", random_hex_suffix()?));
+        #[cfg(windows)]
+        crate::connection_runtime::ensure_sqlite_local_verbatim_path_safe(&staging_path)
+            .map_err(|_| EngineError::Storage)?;
         if std::fs::symlink_metadata(&staging_path).is_ok() {
             return Err(EngineError::Storage);
         }
@@ -324,14 +331,13 @@ impl Engine {
             }
 
             // Atomically promote staging snapshot -> final target WITHOUT overwriting
-            // a concurrent winner (`hard_link` fails with `AlreadyExists` if raced).
-            std::fs::hard_link(&staging_path, &target).map_err(|_| EngineError::Storage)?;
+            // a concurrent winner (`hard_link` or `O_CREAT|O_EXCL` fallback).
+            promote_file_no_clobber(&staging_path, &target).map_err(|_| EngineError::Storage)?;
             let promoted_target = true;
-            let _ = std::fs::remove_file(&staging_path);
             created_staging = false;
 
             // Write companion `<target>.sha256` atomically without clobbering;
-            // if this fails, unlink `<target>` only because this call won `hard_link`.
+            // if this fails, unlink `<target>` only because this call won promotion.
             let file_name_utf8 = file_name.to_string_lossy();
             let sha_line = format!("{sha256}  {file_name_utf8}\n");
             let mut created_sha_part = false;
@@ -342,8 +348,8 @@ impl Engine {
                 sha_file.write_all(sha_line.as_bytes()).map_err(|_| EngineError::Storage)?;
                 sha_file.sync_all().map_err(|_| EngineError::Storage)?;
                 drop(sha_file);
-                std::fs::hard_link(&sha_part_path, &sha_path).map_err(|_| EngineError::Storage)?;
-                let _ = std::fs::remove_file(&sha_part_path);
+                promote_file_no_clobber(&sha_part_path, &sha_path)
+                    .map_err(|_| EngineError::Storage)?;
                 created_sha_part = false;
                 Ok(())
             })();
@@ -437,6 +443,40 @@ impl Engine {
             wal_log,
             wal_checkpointed,
         })
+    }
+}
+
+/// Promote `src` to `dst` without overwriting an existing `dst`.
+///
+/// Uses `std::fs::hard_link` when supported by the filesystem, and falls back to
+/// a non-clobbering `O_CREAT|O_EXCL` (`create_new(true)`) streaming copy +
+/// `sync_all` when `hard_link` fails with `Unsupported` or `PermissionDenied`
+/// (e.g., FAT/exFAT/restricted Windows volumes).
+fn promote_file_no_clobber(src: &Path, dst: &Path) -> std::io::Result<()> {
+    match std::fs::hard_link(src, dst) {
+        Ok(()) => {
+            let _ = std::fs::remove_file(src);
+            Ok(())
+        }
+        Err(err)
+            if matches!(
+                err.kind(),
+                std::io::ErrorKind::Unsupported | std::io::ErrorKind::PermissionDenied
+            ) =>
+        {
+            let mut reader = open_regular_file_nofollow(src, false, false)?;
+            let mut writer = open_regular_file_nofollow(dst, true, true)?;
+            let copy_res = std::io::copy(&mut reader, &mut writer).and_then(|_| writer.sync_all());
+            drop(writer);
+            drop(reader);
+            if let Err(copy_err) = copy_res {
+                let _ = std::fs::remove_file(dst);
+                return Err(copy_err);
+            }
+            let _ = std::fs::remove_file(src);
+            Ok(())
+        }
+        Err(err) => Err(err),
     }
 }
 
@@ -884,22 +924,26 @@ pub fn compact_offline(
         })?;
     let auto_vacuum_mode = auto_vacuum_mode_str(auto_vacuum_raw).to_string();
 
+    let mut reclaimed_total: u64 = 0;
     if auto_vacuum_raw == 2 && max_pages > 0 && freelist_before > 0 {
         let mut remaining = max_pages;
         while remaining > 0 {
             let chunk = remaining.min(INCREMENTAL_VACUUM_CHUNK_PAGES);
-            let (_, _, before_chunk) = read_page_stats(&conn).map_err(|_| EngineOpenError::Io {
-                message: "failed to read SQLite freelist count".to_string(),
+            let (_, pc_before_chunk, fl_before_chunk) = read_page_stats(&conn).map_err(|_| {
+                EngineOpenError::Io { message: "failed to read SQLite freelist count".to_string() }
             })?;
-            if before_chunk == 0 {
+            if fl_before_chunk == 0 {
                 break;
             }
             conn.execute_batch(&format!("PRAGMA incremental_vacuum({chunk});"))
                 .map_err(|err| map_open_sqlite_error(err, OpenStage::WalReplay))?;
-            let (_, _, after_chunk) = read_page_stats(&conn).map_err(|_| EngineOpenError::Io {
-                message: "failed to read SQLite freelist count".to_string(),
+            let (_, pc_after_chunk, fl_after_chunk) = read_page_stats(&conn).map_err(|_| {
+                EngineOpenError::Io { message: "failed to read SQLite freelist count".to_string() }
             })?;
-            if before_chunk.saturating_sub(after_chunk) == 0 {
+            let fl_progress = fl_before_chunk.saturating_sub(fl_after_chunk);
+            let pages_freed = pc_before_chunk.saturating_sub(pc_after_chunk);
+            reclaimed_total = reclaimed_total.saturating_add(pages_freed);
+            if fl_progress == 0 && pages_freed == 0 {
                 break;
             }
             remaining = remaining.saturating_sub(chunk);
@@ -921,7 +965,7 @@ pub fn compact_offline(
         page_count_after,
         freelist_before,
         freelist_after,
-        pages_reclaimed: page_count_before.saturating_sub(page_count_after),
+        pages_reclaimed: reclaimed_total,
         wal_busy,
         wal_log,
         wal_checkpointed,

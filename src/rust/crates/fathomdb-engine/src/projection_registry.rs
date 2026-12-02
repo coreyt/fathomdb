@@ -767,8 +767,14 @@ impl StoredProjection {
 /// Projection names are app-declared identifiers, so this charset restriction is
 /// a legitimate contract. Caller-supplied, so it is validated at
 /// `configure_projections` time (spec names AND the `drop` list).
+/// Maximum UTF-8 byte length of a declared attribute / projection name so
+/// authenticated resume cursors (`DataPlaneIntegrityCursorV1`) stay strictly
+/// bounded under `CURSOR_MAX_BYTES`.
+const MAX_ATTRIBUTE_NAME_BYTES: usize = 256;
+
 fn is_valid_attribute_name(name: &str) -> bool {
     !name.is_empty()
+        && name.len() <= MAX_ATTRIBUTE_NAME_BYTES
         && !name.contains('"')
         && !name.contains('\\')
         && !name.chars().any(|c| c.is_control())

@@ -79,6 +79,10 @@ The lower-level `fathomdb` facade keeps its separate contract in
    uses `rerank_depth`.
 8. **Omitted single-SDK helpers:** Python's `Engine.path` and per-knob `open`
    kwargs, and TypeScript's `_native` / `map*` helpers are not reproduced.
+9. **Explicit `Engine::compact(max_pages: u32)` parameter:** Unlike Python
+   (`max_pages: int = 4096`) and TypeScript (`maxPages?: number`), Rust does
+   not have default function arguments, so `Engine::compact` takes an explicit
+   `max_pages: u32` parameter.
 
 ## 3. Open, namespaces & non-command members
 
