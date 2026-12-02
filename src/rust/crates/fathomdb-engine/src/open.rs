@@ -300,8 +300,16 @@ impl ShmSnapshot {
         let mut shm_path = database_path.as_os_str().to_os_string();
         shm_path.push("-shm");
         let path = PathBuf::from(shm_path);
-        let bytes = match std::fs::read(&path) {
-            Ok(bytes) => Some(bytes),
+        let bytes = match open_regular_file_nofollow(&path, false, false) {
+            Ok(mut file) => {
+                let mut buf = Vec::new();
+                std::io::Read::read_to_end(&mut file, &mut buf).map_err(|_| {
+                    EngineOpenError::Io {
+                        message: "database shared-memory sidecar could not be read".to_string(),
+                    }
+                })?;
+                Some(buf)
+            }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
             Err(_) => {
                 return Err(EngineOpenError::Io {
@@ -314,14 +322,50 @@ impl ShmSnapshot {
 
     pub(crate) fn restore(self) -> Result<(), EngineOpenError> {
         match self.bytes {
-            Some(bytes) => std::fs::write(self.path, bytes).map_err(|_| EngineOpenError::Io {
-                message: "database shared-memory sidecar could not be restored".to_string(),
-            }),
-            None => match std::fs::remove_file(self.path) {
-                Ok(()) => Ok(()),
+            Some(bytes) => {
+                let mut file = match open_regular_file_nofollow(&self.path, true, false) {
+                    Ok(f) => f,
+                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                        open_regular_file_nofollow(&self.path, true, true).map_err(|_| {
+                            EngineOpenError::Io {
+                                message: "database shared-memory sidecar could not be created"
+                                    .to_string(),
+                            }
+                        })?
+                    }
+                    Err(_) => {
+                        return Err(EngineOpenError::Io {
+                            message: "database shared-memory sidecar could not be opened"
+                                .to_string(),
+                        })
+                    }
+                };
+                file.set_len(0)
+                    .and_then(|()| file.seek(SeekFrom::Start(0)))
+                    .and_then(|_| file.write_all(&bytes))
+                    .map_err(|_| EngineOpenError::Io {
+                        message: "database shared-memory sidecar could not be restored".to_string(),
+                    })
+            }
+            None => match std::fs::symlink_metadata(&self.path) {
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_file() => {
+                    Err(EngineOpenError::Io {
+                        message:
+                            "temporary database shared-memory sidecar is a symlink or non-regular file"
+                                .to_string(),
+                    })
+                }
+                Ok(_) => match std::fs::remove_file(&self.path) {
+                    Ok(()) => Ok(()),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                    Err(_) => Err(EngineOpenError::Io {
+                        message: "temporary database shared-memory sidecar could not be removed"
+                            .to_string(),
+                    }),
+                },
                 Err(_) => Err(EngineOpenError::Io {
-                    message: "temporary database shared-memory sidecar could not be removed"
+                    message: "temporary database shared-memory sidecar could not be inspected"
                         .to_string(),
                 }),
             },

@@ -135,3 +135,114 @@ fn schema_39_admission_rejects_missing_schema_39_tables_and_columns() {
         assert_eq!(bytes(&target), before, "refused database bytes must be untouched: {name}");
     }
 }
+
+#[test]
+fn logical_import_v2_stores_pass_inspector_admission_for_reembed_and_reuse_vectors() {
+    use fathomdb_embedder_api::{Embedder, EmbedderError, EmbedderIdentity};
+    use fathomdb_engine::{
+        export_logical_archive_v2, import_logical_archive_v2, Engine, EngineConfig,
+        ImportAutoVacuum, InitialState, LogicalExportV2Options, LogicalImportV2Options,
+        PreparedWrite, SourceId, TestEmbedderChoice, MEAN_VEC_PIN_THRESHOLD,
+    };
+    use std::sync::Arc;
+
+    struct DeterministicBge;
+    impl Embedder for DeterministicBge {
+        fn identity(&self) -> EmbedderIdentity {
+            EmbedderIdentity::new(
+                env!("INSPECTOR_DEFAULT_NAME"),
+                env!("INSPECTOR_DEFAULT_REVISION"),
+                env!("INSPECTOR_DEFAULT_DIMENSION").parse().unwrap(),
+            )
+        }
+        fn embed(&self, text: &str) -> Result<Vec<f32>, EmbedderError> {
+            let mut v = vec![0.0_f32; 384];
+            for (i, b) in text.bytes().enumerate() {
+                v[i % 384] += (b as f32 + 1.0) * 0.01;
+            }
+            let norm = v.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-6);
+            for x in &mut v {
+                *x /= norm;
+            }
+            Ok(v)
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+
+    // Helper: seed N nodes with DeterministicBge, export with vectors, import, and verify preflight.
+    let run_case = |label: &str, count: usize, reuse_vectors: bool, expect_mean_vec: bool| {
+        let src_db = dir.path().join(format!("{label}_src.sqlite"));
+        {
+            let engine = Engine::open_with_test_choice_and_config_for_test(
+                &src_db,
+                TestEmbedderChoice::Caller(Arc::new(DeterministicBge)),
+                EngineConfig::default(),
+            )
+            .unwrap()
+            .engine;
+            engine.configure_vector_kind_for_test("note").unwrap();
+            let batch: Vec<PreparedWrite> = (0..count)
+                .map(|i| PreparedWrite::Node {
+                    kind: "note".to_string(),
+                    body: format!("inspector admission doc {label} {i}"),
+                    source_id: SourceId::new(format!("src-{label}-{i}")).unwrap(),
+                    logical_id: Some(format!("doc-{label}-{i}")),
+                    state: InitialState::Active,
+                    reason: None,
+                    valid_from: None,
+                    valid_until: None,
+                    properties: None,
+                })
+                .collect();
+            engine.write(&batch).unwrap();
+            engine.drain(30_000).unwrap();
+            engine.close().unwrap();
+        }
+        // Reopen once to populate the 45-row TC-68 probe baseline after vector kind enrollment.
+        {
+            let engine = Engine::open_with_test_choice_and_config_for_test(
+                &src_db,
+                TestEmbedderChoice::Caller(Arc::new(DeterministicBge)),
+                EngineConfig::default(),
+            )
+            .unwrap()
+            .engine;
+            engine.close().unwrap();
+        }
+        let archive = dir.path().join(format!("{label}.tar"));
+        export_logical_archive_v2(
+            &src_db,
+            &archive,
+            LogicalExportV2Options { include_vectors: true, include_audit: false },
+        )
+        .unwrap();
+        let imported = dir.path().join(format!("{label}_imported.sqlite"));
+        let report = import_logical_archive_v2(
+            &archive,
+            &imported,
+            LogicalImportV2Options {
+                reuse_vectors,
+                auto_vacuum: ImportAutoVacuum::Incremental,
+                expected_embedder: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(report.mean_vec_pinned, expect_mean_vec, "{label}: mean_vec_pinned mismatch");
+
+        // Create the required .lock sidecar (as Engine::open does) and verify inspector preflight!
+        fs::write(format!("{}.lock", imported.display()), b"").unwrap();
+        assert_eq!(
+            preflight(&imported).unwrap().path,
+            imported.canonicalize().unwrap(),
+            "{label}: imported store must pass fathomdb-inspector admission"
+        );
+    };
+
+    // 1. Default re-embed (`--reuse-vectors` false).
+    run_case("reembed", 8, false, false);
+    // 2. `--reuse-vectors` with < 256 vectors (`mean_vec IS NULL`).
+    run_case("reuse_under_256", 12, true, false);
+    // 3. `--reuse-vectors` with >= 256 vectors (`mean_vec` pinned).
+    run_case("reuse_at_256", MEAN_VEC_PIN_THRESHOLD as usize, true, true);
+}

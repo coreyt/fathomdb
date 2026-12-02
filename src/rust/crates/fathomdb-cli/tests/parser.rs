@@ -399,3 +399,44 @@ fn all_eighteen_doctor_verbs_remain_parseable_alongside_migrate() {
     }
     assert_eq!(parsed_count, 18);
 }
+
+#[test]
+fn export_and_import_parser_negative_cases() {
+    Cli::try_parse_from(["fathomdb", "export", "/tmp/db.sqlite"])
+        .expect_err("export requires --out");
+    Cli::try_parse_from(["fathomdb", "export", "--out", "/tmp/out.tar"])
+        .expect_err("export requires <db_path>");
+    Cli::try_parse_from([
+        "fathomdb",
+        "export",
+        "--accept-data-loss",
+        "--out",
+        "/tmp/out.tar",
+        "/tmp/db.sqlite",
+    ])
+    .expect_err("export must reject --accept-data-loss");
+
+    Cli::try_parse_from(["fathomdb", "import", "/tmp/new.sqlite"])
+        .expect_err("import requires --in");
+    Cli::try_parse_from(["fathomdb", "import", "--in", "/tmp/out.tar"])
+        .expect_err("import requires <new_db_path>");
+    Cli::try_parse_from([
+        "fathomdb",
+        "import",
+        "--in",
+        "/tmp/out.tar",
+        "--auto-vacuum",
+        "full",
+        "/tmp/new.sqlite",
+    ])
+    .expect_err("import must reject invalid --auto-vacuum value");
+    Cli::try_parse_from([
+        "fathomdb",
+        "import",
+        "--accept-data-loss",
+        "--in",
+        "/tmp/out.tar",
+        "/tmp/new.sqlite",
+    ])
+    .expect_err("import must reject --accept-data-loss");
+}

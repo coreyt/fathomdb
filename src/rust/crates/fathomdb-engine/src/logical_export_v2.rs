@@ -12,6 +12,7 @@ use std::fmt::{Display, Formatter};
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use fathomdb_embedder_api::EmbedderIdentity;
 use fathomdb_schema::{BUILTIN_NON_VISIBILITY_TRIGGERS, MIGRATIONS, SCHEMA_VERSION};
@@ -207,6 +208,26 @@ impl LogicalExportV2Error {
 
     fn storage(context: &str, err: impl Display) -> Self {
         Self::new(LogicalExportV2ErrorCode::Storage, format!("{context}: {err}"))
+    }
+
+    fn import_sqlite(context: &str, err: rusqlite::Error) -> Self {
+        let is_data_error = matches!(
+            err.sqlite_error_code(),
+            Some(
+                rusqlite::ErrorCode::ConstraintViolation
+                    | rusqlite::ErrorCode::TypeMismatch
+                    | rusqlite::ErrorCode::ApiMisuse
+            )
+        ) || matches!(
+            err,
+            rusqlite::Error::InvalidColumnType(..) | rusqlite::Error::FromSqlConversionFailure(..)
+        );
+        let code = if is_data_error {
+            LogicalExportV2ErrorCode::MalformedArchive
+        } else {
+            LogicalExportV2ErrorCode::Storage
+        };
+        Self::new(code, format!("{context}: {err}"))
     }
 }
 
@@ -408,6 +429,12 @@ fn validate_manifest_v2(m: &ManifestV2) -> Result<(), LogicalExportV2Error> {
             "dependency_generation or max_closure_sequence exceeds i64::MAX",
         ));
     }
+    if !m.include_vectors && m.vector_dimension.is_some() {
+        return Err(LogicalExportV2Error::new(
+            LogicalExportV2ErrorCode::MalformedArchive,
+            "vector_dimension must be null when include_vectors is false",
+        ));
+    }
     if let Some(dim) = m.vector_dimension {
         if dim == 0 || dim > LOGICAL_EXPORT_MAX_VECTOR_DIM {
             return Err(LogicalExportV2Error::new(
@@ -512,6 +539,17 @@ fn validate_expected_file_set(m: &ManifestV2) -> Result<(), LogicalExportV2Error
         let vec_bin = m.files.iter().find(|f| f.path == FILE_VECTORS_BIN).expect("checked");
         let vec_rows = m.files.iter().find(|f| f.path == FILE_VECTOR_ROWS).expect("checked");
         let vec_spans = m.files.iter().find(|f| f.path == FILE_VECTOR_SPANS).expect("checked");
+        let embed_probe = m.files.iter().find(|f| f.path == FILE_EMBED_PROBE).expect("checked");
+        if embed_probe.row_count != 0 && embed_probe.row_count != EXPECTED_EMBED_PROBE_COUNT as u64
+        {
+            return Err(LogicalExportV2Error::new(
+                LogicalExportV2ErrorCode::MalformedArchive,
+                format!(
+                    "embed_probe.ndjson row_count must be 0 or {EXPECTED_EMBED_PROBE_COUNT}, found {}",
+                    embed_probe.row_count
+                ),
+            ));
+        }
         if vec_bin.row_count != vec_rows.row_count || vec_bin.row_count != vec_spans.row_count {
             return Err(LogicalExportV2Error::new(
                 LogicalExportV2ErrorCode::MalformedArchive,
@@ -734,10 +772,20 @@ fn acquire_export_lock(canonical_db: &Path) -> Result<ExportLockGuard, LogicalEx
                 Ok(f) => {
                     drop(f);
                     let _ = fs::remove_file(&lock_file_path);
-                    return Err(LogicalExportV2Error::new(
-                        LogicalExportV2ErrorCode::DatabaseInvalid,
-                        "database lock creation raced in a writable directory",
-                    ));
+                    // Writable directory after transient `.lock` disappearance: retry once.
+                    return match acquire_lock_without_metadata_mutation(canonical_db) {
+                        Ok(pending) => Ok(ExportLockGuard::Writable(pending)),
+                        Err(EngineOpenError::DatabaseLocked { holder_pid }) => {
+                            Err(LogicalExportV2Error::new(
+                                LogicalExportV2ErrorCode::LockHeld,
+                                format!("database lock is held (holder_pid={holder_pid:?})"),
+                            ))
+                        }
+                        Err(err) => Err(LogicalExportV2Error::new(
+                            LogicalExportV2ErrorCode::DatabaseInvalid,
+                            format!("database lock creation raced in a writable directory: {err}"),
+                        )),
+                    };
                 }
                 Err(create_err) => create_err,
             }
@@ -997,8 +1045,14 @@ fn parse_ustar_header(hdr: &[u8; USTAR_BLOCK_SIZE]) -> Result<(String, u64), Log
         ));
     }
 
-    // Parse flat ASCII filename from name[0..100].
+    // Parse flat ASCII filename from name[0..100] and reject non-NUL trailing garbage.
     let name_end = hdr[0..100].iter().position(|&b| b == 0).unwrap_or(100);
+    if hdr[name_end..100].iter().any(|&b| b != 0) {
+        return Err(LogicalExportV2Error::new(
+            LogicalExportV2ErrorCode::MalformedArchive,
+            "USTAR entry name contains non-NUL trailing bytes",
+        ));
+    }
     let name = std::str::from_utf8(&hdr[0..name_end])
         .map_err(|_| {
             LogicalExportV2Error::new(
@@ -1009,7 +1063,12 @@ fn parse_ustar_header(hdr: &[u8; USTAR_BLOCK_SIZE]) -> Result<(String, u64), Log
         .to_string();
     validate_flat_archive_filename(&name)?;
 
+    // Validate all remaining POSIX USTAR octal header fields strictly.
+    let _ = parse_strict_ustar_octal(&hdr[100..108], "mode")?;
+    let _ = parse_strict_ustar_octal(&hdr[108..116], "uid")?;
+    let _ = parse_strict_ustar_octal(&hdr[116..124], "gid")?;
     let size = parse_strict_ustar_octal(&hdr[124..136], "size")?;
+    let _ = parse_strict_ustar_octal(&hdr[136..148], "mtime")?;
     if size > USTAR_MAX_MEMBER_SIZE {
         return Err(LogicalExportV2Error::new(
             LogicalExportV2ErrorCode::MalformedArchive,
@@ -1212,19 +1271,53 @@ fn consume_ustar_padding<R: Read>(
     Ok(())
 }
 
-// ── Container reader abstraction (Dir or Tar offset-slice) ──────────────────
+// ── Container reader abstraction (pinned Arc<File> handles; zero Pass 1->2 TOCTOU) ──
+
+struct PositionedSliceReader {
+    file: Arc<File>,
+    offset: u64,
+    end: u64,
+}
+
+impl PositionedSliceReader {
+    fn new(file: Arc<File>, start: u64, len: u64) -> Self {
+        Self { file, offset: start, end: start.saturating_add(len) }
+    }
+}
+
+impl Read for PositionedSliceReader {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.offset >= self.end {
+            return Ok(0);
+        }
+        let max_len = (self.end - self.offset).min(buf.len() as u64) as usize;
+        let slice = &mut buf[..max_len];
+        #[cfg(unix)]
+        let n = {
+            use std::os::unix::fs::FileExt;
+            self.file.read_at(slice, self.offset)?
+        };
+        #[cfg(windows)]
+        let n = {
+            use std::os::windows::fs::FileExt;
+            self.file.seek_read(slice, self.offset)?
+        };
+        self.offset = self.offset.saturating_add(n as u64);
+        Ok(n)
+    }
+}
 
 enum VerifiedContainer {
     Dir {
-        root: PathBuf,
         manifest: ManifestV2,
         manifest_sha256: String,
+        files: BTreeMap<String, (Arc<File>, u64)>,
     },
     Tar {
-        tar_path: PathBuf,
+        tar_file: Arc<File>,
         manifest: ManifestV2,
         manifest_sha256: String,
-        offsets: BTreeMap<String, (u64, u64)>,
+        offsets: UstarEntryOffsets,
     },
 }
 
@@ -1252,28 +1345,29 @@ impl VerifiedContainer {
 
     fn open_stream(&self, name: &str) -> Result<Box<dyn BufRead>, LogicalExportV2Error> {
         match self {
-            Self::Dir { root, .. } => {
-                let path = root.join(name);
-                let file = open_regular_file_nofollow(&path, false, false).map_err(|err| {
-                    LogicalExportV2Error::io(&format!("open '{}'", path.display()), err)
+            Self::Dir { files, .. } => {
+                let (file, byte_len) = files.get(name).ok_or_else(|| {
+                    LogicalExportV2Error::new(
+                        LogicalExportV2ErrorCode::MalformedArchive,
+                        format!("missing pinned file handle for '{name}'"),
+                    )
                 })?;
-                Ok(Box::new(BufReader::with_capacity(STREAM_BUF_BYTES, file)))
+                Ok(Box::new(BufReader::with_capacity(
+                    STREAM_BUF_BYTES,
+                    PositionedSliceReader::new(Arc::clone(file), 0, *byte_len),
+                )))
             }
-            Self::Tar { tar_path, offsets, .. } => {
+            Self::Tar { tar_file, offsets, .. } => {
                 let &(data_offset, byte_len) = offsets.get(name).ok_or_else(|| {
                     LogicalExportV2Error::new(
                         LogicalExportV2ErrorCode::MalformedArchive,
                         format!("missing USTAR offset for '{name}'"),
                     )
                 })?;
-                let mut file =
-                    open_regular_file_nofollow(tar_path, false, false).map_err(|err| {
-                        LogicalExportV2Error::io(&format!("open '{}'", tar_path.display()), err)
-                    })?;
-                file.seek(SeekFrom::Start(data_offset)).map_err(|err| {
-                    LogicalExportV2Error::io(&format!("seek USTAR '{name}'"), err)
-                })?;
-                Ok(Box::new(BufReader::with_capacity(STREAM_BUF_BYTES, file.take(byte_len))))
+                Ok(Box::new(BufReader::with_capacity(
+                    STREAM_BUF_BYTES,
+                    PositionedSliceReader::new(Arc::clone(tar_file), data_offset, byte_len),
+                )))
             }
         }
     }
@@ -1302,7 +1396,7 @@ fn verify_container_pass1(in_path: &Path) -> Result<VerifiedContainer, LogicalEx
         })?;
         let (manifest, manifest_sha256, offsets) = verify_ustar_pass1(&mut file)?;
         return Ok(VerifiedContainer::Tar {
-            tar_path: in_path.to_path_buf(),
+            tar_file: Arc::new(file),
             manifest,
             manifest_sha256,
             offsets,
@@ -1355,7 +1449,7 @@ fn verify_container_pass1(in_path: &Path) -> Result<VerifiedContainer, LogicalEx
     // Ensure zero undeclared files, symlinks, or subdirectories exist in the container dir.
     let declared: BTreeMap<&str, &ManifestFileEntryV2> =
         manifest.files.iter().map(|e| (e.path.as_str(), e)).collect();
-    let mut seen = BTreeSet::new();
+    let mut pinned_files: BTreeMap<String, (Arc<File>, u64)> = BTreeMap::new();
     for entry_res in fs::read_dir(in_path)
         .map_err(|err| LogicalExportV2Error::io("read export directory", err))?
     {
@@ -1410,20 +1504,20 @@ fn verify_container_pass1(in_path: &Path) -> Result<VerifiedContainer, LogicalEx
                 ),
             ));
         }
-        seen.insert(fname);
+        pinned_files.insert(fname, (Arc::new(f), total));
     }
-    if seen.len() != manifest.files.len() {
+    if pinned_files.len() != manifest.files.len() {
         return Err(LogicalExportV2Error::new(
             LogicalExportV2ErrorCode::MalformedArchive,
             format!(
                 "archive directory missing declared files (found {}, expected {})",
-                seen.len(),
+                pinned_files.len(),
                 manifest.files.len()
             ),
         ));
     }
 
-    Ok(VerifiedContainer::Dir { root: in_path.to_path_buf(), manifest, manifest_sha256 })
+    Ok(VerifiedContainer::Dir { manifest, manifest_sha256, files: pinned_files })
 }
 
 // ── Bounded NDJSON line reader ──────────────────────────────────────────────
@@ -1585,7 +1679,35 @@ pub fn export_logical_archive_v2(
         LogicalExportContainerKind::Dir
     };
 
-    // 3. Acquire hardened lock FIRST (before inspecting -journal / -wal) to eliminate TOCTOU.
+    // Refuse pre-existing staging paths BEFORE acquiring `.lock` or opening SQLite so
+    // an existing `<out>.part` or `<out>.stage.d` is never clobbered.
+    let preflight_stage_dir = match container_kind {
+        LogicalExportContainerKind::Dir => sidecar_path(&canon_out, ".part"),
+        LogicalExportContainerKind::Tar => sidecar_path(&canon_out, ".stage.d"),
+    };
+    if fs::symlink_metadata(&preflight_stage_dir).is_ok() {
+        return Err(LogicalExportV2Error::new(
+            LogicalExportV2ErrorCode::TargetExists,
+            format!(
+                "export staging path '{}' already exists (refusing overwrite)",
+                preflight_stage_dir.display()
+            ),
+        ));
+    }
+    if container_kind == LogicalExportContainerKind::Tar {
+        let preflight_tar_part = sidecar_path(&canon_out, ".part");
+        if fs::symlink_metadata(&preflight_tar_part).is_ok() {
+            return Err(LogicalExportV2Error::new(
+                LogicalExportV2ErrorCode::TargetExists,
+                format!(
+                    "export staging file '{}' already exists (refusing overwrite)",
+                    preflight_tar_part.display()
+                ),
+            ));
+        }
+    }
+
+    // 3. Acquire hardened lock FIRST (before inspecting -journal / -wal / -shm) to eliminate TOCTOU.
     let lock_guard = acquire_export_lock(&canonical_db)?;
 
     let sidecar_res = inspect_export_sidecars_under_lock(&canonical_db, lock_guard.is_read_only());
@@ -1623,6 +1745,10 @@ pub fn export_logical_archive_v2(
             LogicalExportV2ErrorCode::DatabaseInvalid,
             format!("restore -shm snapshot after export: {err}"),
         )),
+        (Err(mut exp_err), Some(Err(shm_err))) => {
+            exp_err.message.push_str(&format!("; also failed to restore -shm snapshot: {shm_err}"));
+            Err(exp_err)
+        }
         (res, _) => res,
     }
 }
@@ -1631,6 +1757,24 @@ fn inspect_export_sidecars_under_lock(
     canonical_db: &Path,
     lock_is_read_only: bool,
 ) -> Result<bool, LogicalExportV2Error> {
+    let shm_path = sidecar_path(canonical_db, "-shm");
+    match fs::symlink_metadata(&shm_path) {
+        Ok(smeta) => {
+            if smeta.file_type().is_symlink() || !smeta.file_type().is_file() {
+                return Err(LogicalExportV2Error::new(
+                    LogicalExportV2ErrorCode::DatabaseInvalid,
+                    "source database -shm is a symlink or non-regular file",
+                ));
+            }
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+        Err(err) => {
+            return Err(LogicalExportV2Error::new(
+                LogicalExportV2ErrorCode::DatabaseInvalid,
+                format!("cannot stat source database -shm: {err}"),
+            ));
+        }
+    }
     let journal_path = sidecar_path(canonical_db, "-journal");
     match fs::symlink_metadata(&journal_path) {
         Ok(jmeta) => {
@@ -1813,10 +1957,19 @@ fn export_under_lock(
         }
         LogicalExportContainerKind::Tar => {
             let tar_part = sidecar_path(canon_out, ".part");
+            let mut created_tar_part = false;
             let tar_res = (|| -> Result<(), LogicalExportV2Error> {
                 let file = open_regular_file_nofollow(&tar_part, true, true).map_err(|err| {
-                    LogicalExportV2Error::io(&format!("create '{}'", tar_part.display()), err)
+                    if err.kind() == io::ErrorKind::AlreadyExists {
+                        LogicalExportV2Error::new(
+                            LogicalExportV2ErrorCode::TargetExists,
+                            format!("staging file '{}' already exists", tar_part.display()),
+                        )
+                    } else {
+                        LogicalExportV2Error::io(&format!("create '{}'", tar_part.display()), err)
+                    }
                 })?;
+                created_tar_part = true;
                 let mut writer = BufWriter::with_capacity(STREAM_BUF_BYTES, file);
 
                 // Write manifest.json FIRST so Pass 1 can validate in a single forward scan.
@@ -1850,7 +2003,9 @@ fn export_under_lock(
             })();
             let _ = fs::remove_dir_all(&stage_dir);
             if let Err(err) = tar_res {
-                let _ = fs::remove_file(&tar_part);
+                if created_tar_part {
+                    let _ = fs::remove_file(&tar_part);
+                }
                 return Err(err);
             }
         }
@@ -2218,13 +2373,17 @@ fn stream_export_into_stage(
         },
     )?);
 
-    // Mandatory runtime non-canonical terminal cursors.
+    // Mandatory runtime non-canonical (and excised-canonical) terminal cursors so
+    // `advance_projection_cursor` never stalls on gaps left by erased canonical rows.
     files.push(stream_query_ndjson(
         tx,
         stage_dir,
         FILE_NON_CANONICAL_TERMINAL_CURSORS,
         "SELECT write_cursor FROM _fathomdb_projection_terminal \
-         WHERE owner_kind = 'non_canonical' ORDER BY write_cursor ASC",
+         WHERE owner_kind = 'non_canonical' \
+            OR (NOT EXISTS (SELECT 1 FROM canonical_nodes WHERE write_cursor = _fathomdb_projection_terminal.write_cursor) \
+                AND NOT EXISTS (SELECT 1 FROM canonical_edges WHERE write_cursor = _fathomdb_projection_terminal.write_cursor)) \
+         ORDER BY write_cursor ASC",
         |row| Ok(NonCanonicalTerminalCursorRowV2 { write_cursor: row.get(0)? }),
     )?);
 
@@ -2402,7 +2561,22 @@ fn stream_export_vectors(
     let mut vector_count: u64 = 0;
     let mut exported_dim: Option<u32> = None;
 
-    if vec_exists {
+    if !vec_exists {
+        let vr_count: i64 = tx
+            .query_row("SELECT COUNT(*) FROM _fathomdb_vector_rows", [], |r| r.get(0))
+            .map_err(|err| LogicalExportV2Error::storage("count _fathomdb_vector_rows", err))?;
+        let vs_count: i64 = tx
+            .query_row("SELECT COUNT(*) FROM _fathomdb_vector_spans", [], |r| r.get(0))
+            .map_err(|err| LogicalExportV2Error::storage("count _fathomdb_vector_spans", err))?;
+        if vr_count != 0 || vs_count != 0 {
+            return Err(LogicalExportV2Error::new(
+                LogicalExportV2ErrorCode::DatabaseInvalid,
+                format!(
+                    "vector_default is absent while vector sidecars are non-empty (rows={vr_count}, spans={vs_count})"
+                ),
+            ));
+        }
+    } else {
         let vr_count: i64 = tx
             .query_row("SELECT COUNT(*) FROM _fathomdb_vector_rows", [], |r| r.get(0))
             .map_err(|err| LogicalExportV2Error::storage("count _fathomdb_vector_rows", err))?;
@@ -2523,25 +2697,75 @@ fn stream_export_vectors(
     let (rows_sha, rows_len) = rows_writer.finish()?;
     let (spans_sha, spans_len) = spans_writer.finish()?;
 
-    // Export content-free `_fathomdb_embed_probe` rows (0 or 45 rows).
-    let probe_entry = stream_query_ndjson(
-        tx,
-        stage_dir,
-        FILE_EMBED_PROBE,
-        "SELECT probe_ordinal, probe_text, reference_vec, embedder_name, embedder_revision, dim \
-         FROM _fathomdb_embed_probe ORDER BY probe_ordinal ASC",
-        |row| {
-            let blob: Vec<u8> = row.get(2)?;
-            Ok(EmbedProbeExportRowV2 {
-                probe_ordinal: row.get(0)?,
-                probe_text: row.get(1)?,
-                reference_vec: decode_vector_blob(&blob),
-                embedder_name: row.get(3)?,
-                embedder_revision: row.get(4)?,
-                dim: row.get(5)?,
-            })
-        },
-    )?;
+    // Export content-free `_fathomdb_embed_probe` rows (0 or 45 rows), validating blob length & finiteness.
+    let mut probe_writer = HashingBufWriter::create_new(&stage_dir.join(FILE_EMBED_PROBE))?;
+    let mut probe_count: u64 = 0;
+    {
+        let mut stmt = tx
+            .prepare(
+                "SELECT probe_ordinal, probe_text, reference_vec, embedder_name, embedder_revision, dim \
+                 FROM _fathomdb_embed_probe ORDER BY probe_ordinal ASC",
+            )
+            .map_err(|err| LogicalExportV2Error::storage("prepare export _fathomdb_embed_probe", err))?;
+        let mut rows = stmt.query([]).map_err(|err| {
+            LogicalExportV2Error::storage("query export _fathomdb_embed_probe", err)
+        })?;
+        while let Some(row) = rows.next().map_err(|err| {
+            LogicalExportV2Error::storage("step export _fathomdb_embed_probe", err)
+        })? {
+            let probe_ordinal: i64 = row
+                .get(0)
+                .map_err(|err| LogicalExportV2Error::storage("read probe_ordinal", err))?;
+            let probe_text: String =
+                row.get(1).map_err(|err| LogicalExportV2Error::storage("read probe_text", err))?;
+            let blob: Vec<u8> = row
+                .get(2)
+                .map_err(|err| LogicalExportV2Error::storage("read probe reference_vec", err))?;
+            let embedder_name: String = row
+                .get(3)
+                .map_err(|err| LogicalExportV2Error::storage("read probe embedder_name", err))?;
+            let embedder_revision: String = row.get(4).map_err(|err| {
+                LogicalExportV2Error::storage("read probe embedder_revision", err)
+            })?;
+            let dim: u32 =
+                row.get(5).map_err(|err| LogicalExportV2Error::storage("read probe dim", err))?;
+            if dim == 0
+                || dim > LOGICAL_EXPORT_MAX_VECTOR_DIM
+                || blob.len() != (dim as usize).saturating_mul(4)
+            {
+                return Err(LogicalExportV2Error::new(
+                    LogicalExportV2ErrorCode::DatabaseInvalid,
+                    format!(
+                        "_fathomdb_embed_probe row {probe_ordinal} has invalid dim={dim} or blob len={}",
+                        blob.len()
+                    ),
+                ));
+            }
+            let reference_vec = decode_vector_blob(&blob);
+            if reference_vec.iter().any(|v| !v.is_finite()) {
+                return Err(LogicalExportV2Error::new(
+                    LogicalExportV2ErrorCode::DatabaseInvalid,
+                    format!("_fathomdb_embed_probe row {probe_ordinal} contains non-finite float"),
+                ));
+            }
+            probe_writer.write_json_line(&EmbedProbeExportRowV2 {
+                probe_ordinal,
+                probe_text,
+                reference_vec,
+                embedder_name,
+                embedder_revision,
+                dim,
+            })?;
+            probe_count = probe_count.saturating_add(1);
+        }
+    }
+    let (probe_sha, probe_len) = probe_writer.finish()?;
+    let probe_entry = ManifestFileEntryV2 {
+        path: FILE_EMBED_PROBE.to_string(),
+        sha256: probe_sha,
+        byte_len: probe_len,
+        row_count: probe_count,
+    };
 
     Ok((
         ManifestFileEntryV2 {
@@ -2759,8 +2983,12 @@ fn build_and_verify_staged_db(
         .map_err(|err| LogicalExportV2Error::storage("set journal_mode=WAL", err))?;
     conn.pragma_update(None, "synchronous", "FULL")
         .map_err(|err| LogicalExportV2Error::storage("set synchronous=FULL", err))?;
-    conn.pragma_update(None, "cache_size", -4096_i64)
+    conn.pragma_update(None, "cache_size", -512_i64)
         .map_err(|err| LogicalExportV2Error::storage("set cache_size", err))?;
+    conn.pragma_update(None, "temp_store", "FILE")
+        .map_err(|err| LogicalExportV2Error::storage("set temp_store=FILE", err))?;
+    conn.pragma_update(None, "mmap_size", 0_i64)
+        .map_err(|err| LogicalExportV2Error::storage("set mmap_size=0", err))?;
 
     // Fresh Schema-40 bootstrap with explicit auto_vacuum control (`migrate_with_options`,
     // inserting atomic `'bootstrap'` row into `_fathomdb_schema_migrations`).
@@ -2768,21 +2996,40 @@ fn build_and_verify_staged_db(
     fathomdb_schema::migrate_with_options(&conn, MIGRATIONS, auto_vacuum_incremental, |_| {})
         .map_err(|err| LogicalExportV2Error::storage("bootstrap Schema 40", err))?;
 
+    // Switch private staging DB to DELETE journal during bulk load + FTS5 rebuild so SQLite
+    // never allocates multi-MiB WAL-index (`-shm`) hash tables on large imports; restored to
+    // WAL mode immediately before stage-final verification and atomic promote.
+    conn.pragma_update(None, "journal_mode", "DELETE")
+        .map_err(|err| LogicalExportV2Error::storage("set staging journal_mode=DELETE", err))?;
+
     let manifest = container.manifest();
     let row_count_of = |name: &str| -> u64 {
         manifest.files.iter().find(|f| f.path == name).map_or(0, |f| f.row_count)
     };
 
-    let (vector_count, mean_vec_pinned, projections_pending) = {
-        let tx = conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(|err| LogicalExportV2Error::storage("begin import transaction", err))?;
-
-        // 1. Stream-insert all 12 DurableAuthority tables.
+    // Phase 1a: Registry, vector_kinds, operational_collections.
+    {
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|err| {
+            LogicalExportV2Error::storage("begin import phase 1a transaction", err)
+        })?;
         import_projection_registry(&tx, container, row_count_of(FILE_PROJECTION_REGISTRY))?;
         import_vector_kinds(&tx, container, row_count_of(FILE_VECTOR_KINDS))?;
         import_operational_collections(&tx, container, row_count_of(FILE_OPERATIONAL_COLLECTIONS))?;
-        import_canonical_nodes(&tx, container, row_count_of(FILE_CANONICAL_NODES))?;
+        tx.commit().map_err(|err| {
+            LogicalExportV2Error::storage("commit import phase 1a transaction", err)
+        })?;
+    }
+
+    // Phase 1b: Stream-insert canonical_nodes in bounded micro-transactions (`<= 1 MiB` body
+    // bytes per commit + `PRAGMA shrink_memory`) so SQLite never accumulates multi-MiB dirty
+    // page or journal state on large-body stores.
+    import_canonical_nodes(&mut conn, container, row_count_of(FILE_CANONICAL_NODES))?;
+
+    // Phase 1c: Remaining DurableAuthority tables + mandatory dependency closures.
+    let max_imported_closure = {
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|err| {
+            LogicalExportV2Error::storage("begin import phase 1c transaction", err)
+        })?;
         import_canonical_edges(&tx, container, row_count_of(FILE_CANONICAL_EDGES))?;
         import_operational_mutations(&tx, container, row_count_of(FILE_OPERATIONAL_MUTATIONS))?;
         import_operational_state(&tx, container, row_count_of(FILE_OPERATIONAL_STATE))?;
@@ -2797,12 +3044,26 @@ fn build_and_verify_staged_db(
         )?;
         import_commit_timestamps(&tx, container, row_count_of(FILE_COMMIT_TIMESTAMPS))?;
 
-        // 2. Insert mandatory dependency closures BEFORE projection rebuild.
-        let max_imported_closure =
+        let max_closure =
             import_dependency_closures(&tx, container, row_count_of(FILE_DEPENDENCY_CLOSURES))?;
+        tx.commit().map_err(|err| {
+            LogicalExportV2Error::storage("commit import phase 1c transaction", err)
+        })?;
+        max_closure
+    };
+    let _ = conn.execute_batch("PRAGMA shrink_memory;");
 
-        // 3. Stream-rebuild derived FTS5 / attribute / property projections (zero node_bodies / canonical_cursors in RAM).
-        rebuild_derived_projections_streaming(&tx)?;
+    // Phase 2: Stream-rebuild derived FTS5 / attribute / property projections in bounded
+    // micro-transactions so FTS5 flushes inverted-index segments to disk instead of buffering
+    // the entire corpus in RAM.
+    rebuild_derived_projections_streaming(&mut conn)?;
+    let _ = conn.execute_batch("PRAGMA shrink_memory;");
+
+    // Phase 3: Non-canonical terminal cursors, vectors, open_state, generation, audit, visibility.
+    let (vector_count, mean_vec_pinned, projections_pending) = {
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|err| {
+            LogicalExportV2Error::storage("begin import phase 3 transaction", err)
+        })?;
 
         // 4. Record non_canonical terminal cursors (from exported file + op_mutations/op_state/commit_timestamps
         //    not owned by canonical_nodes/canonical_edges, checked via SQL).
@@ -2820,9 +3081,41 @@ fn build_and_verify_staged_db(
         let effective_max_closure = manifest.max_closure_sequence.max(max_imported_closure);
         synchronize_open_state_v2(&tx, manifest, effective_max_closure)?;
 
-        // 7. Recompute projection cursor watermark and query authoritative pending work.
-        store_projection_cursor(&tx, 0)
-            .map_err(|err| LogicalExportV2Error::storage("reset projection cursor", err))?;
+        // 7. Recompute projection cursor watermark across any erased/purged cursor gaps:
+        //    every non-pending cursor below the first live canonical node lacking a terminal
+        //    entry is already projected (or physically erased), so start at `first_pending - 1`
+        //    (or `MAX(_fathomdb_projection_terminal.write_cursor)` when zero canonical nodes
+        //    remain pending) and run `advance_projection_cursor`.
+        let first_pending_canonical: Option<i64> = tx
+            .query_row(
+                "SELECT MIN(write_cursor) FROM (\
+                     SELECT write_cursor FROM canonical_nodes \
+                     WHERE write_cursor NOT IN (SELECT write_cursor FROM _fathomdb_projection_terminal) \
+                     UNION ALL \
+                     SELECT write_cursor FROM canonical_edges \
+                     WHERE write_cursor NOT IN (SELECT write_cursor FROM _fathomdb_projection_terminal)\
+                 )",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|err| {
+                LogicalExportV2Error::storage("query first pending canonical cursor", err)
+            })?;
+        let base_cursor: u64 = match first_pending_canonical {
+            Some(c) if c > 0 => (c - 1) as u64,
+            _ => tx
+                .query_row(
+                    "SELECT COALESCE(MAX(write_cursor), 0) FROM _fathomdb_projection_terminal",
+                    [],
+                    |r| r.get::<_, i64>(0),
+                )
+                .map_err(|err| {
+                    LogicalExportV2Error::storage("query max terminal projection cursor", err)
+                })?
+                .max(0) as u64,
+        };
+        store_projection_cursor(&tx, base_cursor)
+            .map_err(|err| LogicalExportV2Error::storage("store base projection cursor", err))?;
         let _projection_cursor_after = advance_projection_cursor(&tx)
             .map_err(|err| LogicalExportV2Error::storage("advance projection cursor", err))?;
         let pending = connection_has_pending_projection_work(&tx)
@@ -2852,10 +3145,16 @@ fn build_and_verify_staged_db(
         // 10. Refresh visibility nonces (`coalescing = 0`, 64-char lower-hex).
         synchronize_visibility_state_v2(&tx)?;
 
-        tx.commit()
-            .map_err(|err| LogicalExportV2Error::storage("commit import transaction", err))?;
+        tx.commit().map_err(|err| {
+            LogicalExportV2Error::storage("commit import phase 3 transaction", err)
+        })?;
         (vec_count, pinned, pending)
     };
+
+    // Restore canonical WAL journal mode before stage-final verification and promotion.
+    conn.pragma_update(None, "journal_mode", "WAL")
+        .map_err(|err| LogicalExportV2Error::storage("restore journal_mode=WAL", err))?;
+    let _ = conn.execute_batch("PRAGMA shrink_memory;");
 
     // 11. Stage-final verification BEFORE closing and promoting `.import.part`.
     verify_staged_database_before_promote(&conn, part_path, options.auto_vacuum)?;
@@ -3025,7 +3324,7 @@ fn import_projection_registry(
                 r.vector_kinds,
             ])
             .map_err(|err| {
-                LogicalExportV2Error::storage("insert _fathomdb_projection_registry", err)
+                LogicalExportV2Error::import_sqlite("insert _fathomdb_projection_registry", err)
             })?;
             Ok(())
         },
@@ -3043,8 +3342,9 @@ fn import_vector_kinds(
         .prepare("INSERT INTO _fathomdb_vector_kinds(kind, profile, created_at) VALUES(?1, ?2, ?3)")
         .map_err(|err| LogicalExportV2Error::storage("prepare _fathomdb_vector_kinds", err))?;
     stream_ndjson::<VectorKindExportRowV1, _>(reader.as_mut(), FILE_VECTOR_KINDS, expected, |r| {
-        stmt.execute(params![r.kind, r.profile, r.created_at])
-            .map_err(|err| LogicalExportV2Error::storage("insert _fathomdb_vector_kinds", err))?;
+        stmt.execute(params![r.kind, r.profile, r.created_at]).map_err(|err| {
+            LogicalExportV2Error::import_sqlite("insert _fathomdb_vector_kinds", err)
+        })?;
         Ok(())
     })?;
     Ok(())
@@ -3076,7 +3376,9 @@ fn import_operational_collections(
                 r.format_version,
                 r.created_at,
             ])
-            .map_err(|err| LogicalExportV2Error::storage("insert operational_collections", err))?;
+            .map_err(|err| {
+                LogicalExportV2Error::import_sqlite("insert operational_collections", err)
+            })?;
             Ok(())
         },
     )?;
@@ -3084,20 +3386,19 @@ fn import_operational_collections(
 }
 
 fn import_canonical_nodes(
-    tx: &Connection,
+    conn: &mut Connection,
     container: &VerifiedContainer,
     expected: u64,
 ) -> Result<(), LogicalExportV2Error> {
+    const MAX_BATCH_BYTES: usize = 1024 * 1024;
+    const MAX_BATCH_ROWS: usize = 64;
+
     let mut reader = container.open_stream(FILE_CANONICAL_NODES)?;
-    let mut stmt = tx
-        .prepare(
-            "INSERT INTO canonical_nodes(\
-                write_cursor, kind, body, source_id, logical_id, superseded_at, row_kind, \
-                importance, state, reason, valid_from, valid_until, properties, scope\
-             ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
-        )
-        .map_err(|err| LogicalExportV2Error::storage("prepare canonical_nodes", err))?;
-    stream_ndjson::<CanonicalNodeExportRowV1, _>(
+    conn.execute_batch("BEGIN IMMEDIATE")
+        .map_err(|err| LogicalExportV2Error::storage("begin canonical_nodes batch", err))?;
+    let mut batch_rows = 0usize;
+    let mut batch_bytes = 0usize;
+    let res = stream_ndjson::<CanonicalNodeExportRowV1, _>(
         reader.as_mut(),
         FILE_CANONICAL_NODES,
         expected,
@@ -3108,27 +3409,59 @@ fn import_canonical_nodes(
                     "invalid canonical_nodes write_cursor or non-finite importance",
                 ));
             }
-            stmt.execute(params![
-                r.write_cursor,
-                r.kind,
-                r.body,
-                r.source_id,
-                r.logical_id,
-                r.superseded_at,
-                r.row_kind,
-                r.importance,
-                r.state,
-                r.reason,
-                r.valid_from,
-                r.valid_until,
-                r.properties,
-                r.scope,
-            ])
-            .map_err(|err| LogicalExportV2Error::storage("insert canonical_nodes", err))?;
+            let body_len = r.body.len();
+            {
+                let mut stmt = conn
+                    .prepare_cached(
+                        "INSERT INTO canonical_nodes(\
+                            write_cursor, kind, body, source_id, logical_id, superseded_at, row_kind, \
+                            importance, state, reason, valid_from, valid_until, properties, scope\
+                         ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                    )
+                    .map_err(|err| LogicalExportV2Error::storage("prepare canonical_nodes", err))?;
+                stmt.execute(params![
+                    r.write_cursor,
+                    r.kind,
+                    r.body,
+                    r.source_id,
+                    r.logical_id,
+                    r.superseded_at,
+                    r.row_kind,
+                    r.importance,
+                    r.state,
+                    r.reason,
+                    r.valid_from,
+                    r.valid_until,
+                    r.properties,
+                    r.scope,
+                ])
+                .map_err(|err| {
+                    LogicalExportV2Error::import_sqlite("insert canonical_nodes", err)
+                })?;
+            }
+            batch_rows += 1;
+            batch_bytes = batch_bytes.saturating_add(body_len);
+            if batch_rows >= MAX_BATCH_ROWS || batch_bytes >= MAX_BATCH_BYTES {
+                conn.execute_batch("COMMIT; PRAGMA shrink_memory; BEGIN IMMEDIATE").map_err(
+                    |err| LogicalExportV2Error::storage("rotate canonical_nodes batch", err),
+                )?;
+                batch_rows = 0;
+                batch_bytes = 0;
+            }
             Ok(())
         },
-    )?;
-    Ok(())
+    );
+    match res {
+        Ok(_) => {
+            conn.execute_batch("COMMIT; PRAGMA shrink_memory;")
+                .map_err(|err| LogicalExportV2Error::storage("commit canonical_nodes", err))?;
+            Ok(())
+        }
+        Err(err) => {
+            let _ = conn.execute_batch("ROLLBACK");
+            Err(err)
+        }
+    }
 }
 
 fn import_canonical_edges(
@@ -3174,7 +3507,7 @@ fn import_canonical_edges(
                 r.properties,
                 r.scope,
             ])
-            .map_err(|err| LogicalExportV2Error::storage("insert canonical_edges", err))?;
+            .map_err(|err| LogicalExportV2Error::import_sqlite("insert canonical_edges", err))?;
             Ok(())
         },
     )?;
@@ -3222,7 +3555,9 @@ fn import_operational_mutations(
                 r.write_cursor,
                 r.scope,
             ])
-            .map_err(|err| LogicalExportV2Error::storage("insert operational_mutations", err))?;
+            .map_err(|err| {
+                LogicalExportV2Error::import_sqlite("insert operational_mutations", err)
+            })?;
             Ok(())
         },
     )?;
@@ -3261,7 +3596,7 @@ fn import_operational_state(
                 r.write_cursor,
                 r.scope,
             ])
-            .map_err(|err| LogicalExportV2Error::storage("insert operational_state", err))?;
+            .map_err(|err| LogicalExportV2Error::import_sqlite("insert operational_state", err))?;
             Ok(())
         },
     )?;
@@ -3299,7 +3634,7 @@ fn import_artifact_revisions(
                 r.scope,
             ])
             .map_err(|err| {
-                LogicalExportV2Error::storage("insert _fathomdb_artifact_revisions", err)
+                LogicalExportV2Error::import_sqlite("insert _fathomdb_artifact_revisions", err)
             })?;
             Ok(())
         },
@@ -3333,7 +3668,7 @@ fn import_source_versions(
                 r.scope,
             ])
             .map_err(|err| {
-                LogicalExportV2Error::storage("insert _fathomdb_source_versions", err)
+                LogicalExportV2Error::import_sqlite("insert _fathomdb_source_versions", err)
             })?;
             Ok(())
         },
@@ -3370,7 +3705,7 @@ fn import_source_links(
             r.hash_digest,
             r.scope,
         ])
-        .map_err(|err| LogicalExportV2Error::storage("insert _fathomdb_source_links", err))?;
+        .map_err(|err| LogicalExportV2Error::import_sqlite("insert _fathomdb_source_links", err))?;
         Ok(())
     })?;
     Ok(())
@@ -3414,7 +3749,7 @@ fn import_source_dependencies(
                 r.scope,
             ])
             .map_err(|err| {
-                LogicalExportV2Error::storage("insert _fathomdb_source_dependencies", err)
+                LogicalExportV2Error::import_sqlite("insert _fathomdb_source_dependencies", err)
             })?;
             Ok(())
         },
@@ -3445,7 +3780,7 @@ fn import_commit_timestamps(
                 ));
             }
             stmt.execute(params![r.write_cursor, r.committed_at_ms]).map_err(|err| {
-                LogicalExportV2Error::storage("insert _fathomdb_commit_timestamps", err)
+                LogicalExportV2Error::import_sqlite("insert _fathomdb_commit_timestamps", err)
             })?;
             Ok(())
         },
@@ -3503,7 +3838,7 @@ fn import_dependency_closures(
                 r.scope,
             ])
             .map_err(|err| {
-                LogicalExportV2Error::storage("insert _fathomdb_dependency_closures", err)
+                LogicalExportV2Error::import_sqlite("insert _fathomdb_dependency_closures", err)
             })?;
             Ok(())
         },
@@ -3555,7 +3890,7 @@ fn import_actuation_receipts(
                 r.scope,
             ])
             .map_err(|err| {
-                LogicalExportV2Error::storage("insert _fathomdb_actuation_receipts", err)
+                LogicalExportV2Error::import_sqlite("insert _fathomdb_actuation_receipts", err)
             })?;
             Ok(())
         },
@@ -3591,7 +3926,10 @@ fn import_actuation_receipt_source_refs(
                 r.scope,
             ])
             .map_err(|err| {
-                LogicalExportV2Error::storage("insert _fathomdb_actuation_receipt_source_refs", err)
+                LogicalExportV2Error::import_sqlite(
+                    "insert _fathomdb_actuation_receipt_source_refs",
+                    err,
+                )
             })?;
             Ok(())
         },
@@ -3600,99 +3938,138 @@ fn import_actuation_receipt_source_refs(
 }
 
 /// Stream-rebuild FTS5 / attribute / property projections directly from SQLite cursors
-/// (O(1) RAM: never collects `canonical_nodes` or `canonical_edges` into `Vec`).
-fn rebuild_derived_projections_streaming(tx: &Connection) -> Result<(), LogicalExportV2Error> {
-    let registry = load_projection_registry(tx)
-        .map_err(|err| LogicalExportV2Error::storage("load projection registry", err))?;
+/// using `LIMIT 1` keyset streaming and bounded micro-transactions (`<= 16` rows or `<= 1 MiB`
+/// body bytes per commit) so both row memory and FTS5 inverted-index segments stay strictly
+/// bounded under `16 MiB` RSS even when canonical rows contain multi-hundred-KiB bodies.
+fn rebuild_derived_projections_streaming(
+    conn: &mut Connection,
+) -> Result<(), LogicalExportV2Error> {
+    const MAX_BATCH_ROWS: usize = 16;
+    const MAX_BATCH_BYTES: usize = 1024 * 1024;
+
+    let registry = load_projection_registry(conn).map_err(|err| {
+        LogicalExportV2Error::new(
+            LogicalExportV2ErrorCode::MalformedArchive,
+            format!("load projection registry from imported archive: {err}"),
+        )
+    })?;
     let now_epoch = current_epoch_seconds();
 
-    // Stream canonical_nodes in small cursor pages (256 rows per batch) so we don't hold
-    // an open SELECT statement while mutating tables, while keeping RAM strictly O(1).
     let mut last_node_cursor: i64 = 0;
     loop {
-        let mut batch: Vec<(u64, String, String, RowKind, bool, Option<PropertyMap>)> =
-            Vec::with_capacity(256);
+        let mut batch_rows = 0usize;
+        let mut batch_bytes = 0usize;
+        let mut done = false;
         {
-            let mut stmt = tx
-                .prepare(
-                    "SELECT write_cursor, kind, body, row_kind, superseded_at, state, properties \
-                     FROM canonical_nodes \
-                     WHERE write_cursor > ?1 \
-                     ORDER BY write_cursor ASC LIMIT 256",
-                )
-                .map_err(|err| {
-                    LogicalExportV2Error::storage("prepare node projection page", err)
-                })?;
-            let mut rows = stmt
-                .query([last_node_cursor])
-                .map_err(|err| LogicalExportV2Error::storage("query node projection page", err))?;
-            while let Some(row) = rows
-                .next()
-                .map_err(|err| LogicalExportV2Error::storage("step node projection page", err))?
-            {
-                let cursor: i64 =
-                    row.get(0).map_err(|e| LogicalExportV2Error::storage("cursor", e))?;
-                let kind: String =
-                    row.get(1).map_err(|e| LogicalExportV2Error::storage("kind", e))?;
-                let body: String =
-                    row.get(2).map_err(|e| LogicalExportV2Error::storage("body", e))?;
-                let rk_str: String =
-                    row.get(3).map_err(|e| LogicalExportV2Error::storage("row_kind", e))?;
-                let row_kind = match rk_str.as_str() {
-                    "leaf" => RowKind::Leaf,
-                    "coverage" => RowKind::Coverage,
-                    "graph" => RowKind::Graph,
-                    _ => {
-                        return Err(LogicalExportV2Error::new(
-                            LogicalExportV2ErrorCode::MalformedArchive,
-                            format!("invalid canonical_nodes.row_kind '{rk_str}'"),
-                        ));
+            let tx = conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(|err| LogicalExportV2Error::storage("begin node projection batch", err))?;
+            while batch_rows < MAX_BATCH_ROWS && batch_bytes < MAX_BATCH_BYTES {
+                let next_node: Option<(u64, String, String, RowKind, bool, Option<PropertyMap>)> = {
+                    let mut stmt = tx
+                        .prepare_cached(
+                            "SELECT write_cursor, kind, body, row_kind, superseded_at, state, properties \
+                             FROM canonical_nodes \
+                             WHERE write_cursor > ?1 \
+                             ORDER BY write_cursor ASC LIMIT 1",
+                        )
+                        .map_err(|err| {
+                            LogicalExportV2Error::storage("prepare node projection step", err)
+                        })?;
+                    let mut rows = stmt.query([last_node_cursor]).map_err(|err| {
+                        LogicalExportV2Error::storage("query node projection step", err)
+                    })?;
+                    if let Some(row) = rows
+                        .next()
+                        .map_err(|err| LogicalExportV2Error::storage("step node projection", err))?
+                    {
+                        let cursor: i64 = row
+                            .get(0)
+                            .map_err(|e| LogicalExportV2Error::import_sqlite("cursor", e))?;
+                        let kind: String = row
+                            .get(1)
+                            .map_err(|e| LogicalExportV2Error::import_sqlite("kind", e))?;
+                        let body: String = row
+                            .get(2)
+                            .map_err(|e| LogicalExportV2Error::import_sqlite("body", e))?;
+                        let rk_str: String = row
+                            .get(3)
+                            .map_err(|e| LogicalExportV2Error::import_sqlite("row_kind", e))?;
+                        let row_kind = match rk_str.as_str() {
+                            "leaf" => RowKind::Leaf,
+                            "coverage" => RowKind::Coverage,
+                            "graph" => RowKind::Graph,
+                            _ => {
+                                return Err(LogicalExportV2Error::new(
+                                    LogicalExportV2ErrorCode::MalformedArchive,
+                                    format!("invalid canonical_nodes.row_kind '{rk_str}'"),
+                                ));
+                            }
+                        };
+                        let superseded_at: Option<i64> = row
+                            .get(4)
+                            .map_err(|e| LogicalExportV2Error::import_sqlite("superseded_at", e))?;
+                        let state: String = row
+                            .get(5)
+                            .map_err(|e| LogicalExportV2Error::import_sqlite("state", e))?;
+                        let properties = decode_properties_row_col(row, 6).map_err(|e| {
+                            LogicalExportV2Error::new(
+                                LogicalExportV2ErrorCode::MalformedArchive,
+                                format!("decode node properties: {e}"),
+                            )
+                        })?;
+                        let attr_projected = superseded_at.is_none() && state == "active";
+                        last_node_cursor = cursor;
+                        Some((cursor as u64, kind, body, row_kind, attr_projected, properties))
+                    } else {
+                        None
                     }
                 };
-                let superseded_at: Option<i64> =
-                    row.get(4).map_err(|e| LogicalExportV2Error::storage("superseded_at", e))?;
-                let state: String =
-                    row.get(5).map_err(|e| LogicalExportV2Error::storage("state", e))?;
-                let properties = decode_properties_row_col(row, 6)
-                    .map_err(|e| LogicalExportV2Error::storage("decode node properties", e))?;
-                let attr_projected = superseded_at.is_none() && state == "active";
-                last_node_cursor = cursor;
-                batch.push((cursor as u64, kind, body, row_kind, attr_projected, properties));
+                let Some((cursor, kind, body, row_kind, attr_projected, properties)) = next_node
+                else {
+                    done = true;
+                    break;
+                };
+                batch_rows += 1;
+                batch_bytes = batch_bytes.saturating_add(body.len());
+                let eligible =
+                    dependency_closure::projection_owner_is_eligible_at(&tx, cursor, now_epoch)
+                        .map_err(|err| {
+                            LogicalExportV2Error::storage("check node projection eligibility", err)
+                        })?;
+                if !eligible {
+                    continue;
+                }
+                project_canonical_node_row(
+                    &tx,
+                    cursor,
+                    &kind,
+                    &body,
+                    row_kind,
+                    ProjectionPass::Write,
+                    attr_projected,
+                    properties.as_ref(),
+                    Some(&registry),
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .map_err(|err| {
+                    LogicalExportV2Error::import_sqlite("project canonical node", err)
+                })?;
             }
+            tx.commit().map_err(|err| {
+                LogicalExportV2Error::storage("commit node projection batch", err)
+            })?;
         }
-        if batch.is_empty() {
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA shrink_memory;");
+        if done {
             break;
-        }
-        for (cursor, kind, body, row_kind, attr_projected, properties) in batch {
-            let eligible =
-                dependency_closure::projection_owner_is_eligible_at(tx, cursor, now_epoch)
-                    .map_err(|err| {
-                        LogicalExportV2Error::storage("check node projection eligibility", err)
-                    })?;
-            if !eligible {
-                continue;
-            }
-            project_canonical_node_row(
-                tx,
-                cursor,
-                &kind,
-                &body,
-                row_kind,
-                ProjectionPass::Write,
-                attr_projected,
-                properties.as_ref(),
-                Some(&registry),
-                None,
-                None,
-                None,
-                None,
-            )
-            .map_err(|err| LogicalExportV2Error::storage("project canonical node", err))?;
         }
     }
 
-    // Stream canonical_edges in 256-row cursor pages.
-    struct EdgeRebuildPageRow {
+    struct EdgeRebuildRow {
         cursor: u64,
         kind: String,
         body: Option<String>,
@@ -3701,70 +4078,99 @@ fn rebuild_derived_projections_streaming(tx: &Connection) -> Result<(), LogicalE
     }
     let mut last_edge_cursor: i64 = 0;
     loop {
-        let mut batch: Vec<EdgeRebuildPageRow> = Vec::with_capacity(256);
+        let mut batch_rows = 0usize;
+        let mut batch_bytes = 0usize;
+        let mut done = false;
         {
-            let mut stmt = tx
-                .prepare(
-                    "SELECT write_cursor, kind, body, superseded_at, properties \
-                     FROM canonical_edges \
-                     WHERE write_cursor > ?1 \
-                     ORDER BY write_cursor ASC LIMIT 256",
+            let tx = conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(|err| LogicalExportV2Error::storage("begin edge projection batch", err))?;
+            while batch_rows < MAX_BATCH_ROWS && batch_bytes < MAX_BATCH_BYTES {
+                let next_edge: Option<EdgeRebuildRow> = {
+                    let mut stmt = tx
+                        .prepare_cached(
+                            "SELECT write_cursor, kind, body, superseded_at, properties \
+                             FROM canonical_edges \
+                             WHERE write_cursor > ?1 \
+                             ORDER BY write_cursor ASC LIMIT 1",
+                        )
+                        .map_err(|err| {
+                            LogicalExportV2Error::storage("prepare edge projection step", err)
+                        })?;
+                    let mut rows = stmt.query([last_edge_cursor]).map_err(|err| {
+                        LogicalExportV2Error::storage("query edge projection step", err)
+                    })?;
+                    if let Some(row) = rows
+                        .next()
+                        .map_err(|err| LogicalExportV2Error::storage("step edge projection", err))?
+                    {
+                        let cursor: i64 = row
+                            .get(0)
+                            .map_err(|e| LogicalExportV2Error::import_sqlite("cursor", e))?;
+                        let kind: String = row
+                            .get(1)
+                            .map_err(|e| LogicalExportV2Error::import_sqlite("kind", e))?;
+                        let body: Option<String> = row
+                            .get(2)
+                            .map_err(|e| LogicalExportV2Error::import_sqlite("body", e))?;
+                        let superseded_at: Option<i64> = row
+                            .get(3)
+                            .map_err(|e| LogicalExportV2Error::import_sqlite("superseded_at", e))?;
+                        let properties = decode_properties_row_col(row, 4).map_err(|e| {
+                            LogicalExportV2Error::new(
+                                LogicalExportV2ErrorCode::MalformedArchive,
+                                format!("decode edge properties: {e}"),
+                            )
+                        })?;
+                        last_edge_cursor = cursor;
+                        Some(EdgeRebuildRow {
+                            cursor: cursor as u64,
+                            kind,
+                            body,
+                            superseded_at,
+                            properties,
+                        })
+                    } else {
+                        None
+                    }
+                };
+                let Some(row) = next_edge else {
+                    done = true;
+                    break;
+                };
+                batch_rows += 1;
+                batch_bytes = batch_bytes.saturating_add(row.body.as_ref().map_or(0, String::len));
+                let eligible =
+                    dependency_closure::projection_owner_is_eligible_at(&tx, row.cursor, now_epoch)
+                        .map_err(|err| {
+                            LogicalExportV2Error::storage("check edge projection eligibility", err)
+                        })?;
+                if !eligible {
+                    continue;
+                }
+                project_canonical_edge_row(
+                    &tx,
+                    row.cursor,
+                    &row.kind,
+                    row.body.as_deref(),
+                    ProjectionPass::Write,
+                    row.properties.as_ref(),
+                    row.superseded_at.is_none(),
+                    Some(&registry),
+                    None,
+                    None,
                 )
                 .map_err(|err| {
-                    LogicalExportV2Error::storage("prepare edge projection page", err)
+                    LogicalExportV2Error::import_sqlite("project canonical edge", err)
                 })?;
-            let mut rows = stmt
-                .query([last_edge_cursor])
-                .map_err(|err| LogicalExportV2Error::storage("query edge projection page", err))?;
-            while let Some(row) = rows
-                .next()
-                .map_err(|err| LogicalExportV2Error::storage("step edge projection page", err))?
-            {
-                let cursor: i64 =
-                    row.get(0).map_err(|e| LogicalExportV2Error::storage("cursor", e))?;
-                let kind: String =
-                    row.get(1).map_err(|e| LogicalExportV2Error::storage("kind", e))?;
-                let body: Option<String> =
-                    row.get(2).map_err(|e| LogicalExportV2Error::storage("body", e))?;
-                let superseded_at: Option<i64> =
-                    row.get(3).map_err(|e| LogicalExportV2Error::storage("superseded_at", e))?;
-                let properties = decode_properties_row_col(row, 4)
-                    .map_err(|e| LogicalExportV2Error::storage("decode edge properties", e))?;
-                last_edge_cursor = cursor;
-                batch.push(EdgeRebuildPageRow {
-                    cursor: cursor as u64,
-                    kind,
-                    body,
-                    superseded_at,
-                    properties,
-                });
             }
+            tx.commit().map_err(|err| {
+                LogicalExportV2Error::storage("commit edge projection batch", err)
+            })?;
         }
-        if batch.is_empty() {
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA shrink_memory;");
+        if done {
             break;
-        }
-        for row in batch {
-            let eligible =
-                dependency_closure::projection_owner_is_eligible_at(tx, row.cursor, now_epoch)
-                    .map_err(|err| {
-                        LogicalExportV2Error::storage("check edge projection eligibility", err)
-                    })?;
-            if !eligible {
-                continue;
-            }
-            project_canonical_edge_row(
-                tx,
-                row.cursor,
-                &row.kind,
-                row.body.as_deref(),
-                ProjectionPass::Write,
-                row.properties.as_ref(),
-                row.superseded_at.is_none(),
-                Some(&registry),
-                None,
-                None,
-            )
-            .map_err(|err| LogicalExportV2Error::storage("project canonical edge", err))?;
         }
     }
 
@@ -4162,7 +4568,7 @@ fn import_vectors_streaming(
             "INSERT INTO _fathomdb_vector_rows(rowid, kind, write_cursor) VALUES(?1, ?2, ?3)",
             params![vr.rowid, vr.kind, vr.write_cursor],
         )
-        .map_err(|err| LogicalExportV2Error::storage("insert _fathomdb_vector_rows", err))?;
+        .map_err(|err| LogicalExportV2Error::import_sqlite("insert _fathomdb_vector_rows", err))?;
 
         tx.execute(
             "INSERT INTO _fathomdb_vector_spans(vector_rowid, write_cursor, window_number, byte_start, byte_end, body_length) \
@@ -4176,7 +4582,7 @@ fn import_vectors_streaming(
                 vs.body_length,
             ],
         )
-        .map_err(|err| LogicalExportV2Error::storage("insert _fathomdb_vector_spans", err))?;
+        .map_err(|err| LogicalExportV2Error::import_sqlite("insert _fathomdb_vector_spans", err))?;
 
         let sql = format!(
             "INSERT INTO {DEFAULT_VECTOR_PARTITION}(\
@@ -4197,7 +4603,7 @@ fn import_vectors_streaming(
         ];
         binds.extend(attr_vals);
         tx.execute(&sql, rusqlite::params_from_iter(binds.iter()))
-            .map_err(|err| LogicalExportV2Error::storage("insert vector_default", err))?;
+            .map_err(|err| LogicalExportV2Error::import_sqlite("insert vector_default", err))?;
 
         record_projection_terminal(
             tx,
@@ -4295,7 +4701,7 @@ fn import_embed_probes(
             r.embedder_revision,
             r.dim,
         ])
-        .map_err(|err| LogicalExportV2Error::storage("insert _fathomdb_embed_probe", err))?;
+        .map_err(|err| LogicalExportV2Error::import_sqlite("insert _fathomdb_embed_probe", err))?;
         next_ordinal += 1;
         Ok(())
     })?;

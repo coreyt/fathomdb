@@ -41,7 +41,7 @@ remain operator-only behind `recover`.
 
 ## Doctor inventory and effects
 
-The current doctor inventory has 15 commands.
+The current doctor inventory has 18 subcommands.
 
 | Effect class | Commands | Contract |
 | --- | --- | --- |

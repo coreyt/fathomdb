@@ -121,6 +121,69 @@ fn cli_export_import_json_schemas_and_exit_codes() {
         .expect("run overwrite import");
     assert_eq!(overwrite_out.status.code(), Some(exit_code::EXPORT_FAILURE));
 
+    // 4b. Directory mode + `--include-vectors` + `--include-audit` + `--reuse-vectors` + `--auto-vacuum none`.
+    let dir_archive = dir.path().join("archive_dir");
+    let dir_exp = Command::new(bin_path())
+        .args([
+            "export",
+            "--out",
+            dir_archive.to_str().unwrap(),
+            "--include-vectors",
+            "--include-audit",
+            "--json",
+            src_db.to_str().unwrap(),
+        ])
+        .output()
+        .expect("run dir export");
+    assert_eq!(dir_exp.status.code(), Some(exit_code::OK), "{dir_exp:?}");
+    let dir_exp_json: Value = serde_json::from_slice(&dir_exp.stdout).expect("dir export json");
+    assert_eq!(dir_exp_json["container_kind"], "dir");
+    assert_eq!(dir_exp_json["include_vectors"], true);
+    assert_eq!(dir_exp_json["include_audit"], true);
+
+    let dir_dst_db = dir.path().join("dir_dst.sqlite");
+    let dir_imp = Command::new(bin_path())
+        .args([
+            "import",
+            "--in",
+            dir_archive.to_str().unwrap(),
+            "--reuse-vectors",
+            "--auto-vacuum",
+            "none",
+            "--json",
+            dir_dst_db.to_str().unwrap(),
+        ])
+        .output()
+        .expect("run dir import");
+    assert_eq!(dir_imp.status.code(), Some(exit_code::OK), "{dir_imp:?}");
+    let dir_imp_json: Value = serde_json::from_slice(&dir_imp.stdout).expect("dir import json");
+    assert_eq!(dir_imp_json["container_kind"], "dir");
+    assert_eq!(dir_imp_json["auto_vacuum"], "none");
+    assert_eq!(dir_imp_json["reused_vectors"], true);
+
+    // 4c. Malformed archive (corrupted NDJSON checksum/constraint) -> exit 66 (`EXPORT_FAILURE`).
+    let bad_dir = dir.path().join("bad_archive_dir");
+    let bad_exp = Command::new(bin_path())
+        .args(["export", "--out", bad_dir.to_str().unwrap(), "--json", src_db.to_str().unwrap()])
+        .output()
+        .expect("export for tamper");
+    assert_eq!(bad_exp.status.code(), Some(exit_code::OK));
+    std::fs::write(bad_dir.join("canonical_nodes.ndjson"), b"{not valid json}\n").unwrap();
+    let bad_imp = Command::new(bin_path())
+        .args([
+            "import",
+            "--in",
+            bad_dir.to_str().unwrap(),
+            "--json",
+            dir.path().join("bad_dst.sqlite").to_str().unwrap(),
+        ])
+        .output()
+        .expect("run bad import");
+    assert_eq!(bad_imp.status.code(), Some(exit_code::EXPORT_FAILURE));
+    let bad_imp_json: Value = serde_json::from_slice(&bad_imp.stdout).expect("bad import json");
+    assert_eq!(bad_imp_json["verb"], "import");
+    assert_eq!(bad_imp_json["status"], "error");
+
     // 5. Wrong schema version (< 40) -> exit 70 (`UNRECOVERABLE`).
     let golden_v39 = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../../../dev/fixtures/golden-0.8.32-schema39.sqlite");

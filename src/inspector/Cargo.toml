@@ -23,6 +23,8 @@ libc = "0.2"
 sqlite-vec = "=0.1.9"
 
 [dev-dependencies]
+fathomdb-embedder-api.workspace = true
+fathomdb-engine = { path = "../rust/crates/fathomdb-engine", default-features = false, features = ["operator", "test-hooks"] }
 tempfile = "3"
 proptest = "1"
 

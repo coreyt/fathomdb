@@ -1,7 +1,7 @@
 ---
 title: Rust Facade Interface (fathomdb)
-date: 2026-11-29
-target_release: 0.8.32
+date: 2026-12-01
+target_release: 0.8.34
 desc: Public contract of the lower-level fathomdb Rust facade crate (governed allowlist, operator feature gate, and Rust-specific deltas)
 blast_radius: src/rust/crates/fathomdb/**; dev/design/bindings.md; dev/design/lifecycle.md; dev/design/retrieval.md
 status: locked
@@ -59,7 +59,7 @@ byte-frozen `tests/no_recovery_surface.rs`):
    recovery methods (`rebuild_projections`, `rebuild_vec0`, `excise_source`,
    `excise_collection_record`, `dump_*`, `trace_source_ref`, `truncate_wal`,
    `verify_embedder`, `check_integrity`, `pending_erasures`, `safe_export`,
-   `recompute_mean`) and the operator-only report types/functions in
+   `recompute_mean`, `export_logical_archive_v2`, `import_logical_archive_v2`) and the operator-only report types/functions in
    `src/rust/crates/fathomdb/src/lib.rs` (originally 20 report types; currently
    51 types + 11 functions under `#[cfg(feature = "operator")]`). Engine behavior
    is byte-identical with `operator` enabled.
