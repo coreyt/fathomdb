@@ -257,6 +257,34 @@
       "evidence_only": []
     },
     {
+      "path": "dev/design/schema-management/design.md",
+      "profile": "current",
+      "semantic_authority": [
+        "dev/adr/ADR-0.8.34-standing-migration-and-day2-maintenance.md",
+        "dev/interfaces/cli.md",
+        "dev/interfaces/wire.md"
+      ],
+      "implementation_witness": [
+        "src/rust/crates/fathomdb-cli/src/cli/export.rs",
+        "src/rust/crates/fathomdb-engine/src/logical_export_v2.rs",
+        "src/rust/crates/fathomdb-engine/src/migration_runner.rs"
+      ],
+      "evidence_only": []
+    },
+    {
+      "path": "dev/design/schema-management/requirements-and-acceptance.md",
+      "profile": "current",
+      "semantic_authority": [
+        "dev/adr/ADR-0.8.34-standing-migration-and-day2-maintenance.md",
+        "dev/design/schema-management/design.md"
+      ],
+      "implementation_witness": [
+        "src/rust/crates/fathomdb-cli/tests/export_import_cli.rs",
+        "src/rust/crates/fathomdb-engine/tests/slice30_logical_export_v2.rs"
+      ],
+      "evidence_only": []
+    },
+    {
       "path": "dev/design/vector.md",
       "profile": "current",
       "semantic_authority": ["dev/adr/ADR-0.6.0-vector-index-location.md"],

@@ -1,8 +1,8 @@
 ---
 title: CLI Public Interface
-date: 2026-11-29
-target_release: 0.8.32
-desc: Current 0.8.32 operator CLI surface (doctor, recover, migrate, exit codes, JSON wrapping)
+date: 2026-12-01
+target_release: 0.8.34
+desc: Current 0.8.34 operator CLI surface (doctor, recover, migrate, export, import, exit codes, JSON wrapping)
 blast_radius: src/rust/crates/fathomdb-cli/src/lib.rs; dev/design/recovery.md; dev/design/errors.md
 status: locked
 ---
@@ -24,6 +24,8 @@ concrete flags, exit-code classes, and JSON output envelopes.
 - `fathomdb migrate --plan [--json] <db_path>` (`--dry-run` alias; read-only, no `--backup-dir`)
 - `fathomdb migrate --restore <backup.sqlite> [--json] <db_path>` (verified rollback helper)
 - `fathomdb doctor migration-history [--json] <db_path>` (read-only `_fathomdb_schema_migrations` ledger)
+- `fathomdb export --out <dir_or_tar> [--include-vectors] [--include-audit] [--json] <db_path>`
+- `fathomdb import --in <dir_or_tar> [--reuse-vectors] [--auto-vacuum incremental|none] [--json] <new_db_path>`
 
 The CLI is **operator-only**: it never ships `search` / `get` / `list`
 application query verbs (`ADR-0.6.0-cli-scope`). `doctor dump-mutations` is a
@@ -45,7 +47,7 @@ verb. `--accept-data-loss` is declared on `recover` only (`doctor` rejects it).
 | `0` | successful completion with no actionable findings | this file |
 | `64` | lossy `recover` action completed under `--accept-data-loss` | this file + [`recovery.md`](../design/recovery.md) |
 | `65` | doctor/verification verb found actionable non-clean state | this file + [`recovery.md`](../design/recovery.md) |
-| `66` | artifact export/materialization failure (`doctor safe-export`) | this file + [`recovery.md`](../design/recovery.md) |
+| `66` | artifact export/import/materialization failure (`doctor safe-export`, `export`, `import`) | this file + [`recovery.md`](../design/recovery.md) |
 | `70` | unrecoverable command, admission, or engine error | this file |
 | `71` | lock-held (`DatabaseLocked`, `Closing`) or busy WAL checkpoint | this file + [`bindings.md`](../design/bindings.md) |
 
@@ -256,6 +258,24 @@ JSON schemas by mode:
   `schema_version`, and `entries` (`[{to_version, from_version, step_id,
   step_checksum_sha256, applied_at_ms, fathomdb_version, backup_sha256,
   duration_ms, mode}]`).
+
+## Streaming logical export & import (`fathomdb export` / `fathomdb import`, `0.8.34` Slice 30)
+
+`fathomdb export --out <dir_or_tar> [--include-vectors] [--include-audit] [--json] <db_path>`
+and `fathomdb import --in <dir_or_tar> [--reuse-vectors] [--auto-vacuum incremental|none] [--json] <new_db_path>`
+implement the streaming `fathomdb.logical-export/v2` Tier-C escape hatch (`SM-REQ-11`,
+`PR-01`) over flat directories or zero-dependency POSIX USTAR `.tar` archives with
+`<= 16 MiB` bounded streaming RSS overhead:
+
+- **Exit codes:** `0` (`OK`), `66` (`EXPORT_FAILURE` — existing target, path collision,
+  malformed container/USTAR/NDJSON, SHA-256 mismatch, embedder mismatch, I/O),
+  `70` (`UNRECOVERABLE` — active or `phase = 'queued'` erasure obligation, wrong schema
+  version, corrupt DB / non-empty `-journal` / malformed `-wal` / symlink `.lock`),
+  `71` (`LOCK_HELD` — `.lock` held or `wal_checkpoint(TRUNCATE)` `busy != 0`).
+- **`export --json` schema:** `{ verb: "export", status: "ok", db_path, out_path, container_kind: "dir"|"tar", format: "fathomdb.logical-export/v2", source_schema_version: 40, include_vectors, include_audit, file_count, total_bytes, manifest_sha256 }`
+  (or `{ verb: "export", status: "error", code, message }`).
+- **`import --json` schema:** `{ verb: "import", status: "ok", in_path, db_path, container_kind: "dir"|"tar", format: "fathomdb.logical-export/v2", target_schema_version: 40, auto_vacuum: "incremental"|"none", reused_vectors, vector_count, mean_vec_pinned, projections_pending, manifest_sha256 }`
+  (or `{ verb: "import", status: "error", code, message }`).
 
 ## Python CLI distribution (`fathomdb-cli` / `fathomdb[cli]`)
 

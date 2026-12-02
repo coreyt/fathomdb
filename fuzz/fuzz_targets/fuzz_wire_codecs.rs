@@ -5,13 +5,13 @@ use std::sync::{Mutex, OnceLock};
 use arbitrary::Unstructured;
 use fathomdb_engine::{
     decode_dependency_trace_result_v1, decode_graph_expand_request_v1,
-    decode_graph_expand_result_v1, decode_logical_export_v1, decode_round_body,
+    decode_graph_expand_result_v1, decode_logical_export_v1, decode_manifest_v2, decode_round_body,
     decode_round_body_json, encode_logical_export_v1, encode_round_body, encode_round_body_json,
-    validate_logical_export_v1, ActuationBatchV1, ActuationOperationV1, ArtifactRevisionId,
-    CanonicalHash, ContextPart, EmbedderChoice, Engine, InitialState, LatestStateActuationV1,
-    LifecycleActuationV1, LifecycleState, PreparedWrite, ProvenancedEdgeV1, ProvenancedNodeV1,
-    SourceDependencyRegistrationV1, SourceId, SourceLocator, SourceRevisionId, SourceVersionId,
-    WriteOptions, WriteProvenanceV1, LOGICAL_EXPORT_FORMAT_V1,
+    validate_logical_export_v1, verify_ustar_archive_bytes, ActuationBatchV1, ActuationOperationV1,
+    ArtifactRevisionId, CanonicalHash, ContextPart, EmbedderChoice, Engine, InitialState,
+    LatestStateActuationV1, LifecycleActuationV1, LifecycleState, PreparedWrite, ProvenancedEdgeV1,
+    ProvenancedNodeV1, SourceDependencyRegistrationV1, SourceId, SourceLocator, SourceRevisionId,
+    SourceVersionId, WriteOptions, WriteProvenanceV1, LOGICAL_EXPORT_FORMAT_V1,
 };
 use libfuzzer_sys::fuzz_target;
 use tempfile::TempDir;
@@ -71,6 +71,8 @@ fuzz_target!(|data: &[u8]| {
         assert!(validate_logical_export_v1(&archive).is_ok());
         assert!(encode_logical_export_v1(&archive).is_ok());
     }
+    let _ = decode_manifest_v2(data);
+    let _ = verify_ustar_archive_bytes(data);
     let _ = decode_graph_expand_request_v1(data);
     let _ = decode_graph_expand_result_v1(data);
     let _ = decode_dependency_trace_result_v1(data);

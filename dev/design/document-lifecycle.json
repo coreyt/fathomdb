@@ -246,20 +246,20 @@
     },
     {
       "path": "dev/design/schema-management/design.md",
-      "class": "proposal",
+      "class": "maintained",
       "topic": "schema-management",
       "role": "design",
       "owner": "dev/design/schema-management/design.md",
-      "release": "future:0.8.34",
+      "release": "current:0.8.34",
       "successor": null
     },
     {
       "path": "dev/design/schema-management/requirements-and-acceptance.md",
-      "class": "proposal",
+      "class": "maintained",
       "topic": "schema-management",
       "role": "requirements",
       "owner": "dev/design/schema-management/design.md",
-      "release": "future:0.8.34",
+      "release": "current:0.8.34",
       "successor": null
     },
     {

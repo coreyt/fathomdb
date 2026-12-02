@@ -199,6 +199,22 @@ Stable exit classes are:
 - `70` — unrecoverable command failure; and
 - `71` — lock-held or equivalent precondition refusal.
 
+## Streaming logical export & import (`fathomdb.logical-export/v2`)
+
+`fathomdb export` and `fathomdb import` (`fathomdb-engine::logical_export_v2`, gated behind
+`operator` on `fathomdb`) provide the lossless Tier-C escape hatch for structural store
+reshapes (such as converting legacy `auto_vacuum = NONE` stores to `INCREMENTAL` or
+re-embedding under a new model) without touching the internal single-JSON `v1` seam.
+Export enforces active physical erasure gates plus `phase = 'queued'` refusal (`HITL-3`),
+supports read-only directory export under `immutable=1` when `-wal` is absent or 0 bytes,
+and writes atomically via staged `.part` / `.stage.d` promotion. Import refuses any existing
+target or sidecar, stages into `<NEW_DB_PATH>.import.part` under an un-initialized
+`PendingDatabaseLock`, verifies `PRAGMA wal_checkpoint(TRUNCATE)`, `PRAGMA foreign_key_check`,
+`PRAGMA integrity_check == "ok"`, `TABLE_MANIFEST` completeness, built-in triggers, and
+64-hex visibility nonces before atomic rename, and initializes `.lock` only after rename
+succeeds so offline `doctor data-plane-integrity` works immediately while mid-import failures
+leave zero target files or leaked `.lock`.
+
 The CLI serializer owns top-level discriminators and field casing. Engine
 report structs are not renamed to satisfy CLI JSON. `check-integrity` retains
 its physical/logical/semantic report; `data-plane-integrity` retains its

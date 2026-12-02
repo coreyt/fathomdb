@@ -130,3 +130,13 @@ Across cross-SDK V1 JSON objects (`schemaVersion: 1`):
   `graphSeedSource` (`fused_top_k | edge_fts | entity_fts | null`), and
   `graphHopDepth`. `EvidenceSearchRequestV1.hints` (default `false`) enables
   closed-enum `SearchResult.hints` with zero record content.
+- **Streaming logical export container (`fathomdb.logical-export/v2`, `0.8.34` Slice 30):**
+  Flat directory or strict POSIX USTAR `.tar` archive (`manifest.json` first, `<= 1 MiB`,
+  `#[serde(deny_unknown_fields)]`, 155-byte USTAR `prefix` zeroed/rejected, regular-file
+  typeflags `'0'`/`'\0'` only, strict octal sizes `<= 8 GiB - 1`, verified 512-byte zero
+  padding and 1024-byte EOF with zero trailing bytes). Declares SHA-256, `byte_len`, and
+  `row_count` for all 12 `DurableAuthority` NDJSON files, `non_canonical_terminal_cursors.ndjson`,
+  and mandatory `dependency_closures.ndjson`, plus opt-in `--include-audit` (`actuation_receipts.ndjson`,
+  `actuation_receipt_source_refs.ndjson`) and opt-in `--include-vectors` (packed little-endian
+  uncentered `vectors.f32.bin`, `vector_rows.ndjson`, `vector_spans.ndjson`, and content-free
+  `embed_probe.ndjson`; strictly omits `embedding_bin` and `mean_vec`).

@@ -61,7 +61,7 @@ byte-frozen `tests/no_recovery_surface.rs`):
    `verify_embedder`, `check_integrity`, `pending_erasures`, `safe_export`,
    `recompute_mean`) and the operator-only report types/functions in
    `src/rust/crates/fathomdb/src/lib.rs` (originally 20 report types; currently
-   43 types + 9 functions under `#[cfg(feature = "operator")]`). Engine behavior
+   51 types + 11 functions under `#[cfg(feature = "operator")]`). Engine behavior
    is byte-identical with `operator` enabled.
 
 ## 2. Rust-specific types, traits & stability

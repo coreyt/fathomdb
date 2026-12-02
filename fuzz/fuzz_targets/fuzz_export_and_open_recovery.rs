@@ -6,8 +6,8 @@ use std::sync::{Mutex, OnceLock};
 
 use arbitrary::Unstructured;
 use fathomdb_engine::{
-    decode_logical_export_v1, restore_logical_archive_v1, EmbedderChoice, Engine,
-    LOGICAL_EXPORT_FORMAT_V1,
+    decode_logical_export_v1, restore_logical_archive_v1, verify_ustar_archive_bytes,
+    EmbedderChoice, Engine, LOGICAL_EXPORT_FORMAT_V1,
 };
 use libfuzzer_sys::fuzz_target;
 use rusqlite::Connection;
@@ -58,6 +58,8 @@ fuzz_target!(|data: &[u8]| {
     if data.is_empty() {
         return;
     }
+
+    let _ = verify_ustar_archive_bytes(data);
 
     let mut u = Unstructured::new(data);
     let mode = u.int_in_range(0..=3).unwrap_or(0);

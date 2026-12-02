@@ -391,6 +391,16 @@ pub use logical_export::{
     LogicalExportVectorRowV1, LogicalExportVectorsV1, LOGICAL_EXPORT_FORMAT_V1,
     LOGICAL_EXPORT_MAX_BYTES, LOGICAL_EXPORT_MAX_VECTOR_DIM,
 };
+#[cfg(any(test, feature = "test-hooks", feature = "operator"))]
+mod logical_export_v2;
+#[cfg(any(test, feature = "test-hooks", feature = "operator"))]
+pub use logical_export_v2::{
+    decode_manifest_v2, export_logical_archive_v2, import_logical_archive_v2,
+    verify_ustar_archive_bytes, ImportAutoVacuum, LogicalExportContainerKind, LogicalExportV2Error,
+    LogicalExportV2ErrorCode, LogicalExportV2Options, LogicalExportV2Report,
+    LogicalImportV2Options, LogicalImportV2Report, ManifestEmbedderIdentityV2, ManifestFileEntryV2,
+    ManifestV2, LOGICAL_EXPORT_FORMAT_V2,
+};
 pub use properties::{
     OperationalCollectionInfo, ProjectionTarget, PropertyComparisonOp, PropertyEntityClass,
     PropertyMap, PropertyPredicate, PropertyValue,

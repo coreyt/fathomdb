@@ -1,7 +1,7 @@
 ---
 title: Schema Management and Data Migration Architecture
-status: PROPOSED
-date: 2026-11-29
+status: ACTIVE
+date: 2026-12-01
 target_release: 0.8.34
 owner: dev/design/schema-management/design.md
 desc: Engineering design note defining how FathomDB manages on-disk SQLite schemas, multi-version offline migrations, derived-index evolution, migration auditability, golden fixtures, and streaming logical export/import reshapes from Schema 37 into 1.0+ (remediated after gemini-4-carbon-medium adversarial review).
@@ -9,7 +9,7 @@ desc: Engineering design note defining how FathomDB manages on-disk SQLite schem
 
 # Schema Management and Data Migration Architecture
 
-**Status:** `PROPOSED` design specification for `0.8.34`, remediated against the `gemini-4-carbon-medium` adversarial review (`dev/notes/production-readiness/schema-management-review-carbon-medium.md`). Promotes to `ACTIVE` / `"class": "maintained"` in `dev/design/document-lifecycle.json` and `dev/design/current-owner-authority.json` once `0.8.34` Slice 0 ratifies the partial-supersession ADR (`supersedes_in_part: ADR-0.8.26`) and Slice 10 lands code witnesses, establishing an explicit ownership split with `dev/design/migrations.md` (historical `0.6.0` open-report/event contract) and `dev/design/recovery.md`.
+**Status:** `ACTIVE` design specification for `0.8.34` (promoted to `"class": "maintained"` in `dev/design/document-lifecycle.json` and `dev/design/current-owner-authority.json` upon landing Slice 10 ADR `#104`, Slice 20 `MigrationChainRunner` + Schema 40, and Slice 30 streaming `fathomdb.logical-export/v2`), establishing an explicit ownership split with `dev/design/migrations.md` (historical `0.6.0` open-report/event contract) and `dev/design/recovery.md`.
 
 **Traces To:** [Schema and Data Migration Requirements and Acceptance Criteria](requirements-and-acceptance.md) (`SM-REQ-01`..`SM-REQ-12`, `SM-AC-01`..`SM-AC-15`), `dev/design/migrations.md`, `dev/adr/ADR-0.8.31-cli-pypi-wheel-and-37-to-38-upgrade.md`, `dev/adr/ADR-0.8.32-durability-sync-mode-and-power-loss-oracle.md`, and `dev/plans/0.8.34/plan.md`.
 

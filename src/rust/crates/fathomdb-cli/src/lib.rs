@@ -46,7 +46,12 @@ pub use cli::*;
 
 use fathomdb::{EngineError, EngineOpenError};
 
-use crate::cli::{doctor::run_doctor, migrate::run_migrate, recover::run_recover};
+use crate::cli::{
+    doctor::run_doctor,
+    export::{run_export, run_import},
+    migrate::run_migrate,
+    recover::run_recover,
+};
 
 /// Stable exit-code classes for the operator CLI.
 ///
@@ -163,6 +168,8 @@ pub fn run(cli: Cli) -> i32 {
         Command::Recover(args) => run_recover(args),
         Command::Doctor(d) => run_doctor(d.command),
         Command::Migrate(args) => run_migrate(args),
+        Command::Export(args) => run_export(args),
+        Command::Import(args) => run_import(args),
     }
 }
 

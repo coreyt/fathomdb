@@ -1,7 +1,7 @@
 ---
 title: Schema and Data Migration Requirements and Acceptance Criteria
-status: PROPOSED
-date: 2026-11-29
+status: ACTIVE
+date: 2026-12-01
 target_release: 0.8.34
 owner: dev/design/schema-management/design.md
 desc: Standing requirements (SM-REQ-01..12) and falsifiable acceptance criteria (SM-AC-01..15) for FathomDB schema management, multi-version offline migrations, and streaming logical export/import escape-hatch workflows (remediated after gemini-4-carbon-medium adversarial review).
@@ -9,7 +9,7 @@ desc: Standing requirements (SM-REQ-01..12) and falsifiable acceptance criteria 
 
 # Schema and Data Migration — Requirements and Acceptance Criteria
 
-**Status:** `PROPOSED` for `0.8.34` (promotes to `ACTIVE` / `"class": "maintained"` in `dev/design/document-lifecycle.json` and `dev/design/current-owner-authority.json` once `0.8.34` Slice 0 ratifies the partial-supersession ADR and Slice 10 lands implementation witnesses).
+**Status:** `ACTIVE` for `0.8.34` (promoted to `"class": "maintained"` in `dev/design/document-lifecycle.json` and `dev/design/current-owner-authority.json` upon landing Slice 10 ADR `#104`, Slice 20 `MigrationChainRunner` + Schema 40, and Slice 30 streaming `fathomdb.logical-export/v2`).
 
 **Scope:** Governs FathomDB's standing schema evolution, multi-version offline upgrade (`fathomdb migrate`), derived-projection evolution, and streaming logical export/import escape-hatch (`fathomdb export` / `fathomdb import`, `fathomdb.logical-export/v2`) from `SCHEMA_VERSION = 37` (`0.8.30`) through `SCHEMA_VERSION = 39` (`0.8.32`/`0.8.33`) and forward into `1.0+`.
 

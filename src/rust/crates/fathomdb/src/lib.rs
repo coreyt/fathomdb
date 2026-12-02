@@ -241,14 +241,17 @@ pub use fathomdb_engine::{ScopePolicy, ScopePolicyError, MAX_READ_SCOPES, MAX_SC
 //     the same posture as `dump-mutations` (Slice 34).
 #[cfg(feature = "operator")]
 pub use fathomdb_engine::{
-    inspect_data_plane_integrity, migrate_37_to_38, migrate_38_to_39, migrate_to_current,
-    plan_migration_chain, read_migration_history, recover_complete_erasures, recover_truncate_wal,
+    export_logical_archive_v2, import_logical_archive_v2, inspect_data_plane_integrity,
+    migrate_37_to_38, migrate_38_to_39, migrate_to_current, plan_migration_chain,
+    read_migration_history, recover_complete_erasures, recover_truncate_wal,
     restore_migration_backup, CheckIntegrityOpts, CompleteErasuresReport,
     DataPlaneIntegrityBoundaryV1, DataPlaneIntegrityCheckCountV1, DataPlaneIntegrityCheckV1,
     DataPlaneIntegrityErrorReasonV1, DataPlaneIntegrityErrorV1, DataPlaneIntegrityFindingCodeV1,
     DataPlaneIntegrityFindingV1, DataPlaneIntegrityRequestV1, DataPlaneIntegrityResultV1,
     DataPlaneIntegritySeverityV1, DumpProfileReport, DumpRowCountsReport, DumpSchemaReport,
-    ExciseRecordReport, Finding, IntegrityReport, MeanRecomputeReport, MigrateError,
+    ExciseRecordReport, Finding, ImportAutoVacuum, IntegrityReport, LogicalExportContainerKind,
+    LogicalExportV2Error, LogicalExportV2ErrorCode, LogicalExportV2Options, LogicalExportV2Report,
+    LogicalImportV2Options, LogicalImportV2Report, MeanRecomputeReport, MigrateError,
     MigrateErrorCode, MigratePlanReport, MigratePlanStep, MigratePreflightReport, MigrateReport,
     MigrateStepRecord, MigrationHistoryRow, OrphanProvenanceReport, OrphanProvenanceSource,
     PendingErasure, RebuildKind, RebuildReport, RestoreBackupReport, SafeExportArtifact,
@@ -310,6 +313,20 @@ pub use fathomdb_engine::{
 /// ```compile_fail
 /// fn _no_migrate_to_current(path: std::path::PathBuf, backup_dir: std::path::PathBuf) {
 ///     let _ = fathomdb::migrate_to_current(path, backup_dir, false);
+/// }
+/// ```
+///
+/// The streaming logical export v2 helper does not resolve on the default facade:
+/// ```compile_fail
+/// fn _no_export_v2(db: std::path::PathBuf, out: std::path::PathBuf) {
+///     let _ = fathomdb::export_logical_archive_v2(db, out, Default::default());
+/// }
+/// ```
+///
+/// The streaming logical import v2 helper does not resolve on the default facade:
+/// ```compile_fail
+/// fn _no_import_v2(inp: std::path::PathBuf, db: std::path::PathBuf) {
+///     let _ = fathomdb::import_logical_archive_v2(inp, db, Default::default());
 /// }
 /// ```
 #[cfg(not(feature = "operator"))]

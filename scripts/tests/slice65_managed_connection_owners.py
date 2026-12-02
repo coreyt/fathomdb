@@ -61,6 +61,10 @@ EXPECTED_RAW_OPENS = Counter({
     ("migration_runner.rs", "run_stage2_readonly_preflights", "open_with_flags", "immutable_uri(canonical_path)," + RO_FLAGS): 1,
     ("migration_runner.rs", "run_stage2_readonly_preflights", "open_with_flags", "read_only_sqlite_uri(canonical_path)," + RO_FLAGS): 1,
     ("migration_runner.rs", "open_hardened_rw_connection", "open_with_flags", "sqlite_uri(canonical_path,\"mode=rw\"),rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE|rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX|rusqlite::OpenFlags::SQLITE_OPEN_URI,"): 1,
+    # 0.8.34 Slice 30 streaming logical export/import v2 (read-only export snapshot + exclusive-locked staged import target).
+    ("logical_export_v2.rs", "export_under_lock", "open_with_flags", "read_only_sqlite_uri(canonical_db)," + RO_FLAGS): 1,
+    ("logical_export_v2.rs", "export_under_lock", "open_with_flags", "immutable_uri(canonical_db)," + RO_FLAGS): 1,
+    ("logical_export_v2.rs", "build_and_verify_staged_db", "open_with_flags", "sqlite_uri(part_path,\"mode=rw\"),rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE|rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX|rusqlite::OpenFlags::SQLITE_OPEN_URI,"): 1,
 })
 
 

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 
 /// Top-level CLI invocation.
 #[derive(Debug, Parser)]
@@ -12,9 +12,10 @@ pub struct Cli {
 
 /// Root command verbs.
 ///
-/// Three roots per `dev/interfaces/cli.md` § Roots: `recover` for lossy
-/// operator workflows, `doctor` for diagnostics, and `migrate` for explicit
-/// offline Schema 37..=39 -> 40 upgrades.
+/// Five roots per `dev/interfaces/cli.md` § Roots: `recover` for lossy
+/// operator workflows, `doctor` for diagnostics, `migrate` for explicit
+/// offline Schema 37..=39 -> 40 upgrades, and `export`/`import` for streaming
+/// `fathomdb.logical-export/v2` containers.
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Run a lossy / non-bit-preserving recovery workflow.
@@ -23,6 +24,66 @@ pub enum Command {
     Doctor(DoctorArgs),
     /// Upgrade a quiescent Schema-37..=39 database offline to Schema 40.
     Migrate(MigrateArgs),
+    /// Export a quiescent Schema-40 database to a streaming `fathomdb.logical-export/v2` container.
+    Export(ExportArgs),
+    /// Import a `fathomdb.logical-export/v2` container into a fresh Schema-40 database.
+    Import(ImportArgs),
+}
+
+/// Target `PRAGMA auto_vacuum` mode for `fathomdb import`.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
+pub enum AutoVacuumArg {
+    /// `PRAGMA auto_vacuum = INCREMENTAL` (default).
+    #[default]
+    Incremental,
+    /// `PRAGMA auto_vacuum = NONE`.
+    None,
+}
+
+/// Argument set for `fathomdb export --out <DIR_OR_TAR> [--include-vectors] [--include-audit] [--json] <DB_PATH>`.
+#[derive(Debug, Args)]
+pub struct ExportArgs {
+    /// Destination directory or `.tar` archive path (must not already exist).
+    #[arg(long, value_name = "DIR_OR_TAR")]
+    pub out: PathBuf,
+
+    /// Export uncentered `vectors.f32.bin`, row/span metadata, and content-free `_fathomdb_embed_probe` rows.
+    #[arg(long = "include-vectors")]
+    pub include_vectors: bool,
+
+    /// Export opt-in actuation audit tables (`_fathomdb_actuation_receipts` and source refs).
+    #[arg(long = "include-audit")]
+    pub include_audit: bool,
+
+    /// Emit machine-readable JSON output.
+    #[arg(long)]
+    pub json: bool,
+
+    /// Path to the quiescent Schema-40 database file to export.
+    pub db_path: PathBuf,
+}
+
+/// Argument set for `fathomdb import --in <DIR_OR_TAR> [--reuse-vectors] [--auto-vacuum incremental|none] [--json] <NEW_DB_PATH>`.
+#[derive(Debug, Args)]
+pub struct ImportArgs {
+    /// Source directory or `.tar` archive path (`fathomdb.logical-export/v2`).
+    #[arg(long = "in", value_name = "DIR_OR_TAR")]
+    pub input: PathBuf,
+
+    /// Reuse exported uncentered vectors instead of scheduling re-embedding on next open.
+    #[arg(long = "reuse-vectors")]
+    pub reuse_vectors: bool,
+
+    /// Target `PRAGMA auto_vacuum` mode (`incremental` or `none`).
+    #[arg(long = "auto-vacuum", value_enum, default_value_t = AutoVacuumArg::Incremental)]
+    pub auto_vacuum: AutoVacuumArg,
+
+    /// Emit machine-readable JSON output.
+    #[arg(long)]
+    pub json: bool,
+
+    /// Destination path for the fresh Schema-40 database (must not already exist).
+    pub new_db_path: PathBuf,
 }
 
 /// Argument set for the `migrate` root command (`37..=39 -> 40` chained offline upgrade).
