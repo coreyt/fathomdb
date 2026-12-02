@@ -6,7 +6,7 @@ The [master plan](../0.8.34/plan.md), [scope](../0.8.34/scope.md), and [Slice 9 
 
 ## Current state
 
-<!-- BEGIN GENERATED release-state:0.8.34:status-current-state -->**Next is Slice 50 (QUALIFICATION-MATRIX), NOT_STARTED.** Completed on local `dev/0.8.34` per release state: 10 (`5b8e9d338`) · 20 (`e0b7a88e1`) · 30 (`4945e462a`) · 40 (`cd840f034`) — state-owned, not an `origin/main` claim.<!-- END GENERATED release-state:0.8.34:status-current-state -->
+<!-- BEGIN GENERATED release-state:0.8.34:status-current-state -->**Next is Slice 60 (DOCS-AND-PUBLICATION), NOT_STARTED.** Completed on local `dev/0.8.34` per release state: 10 (`5b8e9d338`) · 20 (`e0b7a88e1`) · 30 (`4945e462a`) · 40 (`cd840f034`) · 50 (`f0547d5d2`) — state-owned, not an `origin/main` claim.<!-- END GENERATED release-state:0.8.34:status-current-state -->
 
 - **Phase A Prework Audits (`Slices 0–9`) — COMPLETE (`f1aa7dec6`, HITL Gate 1 & Gate 2 approved `2026-11-30`):**
   - Cut `dev/0.8.34` worktree at `/mnt/data/worktrees/fathomdb-0.8.34` from `origin/main` (`b454b9534`).
@@ -36,4 +36,4 @@ The [master plan](../0.8.34/plan.md), [scope](../0.8.34/scope.md), and [Slice 9 
 
 ## Next action
 
-<!-- BEGIN GENERATED release-state:0.8.34:status-next-action -->**Commission Slice 50 (QUALIFICATION-MATRIX)** — QEMU/KVM dm-flakey mid-migrate power-loss cut, packaged CLI wheel smoke (SM-AC-14), and Postgres exit / multi-DB combine recipes. **Remaining ladder:** 50 → 60.<!-- END GENERATED release-state:0.8.34:status-next-action -->
+<!-- BEGIN GENERATED release-state:0.8.34:status-next-action -->**Commission Slice 60 (DOCS-AND-PUBLICATION)** — Targeted 0.8.34 public docs lockstep, full-workspace qualification, and separately HITL-gated publication. **Remaining ladder:** 60.<!-- END GENERATED release-state:0.8.34:status-next-action -->

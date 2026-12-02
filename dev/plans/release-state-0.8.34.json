@@ -85,8 +85,8 @@
         30,
         40
       ],
-      "status": "NOT_STARTED",
-      "sha": null,
+      "status": "LANDED",
+      "sha": "f0547d5d2",
       "design_refs": [
         "dev/design/schema-management/requirements-and-acceptance.md",
         "dev/design/schema-management/design.md",
@@ -116,13 +116,13 @@
     10,
     20,
     30,
-    40
+    40,
+    50
   ],
   "remaining_ladder": [
-    50,
     60
   ],
-  "next_slice": 50,
+  "next_slice": 60,
   "decisions": {
     "ruled": [
       {
