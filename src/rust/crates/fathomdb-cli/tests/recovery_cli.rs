@@ -547,8 +547,15 @@ fn t_058_recover_truncate_wal_refused_without_accept_data_loss() {
 #[test]
 fn t_026_safe_export_covers_wal_only_commits() {
     let (dir, db) = seeded_db();
-    // Write a new node while keeping WAL un-checkpointed (open -> write -> close creates clean commit;
-    // safe-export runs VACUUM INTO which folds WAL frames into the standalone snapshot).
+    // Hold an open SQLite read transaction so WAL frames written by the engine
+    // remain un-checkpointed in `<db>-wal` when `doctor safe-export` runs.
+    let wal_pinner =
+        rusqlite::Connection::open_with_flags(&db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .expect("open wal pinner");
+    wal_pinner.execute_batch("BEGIN DEFERRED;").expect("begin pin");
+    let _pre_count: i64 =
+        wal_pinner.query_row("SELECT COUNT(*) FROM canonical_nodes", [], |r| r.get(0)).unwrap();
+
     {
         let engine = fathomdb::Engine::open(&db).expect("open").engine;
         engine
@@ -566,6 +573,11 @@ fn t_026_safe_export_covers_wal_only_commits() {
             .expect("write");
         engine.close().expect("close");
     }
+
+    let wal_path = PathBuf::from(format!("{}-wal", db.display()));
+    let wal_len = fs::metadata(&wal_path).map(|m| m.len()).unwrap_or(0);
+    assert!(wal_len > 0, "precondition: -wal must contain un-checkpointed frames (len={wal_len})");
+
     let out = dir.path().join("wal-export.sqlite");
     let manifest = dir.path().join("wal-export.manifest.json");
     let output = fathomdb()
@@ -580,10 +592,11 @@ fn t_026_safe_export_covers_wal_only_commits() {
         .output()
         .expect("spawn");
     assert_eq!(output.status.code(), Some(exit_code::OK));
+    drop(wal_pinner);
 
     let opened = fathomdb::Engine::open(&out).expect("open exported snapshot").engine;
     let res = opened.search_text_only("wal-only-commit-marker-ac026").expect("search");
-    assert!(!res.results.is_empty(), "safe-export must include committed WAL rows");
+    assert!(!res.results.is_empty(), "safe-export must include un-checkpointed WAL rows");
     opened.close().expect("close");
 }
 
@@ -616,10 +629,33 @@ fn t_027a_recovery_preserves_canonical_rows() {
 #[test]
 fn t_027b_recovery_preserves_fts_query_result_equality() {
     let (dir, db) = seeded_db();
+    {
+        let engine = fathomdb::Engine::open(&db).expect("open").engine;
+        for (id, body) in [
+            ("fts-1", "fts-equality-marker alpha primary"),
+            ("fts-2", "fts-equality-marker beta secondary"),
+            ("fts-3", "fts-equality-marker gamma tertiary"),
+        ] {
+            engine
+                .write(&[fathomdb::PreparedWrite::Node {
+                    kind: "note".into(),
+                    body: body.into(),
+                    source_id: fathomdb::SourceId::new("src-fts-027b").unwrap(),
+                    logical_id: Some(id.into()),
+                    state: fathomdb::InitialState::Active,
+                    reason: None,
+                    valid_from: None,
+                    valid_until: None,
+                    properties: None,
+                }])
+                .expect("write");
+        }
+        engine.close().expect("close");
+    }
     let before_ids: Vec<String> = {
         let engine = fathomdb::Engine::open(&db).expect("open").engine;
         let ids = engine
-            .search_text_only("seeded")
+            .search_text_only("fts-equality-marker")
             .expect("search")
             .results
             .into_iter()
@@ -628,6 +664,7 @@ fn t_027b_recovery_preserves_fts_query_result_equality() {
         engine.close().expect("close");
         ids
     };
+    assert_eq!(before_ids.len(), 3, "precondition: must have 3 FTS matches before recovery");
     let rec = fathomdb()
         .args(["recover", "--rebuild-projections", "--accept-data-loss", db.to_str().unwrap()])
         .output()
@@ -636,7 +673,7 @@ fn t_027b_recovery_preserves_fts_query_result_equality() {
     let after_ids: Vec<String> = {
         let engine = fathomdb::Engine::open(&db).expect("open").engine;
         let ids = engine
-            .search_text_only("seeded")
+            .search_text_only("fts-equality-marker")
             .expect("search")
             .results
             .into_iter()
@@ -669,21 +706,67 @@ fn t_027c_recovery_preserves_vector_profile_metadata_bit_equal() {
 
 #[test]
 fn t_027d_recovery_preserves_vector_top_k_rank_correlation() {
-    let (dir, db) = seeded_db();
+    use std::sync::Arc;
+
+    use fathomdb_embedder_api::{Embedder, EmbedderError, EmbedderIdentity, Vector};
+    use fathomdb_engine::{
+        Engine as TestEngine, InitialState as TestInitialState, PreparedWrite as TestPreparedWrite,
+        SourceId as TestSourceId, TestEmbedderChoice,
+    };
+
+    #[derive(Clone, Debug)]
+    struct RankTestEmbedder;
+
+    impl Embedder for RankTestEmbedder {
+        fn identity(&self) -> EmbedderIdentity {
+            EmbedderIdentity::new("fathomdb-bge-small-en-v1.5", "rank-test-v1", 8)
+        }
+
+        fn embed(&self, input: &str) -> Result<Vector, EmbedderError> {
+            // Deterministic unit vectors with distinct cosine similarity to
+            // the query "semanticprobe" so top-k vector ordering is strict.
+            let raw = if input.contains("gamma") {
+                [1.0_f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+            } else if input.contains("epsilon") {
+                [0.8_f32, 0.6, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+            } else if input.contains("zeta") {
+                [0.6_f32, 0.0, 0.8, 0.0, 0.0, 0.0, 0.0, 0.0]
+            } else {
+                // Query "semanticprobe" has zero lexical overlap with the node
+                // bodies so ranking is 100% vector-driven: gamma (1.0),
+                // epsilon (0.8), zeta (0.6).
+                [1.0_f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+            };
+            Ok(raw.to_vec())
+        }
+    }
+
+    let dir = TempDir::new().expect("tempdir");
+    let db = dir.path().join("recovery-rank.sqlite");
+    let open_rank_engine = |path: &std::path::Path| -> TestEngine {
+        TestEngine::open_with_test_choice_for_test(
+            path,
+            TestEmbedderChoice::Caller(Arc::new(RankTestEmbedder)),
+        )
+        .expect("open with deterministic vector embedder")
+        .engine
+    };
+
     {
-        let engine = fathomdb::Engine::open(&db).expect("open").engine;
+        let engine = open_rank_engine(&db);
+        engine.configure_vector_kind_for_test("note").expect("configure vector kind");
         for (id, body) in [
-            ("rank-1", "alpha beta gamma delta"),
-            ("rank-2", "alpha beta epsilon"),
-            ("rank-3", "alpha zeta"),
+            ("rank-1", "document gamma"),
+            ("rank-2", "document epsilon"),
+            ("rank-3", "document zeta"),
         ] {
             engine
-                .write(&[fathomdb::PreparedWrite::Node {
+                .write(&[TestPreparedWrite::Node {
                     kind: "note".into(),
                     body: body.into(),
-                    source_id: fathomdb::SourceId::new("src-rank").unwrap(),
+                    source_id: TestSourceId::new("src-rank").unwrap(),
                     logical_id: Some(id.into()),
-                    state: fathomdb::InitialState::Active,
+                    state: TestInitialState::Active,
                     reason: None,
                     valid_from: None,
                     valid_until: None,
@@ -691,13 +774,26 @@ fn t_027d_recovery_preserves_vector_top_k_rank_correlation() {
                 }])
                 .expect("write");
         }
+        engine.drain(15_000).expect("drain initial vectors");
         engine.close().expect("close");
     }
+
+    let vec_count = |path: &std::path::Path| -> i64 {
+        let conn = rusqlite::Connection::open(path).expect("open sqlite");
+        conn.query_row("SELECT COUNT(*) FROM vector_default", [], |r| r.get(0))
+            .expect("count vector_default")
+    };
+    assert_eq!(
+        vec_count(&db),
+        3,
+        "precondition: vector_default must hold 3 vectors before recovery"
+    );
+
     let before: Vec<String> = {
-        let engine = fathomdb::Engine::open(&db).expect("open").engine;
+        let engine = open_rank_engine(&db);
         let ids = engine
-            .search_text_only("alpha beta")
-            .expect("search")
+            .search("semanticprobe")
+            .expect("vector search before")
             .results
             .into_iter()
             .map(|h| h.id.value)
@@ -705,16 +801,24 @@ fn t_027d_recovery_preserves_vector_top_k_rank_correlation() {
         engine.close().expect("close");
         ids
     };
+    assert_eq!(
+        before,
+        vec!["rank-1".to_string(), "rank-2".to_string(), "rank-3".to_string()],
+        "precondition: must produce strict 3-item vector top-k ordering before recovery"
+    );
+
     let rec = fathomdb()
         .args(["recover", "--rebuild-projections", "--accept-data-loss", db.to_str().unwrap()])
         .output()
         .expect("recover");
     assert_eq!(rec.status.code(), Some(exit_code::RECOVERY_ACCEPTED_LOSS));
+
     let after: Vec<String> = {
-        let engine = fathomdb::Engine::open(&db).expect("open").engine;
+        let engine = open_rank_engine(&db);
+        engine.drain(15_000).expect("drain rebuilt vectors");
         let ids = engine
-            .search_text_only("alpha beta")
-            .expect("search")
+            .search("semanticprobe")
+            .expect("vector search after")
             .results
             .into_iter()
             .map(|h| h.id.value)
@@ -722,8 +826,8 @@ fn t_027d_recovery_preserves_vector_top_k_rank_correlation() {
         engine.close().expect("close");
         ids
     };
-    assert_eq!(before, after);
-    assert!(!after.is_empty());
+    assert_eq!(vec_count(&db), 3, "vector_default must be repopulated to 3 vectors after recovery");
+    assert_eq!(before, after, "vector top-k ranking must be identical after projection rebuild");
     drop(dir);
 }
 

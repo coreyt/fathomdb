@@ -386,6 +386,17 @@ fn check_body_fts_physical_to_canonical(
     let mut after_rowid = start_rowid;
     let mut has_rowid = start_has_rowid;
     let mut max_cursor: Option<i64> = start_max_cursor;
+    let mut prev_cursor: Option<i64> = if has_rowid {
+        connection
+            .prepare_cached(&format!("SELECT write_cursor FROM {table_name} WHERE rowid = ?1"))
+            .map_err(|_| EngineError::Storage)?
+            .query_row([after_rowid], |row| Ok(integer_value(row, 0)))
+            .optional()
+            .map_err(|_| EngineError::Storage)?
+            .flatten()
+    } else {
+        None
+    };
     let scan_ge_sql = format!(
         "SELECT rowid, write_cursor, body, kind FROM {table_name} \
          WHERE rowid >= ?1 ORDER BY rowid LIMIT 1"
@@ -394,9 +405,8 @@ fn check_body_fts_physical_to_canonical(
         "SELECT rowid, write_cursor, body, kind FROM {table_name} \
          WHERE rowid > ?1 ORDER BY rowid LIMIT 1"
     );
-    let dup_check_sql = format!(
-        "SELECT EXISTS(SELECT 1 FROM {table_name} WHERE write_cursor = ?1 AND rowid != ?2)"
-    );
+    let dup_check_sql =
+        format!("SELECT EXISTS(SELECT 1 FROM {table_name} WHERE write_cursor = ?1 AND rowid < ?2)");
     loop {
         let scan_sql = if has_rowid { &scan_gt_sql } else { &scan_ge_sql };
         let next_row: Option<(Option<i64>, Option<i64>, Option<String>, Option<String>)> =
@@ -451,17 +461,20 @@ fn check_body_fts_physical_to_canonical(
             RetentionPurpose::Body,
         )?;
         let out_of_order = max_cursor.is_some_and(|m| cursor <= m);
+        let is_adjacent_dup = prev_cursor == Some(cursor);
         max_cursor = Some(max_cursor.map_or(cursor, |m| m.max(cursor)));
+        prev_cursor = Some(cursor);
         if retention == OwnerRetention::RequiredMembership {
-            // Phase 1 already verified body/kind equality and adjacent uniqueness.
-            // If `cursor` is <= running `max_cursor`, check for any non-adjacent duplicate.
-            if out_of_order {
-                let has_dup: bool = connection
+            // Phase 1 (`find_body_fts_rows`) already verified body/kind equality and
+            // adjacent duplicate rows. Report ONLY non-adjacent out-of-order duplicates
+            // here so adjacent duplicates are never double-reported (2x).
+            if out_of_order && !is_adjacent_dup {
+                let has_earlier_dup: bool = connection
                     .prepare_cached(&dup_check_sql)
                     .map_err(|_| EngineError::Storage)?
                     .query_row(rusqlite::params![cursor, rowid], |r| r.get::<_, bool>(0))
                     .map_err(|_| EngineError::Storage)?;
-                if has_dup {
+                if has_earlier_dup {
                     let mut item = finding(
                         DataPlaneIntegrityFindingCodeV1::SearchProjectionIdentityMismatch,
                         DataPlaneIntegritySeverityV1::Error,
@@ -1519,6 +1532,7 @@ fn run_active_searchable_orphans(
             effective_at_epoch_s,
             resume_li(13, FIRST_SQLITE_ROWID),
             resume_pos.is_some_and(|p| p.sp == 13 && p.si > 0),
+            None,
             max_findings,
             budget,
             findings,
@@ -1527,6 +1541,9 @@ fn run_active_searchable_orphans(
 
     // sp = 14: property_search_index physical -> canonical orphan scan
     if start_sp <= 14 {
+        let resumed_max = resume_pos
+            .filter(|p| p.sp == 14 && p.si > 0 && p.li2 != FIRST_SQLITE_ROWID)
+            .map(|p| p.li2);
         scan_attribute_physical_orphans(
             connection,
             ci,
@@ -1536,6 +1553,7 @@ fn run_active_searchable_orphans(
             effective_at_epoch_s,
             resume_li(14, FIRST_SQLITE_ROWID),
             resume_pos.is_some_and(|p| p.sp == 14 && p.si > 0),
+            resumed_max,
             max_findings,
             budget,
             findings,
@@ -1756,25 +1774,24 @@ fn canonical_owner_expects_property_value(
             .is_some())
         }
         crate::PropertyEntityClass::Edge => {
-            let row: Option<(Option<i64>, Option<i64>, Option<crate::PropertyMap>)> = connection
+            let row: Option<(Option<i64>, Option<crate::PropertyMap>)> = connection
                 .prepare_cached(
-                    "SELECT superseded_at, t_invalid, properties \
+                    "SELECT superseded_at, properties \
                      FROM canonical_edges WHERE write_cursor=?1",
                 )
                 .map_err(|_| EngineError::Storage)?
                 .query_row([cursor], |r| {
                     Ok((
                         r.get::<_, Option<i64>>(0)?,
-                        r.get::<_, Option<i64>>(1)?,
-                        crate::properties::decode_properties_row_col(r, 2)?,
+                        crate::properties::decode_properties_row_col(r, 1)?,
                     ))
                 })
                 .optional()
                 .map_err(|_| EngineError::Storage)?;
-            let Some((sup, t_inv, props)) = row else {
+            let Some((sup, props)) = row else {
                 return Ok(false);
             };
-            if sup.is_some() || t_inv.is_some_and(|t| t <= effective_at_epoch_s) {
+            if sup.is_some() {
                 return Ok(false);
             }
             Ok(props.as_ref().and_then(|m| m.get(attr_name)).is_some())
@@ -1792,12 +1809,14 @@ fn scan_attribute_physical_orphans(
     effective_at_epoch_s: i64,
     start_rowid: i64,
     start_has_rowid: bool,
+    start_max_cursor: Option<i64>,
     max_findings: u32,
     budget: &mut StepBudget,
     findings: &mut Vec<DataPlaneIntegrityFindingV1>,
 ) -> Result<(), StepAbort> {
     let mut after_rowid = start_rowid;
     let mut has_rowid = start_has_rowid;
+    let mut max_cursor: Option<i64> = start_max_cursor;
     let scan_ge_sql = format!(
         "SELECT rowid, write_cursor, attr_name FROM {table_name} \
          WHERE rowid >= ?1 ORDER BY rowid LIMIT 1"
@@ -1807,6 +1826,17 @@ fn scan_attribute_physical_orphans(
          WHERE rowid > ?1 ORDER BY rowid LIMIT 1"
     );
     let is_fts = table_name == "property_search_index";
+    let mut prev_cursor: Option<i64> = if is_fts && has_rowid {
+        connection
+            .prepare_cached("SELECT write_cursor FROM property_search_index WHERE rowid = ?1")
+            .map_err(|_| EngineError::Storage)?
+            .query_row([after_rowid], |row| Ok(integer_value(row, 0)))
+            .optional()
+            .map_err(|_| EngineError::Storage)?
+            .flatten()
+    } else {
+        None
+    };
     loop {
         let scan_sql = if has_rowid { &scan_gt_sql } else { &scan_ge_sql };
         let next_row: Option<(Option<i64>, Option<i64>, Option<String>)> = connection
@@ -1824,6 +1854,7 @@ fn scan_attribute_physical_orphans(
             ci,
             sp,
             li: after_rowid,
+            li2: max_cursor.unwrap_or(FIRST_SQLITE_ROWID),
             si: u32::from(has_rowid),
             ..CursorPosition::default()
         })?;
@@ -1901,9 +1932,37 @@ fn scan_attribute_physical_orphans(
             }
             _ => false,
         };
+        let out_of_order = is_fts && max_cursor.is_some_and(|m| cursor <= m);
+        let is_adjacent_same_cursor = is_fts && prev_cursor == Some(cursor);
+        if is_fts {
+            max_cursor = Some(max_cursor.map_or(cursor, |m| m.max(cursor)));
+            prev_cursor = Some(cursor);
+        }
         if expected {
-            // Active canonical owner expects `(cursor, attr_name)`; any value
-            // mismatch or duplicate was already reported in sp = 11.
+            // Active canonical owner expects `(cursor, attr_name)`. Adjacent
+            // duplicates were already checked in `sp = 11`; check non-adjacent
+            // out-of-order `property_search_index` duplicates here (zero cost on
+            // ordered clean stores).
+            if out_of_order && !is_adjacent_same_cursor {
+                let has_earlier_dup: bool = connection
+                    .prepare_cached(
+                        "SELECT EXISTS(SELECT 1 FROM property_search_index \
+                         WHERE write_cursor=?1 AND attr_name=?2 AND rowid < ?3)",
+                    )
+                    .map_err(|_| EngineError::Storage)?
+                    .query_row(rusqlite::params![cursor, &attr_name, rowid], |r| r.get(0))
+                    .map_err(|_| EngineError::Storage)?;
+                if has_earlier_dup {
+                    let mut item = finding(
+                        DataPlaneIntegrityFindingCodeV1::SearchProjectionIdentityMismatch,
+                        DataPlaneIntegritySeverityV1::Error,
+                    );
+                    item.write_cursor = u64::try_from(cursor).ok();
+                    let revision = revision_for_owner(connection, "node", cursor)?;
+                    item.artifact_revision_ids = revision.into_iter().collect();
+                    push_step_finding(findings, item, max_findings)?;
+                }
+            }
             continue;
         }
         let owner_exists: bool = connection
@@ -2331,65 +2390,107 @@ fn run_edge_endpoint_integrity(
 ) -> Result<u32, StepAbort> {
     let start = budget.checked;
     let mut after_cursor = resume_pos.map_or(0_i64, |p| p.li);
-    let mut active_scopes_cache: Option<Vec<String>> = None;
+    let mut resume_si = resume_pos.map_or(0u32, |p| p.si);
+    let mut resume_scope =
+        resume_pos.and_then(|p| if p.li2 > 0 { Some(p.ls1.clone()) } else { None });
 
     loop {
-        let next_row: Option<(i64, String, String, String, Option<i64>)> = connection
-            .prepare_cached(EDGE_ENDPOINT_OWNER_QUERY)
-            .map_err(|_| EngineError::Storage)?
-            .query_row(rusqlite::params![after_cursor, 1_i64], |row| {
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, Option<i64>>(4)?,
-                ))
-            })
-            .optional()
-            .map_err(|_| EngineError::Storage)?;
+        let next_row: Option<(i64, String, String, String, Option<i64>)> = if resume_si > 0 {
+            connection
+                .prepare_cached(
+                    "SELECT write_cursor, scope, from_id, to_id, superseded_at \
+                     FROM canonical_edges WHERE write_cursor >= ?1 ORDER BY write_cursor LIMIT 1",
+                )
+                .map_err(|_| EngineError::Storage)?
+                .query_row([after_cursor], |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, Option<i64>>(4)?,
+                    ))
+                })
+                .optional()
+                .map_err(|_| EngineError::Storage)?
+        } else {
+            connection
+                .prepare_cached(EDGE_ENDPOINT_OWNER_QUERY)
+                .map_err(|_| EngineError::Storage)?
+                .query_row(rusqlite::params![after_cursor, 1_i64], |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, Option<i64>>(4)?,
+                    ))
+                })
+                .optional()
+                .map_err(|_| EngineError::Storage)?
+        };
         let Some((cursor, edge_scope, from_id, to_id, superseded_at)) = next_row else {
             break;
         };
-        budget.take(CursorPosition { ci, sp: 0, li: after_cursor, ..CursorPosition::default() })?;
+        if resume_si == 0 {
+            budget.take(CursorPosition {
+                ci,
+                sp: 0,
+                li: after_cursor,
+                si: 0,
+                ..CursorPosition::default()
+            })?;
+        }
         after_cursor = cursor;
 
         if superseded_at.is_some() {
+            resume_si = 0;
+            resume_scope = None;
             continue;
         }
         let edge_cursor = u64::try_from(cursor).map_err(|_| EngineError::Storage)?;
-        for endpoint in [from_id.as_str(), to_id.as_str()] {
+        let start_ep = resume_si.saturating_sub(1) as usize;
+        resume_si = 0;
+        for (ep_idx, endpoint) in
+            [from_id.as_str(), to_id.as_str()].into_iter().enumerate().skip(start_ep)
+        {
             if active_node_exists_in_scope(connection, &edge_scope, endpoint)? {
+                resume_scope = None;
                 continue;
             }
-            let cross_scope = if other_active_node_scope_exists(connection, &edge_scope)
+            // Keyset-stream distinct active scopes in O(1) RAM using the
+            // leading-`scope` index via `next_active_node_scope` +
+            // `active_node_exists_in_scope`, persisting `ls1 = prev_scope`
+            // across `--resume` boundaries.
+            let mut cross_scope = false;
+            let mut prev_scope = resume_scope.take();
+            if other_active_node_scope_exists(connection, &edge_scope)
                 .map_err(|_| EngineError::Storage)?
             {
-                if active_scopes_cache.is_none() {
-                    let mut scopes = Vec::new();
-                    let mut prev: Option<String> = None;
-                    while let Some(scope) = next_active_node_scope(connection, prev.as_deref())
+                while let Some(other_scope) =
+                    next_active_node_scope(connection, prev_scope.as_deref())
                         .map_err(|_| EngineError::Storage)?
-                    {
-                        prev = Some(scope.clone());
-                        scopes.push(scope);
-                    }
-                    active_scopes_cache = Some(scopes);
-                }
-                let mut found = false;
-                for other_scope in active_scopes_cache.as_deref().unwrap_or(&[]) {
-                    if other_scope == &edge_scope {
+                {
+                    if other_scope == edge_scope {
+                        prev_scope = Some(other_scope);
                         continue;
                     }
-                    if active_node_exists_in_scope(connection, other_scope, endpoint)? {
-                        found = true;
+                    budget.take(CursorPosition {
+                        ci,
+                        sp: 0,
+                        li: cursor,
+                        li2: i64::from(prev_scope.is_some()),
+                        si: (ep_idx + 1) as u32,
+                        ls1: prev_scope.clone().unwrap_or_default(),
+                        ..CursorPosition::default()
+                    })?;
+                    if active_node_exists_in_scope(connection, &other_scope, endpoint)? {
+                        cross_scope = true;
                         break;
                     }
+                    prev_scope = Some(other_scope);
                 }
-                found
-            } else {
-                false
-            };
+            }
             let (code, severity) = if cross_scope {
                 (
                     DataPlaneIntegrityFindingCodeV1::CrossScopeEdgeEndpoint,

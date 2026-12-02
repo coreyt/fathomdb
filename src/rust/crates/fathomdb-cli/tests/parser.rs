@@ -392,7 +392,7 @@ fn migrate_root_parses_backup_dir_json_and_db_path() {
 }
 
 #[test]
-fn all_eighteen_doctor_verbs_remain_parseable_alongside_migrate() {
+fn all_twenty_doctor_verbs_remain_parseable_alongside_migrate() {
     let cases: [&[&str]; 20] = [
         &["doctor", "gpu", "--json"],
         &["doctor", "platform", "--json"],

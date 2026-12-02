@@ -91,8 +91,8 @@ Python, TypeScript) and are excluded from `fathomdb-mcp` (`ADR-0.6.0-mcp-scope`)
   `symlink_metadata` preflight; verifies `PRAGMA integrity_check == "ok"` via
   `immutable=1` URI before atomically renaming `.part` -> `out_path` and writing
   the streaming `64 KiB` SHA-256 sidecar (`<out_path>.sha256`).
-  `BackupReport` carries `path`, `sha256`, `bytes`, and `schema_version`
-  (`schemaVersion` in TS).
+  `BackupReport` carries `path` (canonicalized target path), `sha256`, `bytes`,
+  and `schema_version` (`schemaVersion` in TS).
 - **`engine.compact(max_pages?) -> CompactReport`:** Reclaims up to `max_pages`
   freelist pages (default `4096`) via bounded `PRAGMA incremental_vacuum(N)` in
   `<= 256`-page chunks followed by `PRAGMA wal_checkpoint(PASSIVE)` (never full

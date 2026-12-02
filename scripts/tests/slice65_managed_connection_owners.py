@@ -68,7 +68,7 @@ EXPECTED_RAW_OPENS = Counter({
     ("logical_export_v2.rs", "build_and_verify_staged_db", "open_with_flags", "sqlite_uri(part_path,\"mode=rw\"),rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE|rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX|rusqlite::OpenFlags::SQLITE_OPEN_URI,"): 1,
     # 0.8.34 Slice 40 Day-2 ops (hot backup immutable verify, verify-export immutable verify, offline compact preflight + RW).
     ("day2_ops.rs", "verify_backup_part_integrity", "open_with_flags", "immutable_uri(part_path)," + RO_FLAGS): 1,
-    ("day2_ops.rs", "verify_export_file", "open_with_flags", "immutable_uri(&canonical)," + RO_FLAGS): 1,
+    ("day2_ops.rs", "verify_export_file", "open_with_flags", "immutable_uri(&sqlite_probe_path)," + RO_FLAGS): 1,
     ("day2_ops.rs", "compact_offline", "open_with_flags", "read_only_sqlite_uri(&canonical_path)," + RO_FLAGS): 1,
     ("day2_ops.rs", "compact_offline", "open_with_flags", "sqlite_uri(&canonical_path,\"mode=rw\"),rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE|rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX|rusqlite::OpenFlags::SQLITE_OPEN_URI,"): 1,
 })

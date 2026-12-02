@@ -197,13 +197,34 @@ pub(crate) fn compute_snapshot_fingerprint(
     })
 }
 
+/// Compute standard RFC 2104 HMAC-SHA256 over `domain || "\0" || payload_bytes`.
 fn compute_cursor_mac(read_context_key: &str, payload_bytes: &[u8]) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(CURSOR_MAC_DOMAIN);
-    hasher.update(read_context_key.as_bytes());
-    hasher.update(b"\0");
-    hasher.update(payload_bytes);
-    hex_encode(hasher.finalize().as_slice())
+    const BLOCK_SIZE: usize = 64;
+    let key_bytes = read_context_key.as_bytes();
+    let mut key_block = [0u8; BLOCK_SIZE];
+    if key_bytes.len() > BLOCK_SIZE {
+        let digest = Sha256::digest(key_bytes);
+        key_block[..digest.len()].copy_from_slice(&digest);
+    } else {
+        key_block[..key_bytes.len()].copy_from_slice(key_bytes);
+    }
+    let mut ipad = [0x36u8; BLOCK_SIZE];
+    let mut opad = [0x5cu8; BLOCK_SIZE];
+    for i in 0..BLOCK_SIZE {
+        ipad[i] ^= key_block[i];
+        opad[i] ^= key_block[i];
+    }
+    let mut inner = Sha256::new();
+    inner.update(ipad);
+    inner.update(CURSOR_MAC_DOMAIN);
+    inner.update(b"\0");
+    inner.update(payload_bytes);
+    let inner_digest = inner.finalize();
+
+    let mut outer = Sha256::new();
+    outer.update(opad);
+    outer.update(inner_digest);
+    hex_encode(outer.finalize().as_slice())
 }
 
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {

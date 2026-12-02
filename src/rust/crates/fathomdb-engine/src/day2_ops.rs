@@ -323,12 +323,15 @@ impl Engine {
                 flush_handle.sync_all().map_err(|_| EngineError::Storage)?;
             }
 
-            // Atomically promote staging snapshot -> final target.
-            std::fs::rename(&staging_path, &target).map_err(|_| EngineError::Storage)?;
+            // Atomically promote staging snapshot -> final target WITHOUT overwriting
+            // a concurrent winner (`hard_link` fails with `AlreadyExists` if raced).
+            std::fs::hard_link(&staging_path, &target).map_err(|_| EngineError::Storage)?;
+            let promoted_target = true;
+            let _ = std::fs::remove_file(&staging_path);
             created_staging = false;
 
-            // Write companion `<target>.sha256` atomically; if this fails, unlink `<target>`
-            // so no un-receipted backup remains.
+            // Write companion `<target>.sha256` atomically without clobbering;
+            // if this fails, unlink `<target>` only because this call won `hard_link`.
             let file_name_utf8 = file_name.to_string_lossy();
             let sha_line = format!("{sha256}  {file_name_utf8}\n");
             let mut created_sha_part = false;
@@ -339,7 +342,8 @@ impl Engine {
                 sha_file.write_all(sha_line.as_bytes()).map_err(|_| EngineError::Storage)?;
                 sha_file.sync_all().map_err(|_| EngineError::Storage)?;
                 drop(sha_file);
-                std::fs::rename(&sha_part_path, &sha_path).map_err(|_| EngineError::Storage)?;
+                std::fs::hard_link(&sha_part_path, &sha_path).map_err(|_| EngineError::Storage)?;
+                let _ = std::fs::remove_file(&sha_part_path);
                 created_sha_part = false;
                 Ok(())
             })();
@@ -347,7 +351,9 @@ impl Engine {
                 if created_sha_part {
                     let _ = std::fs::remove_file(&sha_part_path);
                 }
-                let _ = std::fs::remove_file(&target);
+                if promoted_target {
+                    let _ = std::fs::remove_file(&target);
+                }
                 return Err(EngineError::Storage);
             }
 
@@ -382,25 +388,30 @@ impl Engine {
         };
         let auto_vacuum_mode = auto_vacuum_mode_str(auto_vacuum_raw).to_string();
 
+        let mut reclaimed_total: u64 = 0;
         if auto_vacuum_raw == 2 && max_pages > 0 && freelist_before > 0 {
             let mut remaining = max_pages;
             while remaining > 0 {
                 let chunk = remaining.min(INCREMENTAL_VACUUM_CHUNK_PAGES);
-                let progress = {
+                let (fl_progress, pages_freed) = {
                     let guard = self.physical_writer(false)?;
                     let conn = guard.as_ref().ok_or(EngineError::Closing)?;
-                    let (_, _, before_chunk) = read_page_stats(conn)?;
-                    if before_chunk == 0 {
+                    let (_, pc_before_chunk, fl_before_chunk) = read_page_stats(conn)?;
+                    if fl_before_chunk == 0 {
                         break;
                     }
                     internal_debt_probe(|| {
                         conn.execute_batch(&format!("PRAGMA incremental_vacuum({chunk});"))
                     })
                     .map_err(|_| EngineError::Storage)?;
-                    let (_, _, after_chunk) = read_page_stats(conn)?;
-                    before_chunk.saturating_sub(after_chunk)
+                    let (_, pc_after_chunk, fl_after_chunk) = read_page_stats(conn)?;
+                    (
+                        fl_before_chunk.saturating_sub(fl_after_chunk),
+                        pc_before_chunk.saturating_sub(pc_after_chunk),
+                    )
                 };
-                if progress == 0 {
+                reclaimed_total = reclaimed_total.saturating_add(pages_freed);
+                if fl_progress == 0 && pages_freed == 0 {
                     break;
                 }
                 remaining = remaining.saturating_sub(chunk);
@@ -421,7 +432,7 @@ impl Engine {
             page_count_after,
             freelist_before,
             freelist_after,
-            pages_reclaimed: page_count_before.saturating_sub(page_count_after),
+            pages_reclaimed: reclaimed_total,
             wal_busy,
             wal_log,
             wal_checkpointed,
@@ -486,14 +497,27 @@ fn load_expected_export_digest(path: &Path) -> Result<(String, Option<u64>), Ver
     };
 
     if sha_exists {
-        let mut file = open_regular_file_nofollow(&sha_path, false, false).map_err(|_| {
+        let file = open_regular_file_nofollow(&sha_path, false, false).map_err(|_| {
             VerifyExportError::Unavailable {
                 code: "E_VERIFY_DIGEST_UNREADABLE",
                 message: "companion .sha256 file cannot be opened safely".to_string(),
             }
         })?;
-        let mut content = String::new();
-        file.read_to_string(&mut content).map_err(|_| VerifyExportError::Unavailable {
+        const MAX_SHA256_SIDE_BYTES: usize = 16 * 1024;
+        let mut raw_bytes = Vec::new();
+        file.take((MAX_SHA256_SIDE_BYTES + 1) as u64).read_to_end(&mut raw_bytes).map_err(
+            |_| VerifyExportError::Unavailable {
+                code: "E_VERIFY_DIGEST_UNREADABLE",
+                message: "failed reading companion .sha256 file".to_string(),
+            },
+        )?;
+        if raw_bytes.len() > MAX_SHA256_SIDE_BYTES {
+            return Err(VerifyExportError::Unavailable {
+                code: "E_VERIFY_DIGEST_MALFORMED",
+                message: "companion .sha256 file exceeds 16 KiB limit".to_string(),
+            });
+        }
+        let content = String::from_utf8(raw_bytes).map_err(|_| VerifyExportError::Unavailable {
             code: "E_VERIFY_DIGEST_MALFORMED",
             message: "companion .sha256 file is not valid UTF-8".to_string(),
         })?;
@@ -508,10 +532,16 @@ fn load_expected_export_digest(path: &Path) -> Result<(String, Option<u64>), Ver
         let mut parts = line.split_whitespace();
         let digest = parts.next().unwrap_or("");
         let filename = parts.next().unwrap_or("");
-        if !is_valid_sha256_hex(digest) || filename.is_empty() {
+        let expected_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if !is_valid_sha256_hex(digest)
+            || filename.is_empty()
+            || parts.next().is_some()
+            || filename != expected_name
+        {
             return Err(VerifyExportError::Unavailable {
                 code: "E_VERIFY_DIGEST_MALFORMED",
-                message: "companion .sha256 line is malformed".to_string(),
+                message: "companion .sha256 line is malformed or filename does not match target"
+                    .to_string(),
             });
         }
         return Ok((digest.to_string(), None));
@@ -533,14 +563,27 @@ fn load_expected_export_digest(path: &Path) -> Result<(String, Option<u64>), Ver
             });
         }
     }
-    let mut file = open_regular_file_nofollow(&manifest_path, false, false).map_err(|_| {
+    let file = open_regular_file_nofollow(&manifest_path, false, false).map_err(|_| {
         VerifyExportError::Unavailable {
             code: "E_VERIFY_DIGEST_UNREADABLE",
             message: "companion .manifest.json cannot be opened safely".to_string(),
         }
     })?;
-    let mut raw = String::new();
-    file.read_to_string(&mut raw).map_err(|_| VerifyExportError::Unavailable {
+    const MAX_MANIFEST_BYTES: usize = 1024 * 1024;
+    let mut raw_bytes = Vec::new();
+    file.take((MAX_MANIFEST_BYTES + 1) as u64).read_to_end(&mut raw_bytes).map_err(|_| {
+        VerifyExportError::Unavailable {
+            code: "E_VERIFY_DIGEST_UNREADABLE",
+            message: "failed reading companion .manifest.json".to_string(),
+        }
+    })?;
+    if raw_bytes.len() > MAX_MANIFEST_BYTES {
+        return Err(VerifyExportError::Unavailable {
+            code: "E_VERIFY_DIGEST_MALFORMED",
+            message: "companion .manifest.json exceeds 1 MiB limit".to_string(),
+        });
+    }
+    let raw = String::from_utf8(raw_bytes).map_err(|_| VerifyExportError::Unavailable {
         code: "E_VERIFY_DIGEST_MALFORMED",
         message: "companion .manifest.json is not valid UTF-8".to_string(),
     })?;
@@ -642,9 +685,23 @@ pub fn verify_export_file(path: impl AsRef<Path>) -> Result<VerifyExportReport, 
     }
 
     // Open read-only via immutable URI (never creates -shm; safe in read-only directories).
+    // On Linux, prefer `/proc/self/fd/{fd}` pinned to our already-hashed file descriptor to
+    // close the hash-to-SQLite TOCTOU window, falling back to canonical path when unavailable.
     let canonical = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    #[cfg(target_os = "linux")]
+    let sqlite_probe_path = {
+        use std::os::unix::io::AsRawFd;
+        let fd_path = PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd()));
+        if std::fs::File::open(&fd_path).is_ok() {
+            fd_path
+        } else {
+            canonical.clone()
+        }
+    };
+    #[cfg(not(target_os = "linux"))]
+    let sqlite_probe_path = canonical.clone();
     let conn = Connection::open_with_flags(
-        immutable_uri(&canonical),
+        immutable_uri(&sqlite_probe_path),
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
             | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX
             | rusqlite::OpenFlags::SQLITE_OPEN_URI,

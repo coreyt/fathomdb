@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { Engine, read, type BackupReport, type CompactReport } from "../src/index.js";
@@ -26,7 +26,7 @@ test("Engine.backup creates verified hot snapshot and sha256 sidecar", async () 
     );
 
     const report: BackupReport = await engine.backup(outPath);
-    assert.equal(report.path, outPath);
+    assert.equal(report.path, realpathSync(outPath));
     assert.equal(report.bytes, statSync(outPath).size);
     assert.ok(report.bytes > 0);
     assert.ok(report.schemaVersion >= 40);

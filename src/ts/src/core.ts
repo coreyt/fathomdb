@@ -41,7 +41,6 @@ import {
   attachSubscriber,
 } from "./instrumentation.js";
 import { native, type NativeBackupReport, type NativeCompactReport, type NativeEngine } from "./binding.js";
-import { intercept } from "./native-call.js";
 
 /** Result of {@link Engine.backup}. */
 export type BackupReport = NativeBackupReport;

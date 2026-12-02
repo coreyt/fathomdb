@@ -30,6 +30,7 @@ use tempfile::TempDir;
 
 const DOCTOR_VERBS: &[&str] = &[
     "check-integrity",
+    "data-plane-integrity",
     "safe-export",
     "verify-embedder",
     "trace",

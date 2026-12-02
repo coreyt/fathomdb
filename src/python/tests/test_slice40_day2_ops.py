@@ -36,7 +36,7 @@ def test_backup_creates_verified_snapshot_and_sha256_sidecar(tmp_path: Path) -> 
         report = engine.backup(out_path)
 
         assert isinstance(report, BackupReport)
-        assert report.path == str(out_path)
+        assert Path(report.path).resolve() == out_path.resolve()
         assert report.bytes == out_path.stat().st_size
         assert report.bytes > 0
         assert report.schema_version >= 40

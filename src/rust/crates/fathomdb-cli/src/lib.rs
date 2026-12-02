@@ -8,11 +8,13 @@
 //!
 //! Three roots:
 //!
-//! - `fathomdb doctor <verb>` — read-only or artifact-producing diagnostics:
-//!   `check-integrity`, `data-plane-integrity`, `safe-export`,
-//!   `verify-embedder`, `trace`, `dump-schema`, `dump-row-counts`,
-//!   `dump-profile`, `dump-mutations`, `orphan-provenance`, `warm-cache`,
-//!   `recompute-mean`, `migration-history`.
+//! - `fathomdb doctor <verb>` — 20 diagnostic, verification, or non-lossy
+//!   maintenance subcommands: `check-integrity`, `compact`, `cuda-allocator`,
+//!   `cuda-libraries`, `data-plane-integrity`, `dump-mutations`,
+//!   `dump-profile`, `dump-row-counts`, `dump-schema`, `gpu`,
+//!   `migration-history`, `orphan-provenance`, `platform`, `recompute-mean`,
+//!   `reranker-gpu`, `safe-export`, `trace`, `verify-embedder`,
+//!   `verify-export`, `warm-cache`.
 //! - `fathomdb recover --accept-data-loss <flag>` — the only lossy,
 //!   non-bit-preserving root: `--truncate-wal`, `--rebuild-vec0`,
 //!   `--rebuild-projections`, `--excise-source`, and the

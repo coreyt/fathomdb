@@ -917,9 +917,9 @@ fn reader_worker_loop(
                     connection
                         .pragma_update(None, "query_only", "OFF")
                         .map_err(|_| crate::errors::EngineError::Storage)?;
-                    let target_str = crate::connection_runtime::sqlite_runtime_path(&target_path)
-                        .to_string_lossy()
-                        .into_owned();
+                    let normalized = crate::connection_runtime::sqlite_runtime_path(&target_path);
+                    let target_str =
+                        normalized.to_str().ok_or(crate::errors::EngineError::Storage)?;
                     crate::connection_runtime::internal_debt_probe(|| {
                         connection.execute("VACUUM INTO ?1", rusqlite::params![target_str])
                     })
