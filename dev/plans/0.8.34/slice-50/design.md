@@ -28,7 +28,7 @@ date: 2026-12-01
      - `fathomdb migrate --backup-dir <separate_dir> --json` (`status == "ok"`, `to_version == 40`)
      - `fathomdb migrate --allow-current --json` (`status == "already_current"`)
      - `fathomdb doctor migration-history --json` (`verb == "migration-history"`, `entries` ordered `[38, 39, 40]` for `v37`)
-     - `fathomdb doctor check-integrity --full --json`, `fathomdb doctor data-plane-integrity --resume` (multi-step), and `fathomdb doctor data-plane-integrity --unbounded --json`
+     - `fathomdb doctor check-integrity --full --json`, `fathomdb doctor data-plane-integrity --resume` (multi-step `--max-work 1` exercising canonical default scope `''` alongside non-empty scopes), and `fathomdb doctor data-plane-integrity --unbounded --json`
   4. On upgraded `v39 -> 40`, verifies:
      - `fathomdb migrate --restore` refuses a corrupt backup with matching `.sha256` without mutating the live DB, then restores the real pre-upgrade backup cleanly (matching original SHA-256);
      - `fathomdb export` -> `fathomdb import` (`v2`, both directory and `.tar` modes, plus pre-existing `<out>.part` preservation on export refusal) -> `fathomdb doctor verify-export` (clean exit `0` + 1-byte tamper exit `65`) -> `fathomdb doctor compact` round-trips cleanly.
@@ -46,3 +46,11 @@ date: 2026-12-01
     - explicit conflict policies (`scope`-namespaced isolation, deterministic `logical_id`/`source_id` conflict refusal vs. rename, and monotonic `operational_mutations.id` re-indexing per collection);
     - fail-closed refusal on mismatched `physical_erasure_policy` or unverified `manifest.json` SHA-256;
     - strict erasure-resurrection blocking (checking both archives' mandatory completed `_fathomdb_dependency_closures` before merging) and `fathomdb-inspector` + `doctor check-integrity --full` verification on the combined store.
+
+## 4. Slice 40 Carry-Forward Qualification Closures
+
+- **TypeScript Full Verification Gate:** Provision `src/ts/node_modules` and verify `tsc --noEmit`, `npm run build`, and `npm test` (`src/ts/tests/slice40-day2-ops.test.ts` + `src/ts/tests/sdk-surface-parity.test.ts`) against the built `fathomdb-napi` addon so zero TS runtime checks remain deferred entering Slice 60.
+- **Scale Probe 5B (`50k` rows) & Probe 6A (concurrent vector projection worker):**
+  - Probe 5B: populate `50k` rows, erase a contiguous slice to create real freelist pages, and run `Engine::compact` concurrently with reader threads, asserting `pages_reclaimed > 0`, measurable file-size shrinkage, `PRAGMA secure_delete = ON`, and zero blocked readers.
+  - Probe 6A: run `Engine::backup` concurrently with active writes, a deterministic offline vector embedder + projection worker commits (`drain`), and `erase_source`, asserting `vector_default` row count > 0 in the live store and clean `fathomdb-inspector` + `doctor verify-export` admission on the snapshot.
+- **Real-Data Precondition Discipline:** Every qualification test must fail loudly on empty preconditions (`vector_default` count, WAL presence, freelist shrinkage, injected-defect `--resume` vs `--unbounded` parity) rather than allowing vacuous passes.
