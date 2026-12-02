@@ -1412,7 +1412,7 @@ fn verify_database(args: &VerifyArgs) -> Result<VerifySummary, String> {
     }
 
     let integrity = engine
-        .check_integrity(CheckIntegrityOpts { quick: false, full: true, round_trip: false })
+        .check_integrity(CheckIntegrityOpts { full: true })
         .map_err(|e| format!("check_integrity(--full) failed: {e}"))?;
     if integrity.physical != Section::Clean
         || integrity.logical != Section::Clean

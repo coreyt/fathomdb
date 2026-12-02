@@ -440,6 +440,7 @@ def test_python_declarations_match_pre_move_baseline_with_approved_deltas() -> N
             "signature": (
                 "@classmethod def open(cls, path: str, *, config: EngineConfig | None=None, "
                 "use_default_embedder: bool=False, create_if_missing: bool=True, "
+                "migrate: bool=False, migrate_backup_dir: str | os.PathLike[str] | None=None, "
                 "**engine_config: Any) -> 'Engine'"
             ),
         }
@@ -464,6 +465,29 @@ def test_python_declarations_match_pre_move_baseline_with_approved_deltas() -> N
     assert observed == expected
 
     stub = (package / "_fathomdb.pyi").read_text()
+    # Reverse the approved 0.8.34 Slice 20 (HITL-1) Engine.open & MigrationError stub deltas.
+    slice20_migrate_stub = (
+        "        create_if_missing: bool = ...,\n"
+        "        migrate: bool = ...,\n"
+        "        migrate_backup_dir: str | None = ...,\n"
+    )
+    assert stub.count(slice20_migrate_stub) == 1
+    stub = stub.replace(slice20_migrate_stub, "        create_if_missing: bool = ...,\n", 1)
+    slice20_migration_err_stub = (
+        "class MigrationError(EngineError):\n"
+        "    schema_version_before: int\n"
+        "    schema_version_current: int\n"
+        "    step_id: int\n"
+        "    def __init__(\n"
+        "        self,\n"
+        "        *args: Any,\n"
+        "        schema_version_before: int = ...,\n"
+        "        schema_version_current: int = ...,\n"
+        "        step_id: int = ...,\n"
+        "    ) -> None: ...\n"
+    )
+    assert stub.count(slice20_migration_err_stub) == 1
+    stub = stub.replace(slice20_migration_err_stub, "class MigrationError(EngineError): ...\n", 1)
     # Reverse the approved 0.8.32 Slice 40 WP-40A2 (Pin C) native stub edits before WP-40A1.
     slice40_wp40a2_stub_edits = (
         (
@@ -997,6 +1021,36 @@ class GpuAllocationWitness:
         ),
     )
     for approved_stub, old_stub in wp30b_deltas:
+        assert pre_027_delta_stub.count(approved_stub) == 1
+        pre_027_delta_stub = pre_027_delta_stub.replace(approved_stub, old_stub, 1)
+    # 0.8.34 Slice 40 (DAY2-OPS / HITL-5) — BackupReport, CompactReport, Engine.backup & Engine.compact native stub.
+    slice40_day2_deltas = (
+        (
+            "class BackupReport:\n"
+            "    path: str\n"
+            "    sha256: str\n"
+            "    bytes: int\n"
+            "    schema_version: int\n\n"
+            "class CompactReport:\n"
+            "    auto_vacuum_mode: str\n"
+            "    page_count_before: int\n"
+            "    page_count_after: int\n"
+            "    freelist_before: int\n"
+            "    freelist_after: int\n"
+            "    pages_reclaimed: int\n"
+            "    wal_busy: int\n"
+            "    wal_log: int\n"
+            "    wal_checkpointed: int\n\n",
+            "",
+        ),
+        (
+            "    def embed(self, text: str) -> list[float]: ...\n"
+            "    def backup(self, out_path: str) -> BackupReport: ...\n"
+            "    def compact(self, max_pages: int = ...) -> CompactReport: ...\n",
+            "    def embed(self, text: str) -> list[float]: ...\n",
+        ),
+    )
+    for approved_stub, old_stub in slice40_day2_deltas:
         assert pre_027_delta_stub.count(approved_stub) == 1
         pre_027_delta_stub = pre_027_delta_stub.replace(approved_stub, old_stub, 1)
     assert (

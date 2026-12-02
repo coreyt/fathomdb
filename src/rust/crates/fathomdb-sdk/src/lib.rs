@@ -137,6 +137,7 @@ pub use fathomdb_engine::{
     TraceNodeLifecycleV1, TraceReadBoundaryV1, TraversalDirection, VisibilityStateV1,
     WriteProvenanceV1, WriteReceipt, EVIDENCE_RESOLVE_MANY_MAX,
 };
+pub use fathomdb_engine::{BackupReport, CompactReport};
 pub use fathomdb_engine::{EndpointValidationMode, WriteOptions};
 pub use fathomdb_engine::{
     QueryStopWords, StopWordBase, StopWordRejection, DEFAULT_STOP_WORDS_SHA256,

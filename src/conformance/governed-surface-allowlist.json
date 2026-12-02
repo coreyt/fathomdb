@@ -119,7 +119,9 @@
     "write_with_options",
     "writeWithOptions",
     "read.visibility_state",
-    "read.visibilityState"
+    "read.visibilityState",
+    "backup",
+    "compact"
   ],
   "core": [
     "Engine.open",

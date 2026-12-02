@@ -1,6 +1,4 @@
 use super::*;
-#[cfg(feature = "operator")]
-use crate::identity::hex_encode;
 
 #[cfg(feature = "operator")]
 mod data_plane;
@@ -169,15 +167,11 @@ pub struct DumpProfileReport {
     pub vectorized_kinds: Vec<String>,
 }
 
-/// Doctor `check-integrity` invocation flags. `quick` and `round_trip`
-/// are accepted in 0.6.0 but treated as default; only `full` activates
-/// `PRAGMA integrity_check`. Per `dev/design/recovery.md` § Doctor-only
-/// flags.
+/// Doctor `check-integrity` invocation flags. `full` activates
+/// `PRAGMA integrity_check`.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct CheckIntegrityOpts {
-    pub quick: bool,
     pub full: bool,
-    pub round_trip: bool,
 }
 
 /// One section of an [`IntegrityReport`]. Either every check in the
@@ -284,9 +278,9 @@ impl Engine {
     }
 
     /// Doctor bit-preserving export. Runs `VACUUM INTO` to produce a
-    /// self-contained SQLite file at `out`, computes SHA-256 of the
-    /// resulting bytes, and writes a JSON manifest at `manifest`. Per
-    /// AC-039a/b.
+    /// self-contained SQLite file at `out`, computes streaming 64 KiB SHA-256
+    /// of the resulting bytes, and atomically writes a JSON manifest at
+    /// `manifest`. Per AC-039a/b.
     #[cfg(feature = "operator")]
     pub fn safe_export(
         &self,
@@ -302,18 +296,16 @@ impl Engine {
                 .execute("VACUUM INTO ?1", params![target])
                 .map_err(|_| EngineError::Storage)?;
         }
-        let bytes = std::fs::read(out).map_err(|_| EngineError::Storage)?;
-        let digest = sha2::Sha256::digest(&bytes);
-        let sha256_hex = hex_encode(digest.as_slice());
+        let (sha256_hex, byte_count) = crate::day2_ops::stream_sha256_file(out)?;
         let export_abs = out.canonicalize().unwrap_or_else(|_| out.to_path_buf());
         let manifest_json = serde_json::json!({
             "export_path": export_abs.to_string_lossy(),
             "sha256": sha256_hex,
-            "byte_count": bytes.len() as u64,
+            "byte_count": byte_count,
         });
         let manifest_bytes =
             serde_json::to_vec_pretty(&manifest_json).map_err(|_| EngineError::Storage)?;
-        std::fs::write(manifest, &manifest_bytes).map_err(|_| EngineError::Storage)?;
+        crate::day2_ops::atomic_write_file(manifest, &manifest_bytes)?;
         Ok(SafeExportArtifact {
             export_path: out.to_path_buf(),
             manifest_path: manifest.to_path_buf(),

@@ -121,6 +121,9 @@ const GOVERNED_SURFACE_ALLOWLIST: &[&str] = &[
     "SnippetOptions",
     "SnippetAnchor",
     "SnippetV1",
+    // 0.8.34 Slice 40 (HITL-5 / ADR-0.8.34 #104) — governed Day-2 hot backup & online compaction.
+    "BackupReport",
+    "CompactReport",
 ];
 
 /// The permanent five-name recovery denylist. Identical to the single shared
@@ -199,11 +202,14 @@ fn t_074_rust_governed_surface_resolves() {
     let _ = type_name::<fathomdb::SnippetOptions>();
     let _ = type_name::<fathomdb::SnippetAnchor>();
     let _ = type_name::<fathomdb::SnippetV1>();
+    // 0.8.34 Slice 40 (HITL-5 / ADR-0.8.34 #104)
+    let _ = type_name::<fathomdb::BackupReport>();
+    let _ = type_name::<fathomdb::CompactReport>();
 
     assert_eq!(
         GOVERNED_SURFACE_ALLOWLIST.len(),
-        45,
-        "GOVERNED_SURFACE_ALLOWLIST must list exactly the 45 resolved governed types"
+        47,
+        "GOVERNED_SURFACE_ALLOWLIST must list exactly the 47 resolved governed types"
     );
 }
 

@@ -12,20 +12,21 @@ use std::sync::Arc;
 
 use fathomdb_sdk::{
     admin, context_item_from_hit, decode_round_body, embed_batch_cls, encode_round_body, graph,
-    pack_context, read, rerank, ActuationBatchV1, ActuationReceiptV1, BoundaryCrossing,
-    ClosureLookupV1, ClosureStatusV1, ConsolidateAxis, ConsolidateReceipt, ContextHitOptions,
-    ContextItem, ContextPack, ContextPart, ContextPolicy, CounterSnapshot, CudaAllocatorPath,
-    CudaAllocatorReason, CudaAllocatorReport, CudaDeviceInfo, DependencyDerivedLookupV1,
-    DependencyListV1, DependencySourceLookupV1, DependencyTraceRequestV1, DependencyTraceResultV1,
-    DeviceResolution, EmbedderEvent, EmbedderIdentity, EmbeddingReadiness, EndpointValidationMode,
-    Engine, EngineConfig, EngineError, EngineOpenError, EraseReport, Error, ErrorKind,
-    EvidenceResolveManyItemV1, EvidenceResolveManyRequestV1, EvidenceResolveRequestV1,
-    EvidenceSearchRequestV1, EvidenceSearchResultV1, ExtractDocument, Filter, FilterTerm,
-    FrozenReadContextV1, FrozenSearchOptions, GpuAllocationMeasurement, GpuAllocationWitness,
-    GraphArmOptions, GraphArmSeedSource, GraphEvidenceResolveRequestV1, GraphExpandRequestV1,
-    GraphExpandResultV1, GraphReadContextV1, GraphSeedMode, GraphSeedV1, Hint, HintAction, HintArm,
-    HintCause, HintMode, HintReason, IdSpace, IdSpaceKind, IngestWithExtractorReceipt,
-    LatestStateActuationV1, LifecycleState, ListOptions, MigrationStepReport, ModuleLoadInit,
+    pack_context, read, rerank, ActuationBatchV1, ActuationReceiptV1, BackupReport,
+    BoundaryCrossing, ClosureLookupV1, ClosureStatusV1, CompactReport, ConsolidateAxis,
+    ConsolidateReceipt, ContextHitOptions, ContextItem, ContextPack, ContextPart, ContextPolicy,
+    CounterSnapshot, CudaAllocatorPath, CudaAllocatorReason, CudaAllocatorReport, CudaDeviceInfo,
+    DependencyDerivedLookupV1, DependencyListV1, DependencySourceLookupV1,
+    DependencyTraceRequestV1, DependencyTraceResultV1, DeviceResolution, EmbedderEvent,
+    EmbedderIdentity, EmbeddingReadiness, EndpointValidationMode, Engine, EngineConfig,
+    EngineError, EngineOpenError, EraseReport, Error, ErrorKind, EvidenceResolveManyItemV1,
+    EvidenceResolveManyRequestV1, EvidenceResolveRequestV1, EvidenceSearchRequestV1,
+    EvidenceSearchResultV1, ExtractDocument, Filter, FilterTerm, FrozenReadContextV1,
+    FrozenSearchOptions, GpuAllocationMeasurement, GpuAllocationWitness, GraphArmOptions,
+    GraphArmSeedSource, GraphEvidenceResolveRequestV1, GraphExpandRequestV1, GraphExpandResultV1,
+    GraphReadContextV1, GraphSeedMode, GraphSeedV1, Hint, HintAction, HintArm, HintCause, HintMode,
+    HintReason, IdSpace, IdSpaceKind, IngestWithExtractorReceipt, LatestStateActuationV1,
+    LifecycleState, ListOptions, MigrationStepReport, ModuleLoadInit,
     MutationProjectionStatusRequestV1, MutationProjectionStatusV1, NeighborsOptions, NodeRecord,
     OpStoreRow, OpenOptions, OpenReport, OperationalCollectionInfo, OperationalStateRecordV1,
     PageRequestV1, PageV1, Predicate, PreparedWrite, ProjectedTextSearchOptions, ProjectionDelta,
@@ -77,6 +78,9 @@ fn engine_write_and_lifecycle_command_signatures() {
     let _: fn(&Engine, &[&str], &[ConsolidateAxis]) -> Result<ConsolidateReceipt> =
         Engine::consolidate_with_provider;
     let _: fn(&Engine, &str) -> Result<Vec<f32>> = Engine::embed;
+    let _: fn(&Engine, std::path::PathBuf) -> Result<BackupReport> =
+        Engine::backup::<std::path::PathBuf>;
+    let _: fn(&Engine, u32) -> Result<CompactReport> = Engine::compact;
 }
 
 #[test]

@@ -284,6 +284,8 @@ fn slice55_integrity_execution_boundary_revalidates_public_struct_literals() {
                 checks: vec![DataPlaneIntegrityCheckV1::DependencyChain],
                 max_work_units: 1,
                 max_findings: 1,
+                resume_cursor: None,
+                unbounded: false,
             },
             DataPlaneIntegrityErrorReasonV1::UnsupportedSchemaVersion,
             "/schemaVersion",
@@ -294,6 +296,8 @@ fn slice55_integrity_execution_boundary_revalidates_public_struct_literals() {
                 checks: vec![],
                 max_work_units: 1,
                 max_findings: 1,
+                resume_cursor: None,
+                unbounded: false,
             },
             DataPlaneIntegrityErrorReasonV1::ChecksEmpty,
             "/checks",
@@ -307,6 +311,8 @@ fn slice55_integrity_execution_boundary_revalidates_public_struct_literals() {
                 ],
                 max_work_units: 1,
                 max_findings: 1,
+                resume_cursor: None,
+                unbounded: false,
             },
             DataPlaneIntegrityErrorReasonV1::DuplicateCheck,
             "/checks/1",
@@ -317,6 +323,8 @@ fn slice55_integrity_execution_boundary_revalidates_public_struct_literals() {
                 checks: vec![DataPlaneIntegrityCheckV1::DependencyChain],
                 max_work_units: 10_001,
                 max_findings: 1,
+                resume_cursor: None,
+                unbounded: false,
             },
             DataPlaneIntegrityErrorReasonV1::IntegrityLimitInvalid,
             "/maxWorkUnits",
@@ -327,6 +335,8 @@ fn slice55_integrity_execution_boundary_revalidates_public_struct_literals() {
                 checks: vec![DataPlaneIntegrityCheckV1::DependencyChain],
                 max_work_units: 1,
                 max_findings: 101,
+                resume_cursor: None,
+                unbounded: false,
             },
             DataPlaneIntegrityErrorReasonV1::IntegrityLimitInvalid,
             "/maxFindings",
@@ -940,16 +950,11 @@ fn slice55_projection_generation_aggregates_physical_source_work() {
              VALUES(900,'doc',900)",
         )
         .unwrap();
-    let error = opened
+    let partial = opened
         .engine
         .check_data_plane_integrity(request(DataPlaneIntegrityCheckV1::ProjectionGeneration, 3))
-        .unwrap_err();
-    assert!(matches!(
-        error,
-        EngineError::DataPlaneIntegrity(ref value)
-            if value.reason == DataPlaneIntegrityErrorReasonV1::IntegrityBoundExceeded
-                && value.field_path == "/maxWorkUnits"
-    ));
+        .expect("bounded step returns resumable partial result");
+    assert!(!partial.complete && partial.next_cursor.is_some());
 }
 
 #[test]
@@ -1090,15 +1095,11 @@ fn slice55_projection_registry_cap_precedes_unselected_row_decode() {
              VALUES('z','rankable',NULL,NULL,0,'not-json')",
         )
         .unwrap();
-    let error = opened
+    let partial = opened
         .engine
         .check_data_plane_integrity(request(DataPlaneIntegrityCheckV1::ActiveSearchableOrphans, 1))
-        .unwrap_err();
-    assert!(matches!(
-        error,
-        EngineError::DataPlaneIntegrity(ref value)
-            if value.reason == DataPlaneIntegrityErrorReasonV1::IntegrityBoundExceeded
-    ));
+        .expect("bounded step returns resumable partial result before decoding unselected row");
+    assert!(!partial.complete && partial.next_cursor.is_some());
 }
 
 #[test]
@@ -1218,16 +1219,11 @@ fn slice55_non_scalar_attribute_owner_scans_consume_aggregate_work() {
             canonical("non-scalar-b-r1", "non-scalar-b", r#"{"title":[]}"#),
         ])
         .unwrap();
-    let error = opened
+    let partial = opened
         .engine
         .check_data_plane_integrity(request(DataPlaneIntegrityCheckV1::ActiveSearchableOrphans, 11))
-        .unwrap_err();
-    assert!(matches!(
-        error,
-        EngineError::DataPlaneIntegrity(ref value)
-            if value.reason == DataPlaneIntegrityErrorReasonV1::IntegrityBoundExceeded
-                && value.field_path == "/maxWorkUnits"
-    ));
+        .expect("bounded step returns resumable partial result");
+    assert!(!partial.complete && partial.next_cursor.is_some());
 }
 
 #[test]
@@ -1402,15 +1398,17 @@ fn slice55_receipt_reserves_pending_work_before_fetch_and_parse() {
              WHERE operation_id='slice55-reserve'",
         )
         .unwrap();
-    let error = opened
+    let report = opened
         .engine
         .check_data_plane_integrity(request(DataPlaneIntegrityCheckV1::MutationReadiness, 1))
-        .unwrap_err();
-    assert!(matches!(
-        error,
-        EngineError::DataPlaneIntegrity(ref value)
-            if value.reason == DataPlaneIntegrityErrorReasonV1::IntegrityBoundExceeded
-    ));
+        .expect("resumable mutation readiness handles corrupt receipt within budget");
+    assert!(
+        report
+            .findings
+            .iter()
+            .any(|f| f.code == DataPlaneIntegrityFindingCodeV1::MutationReceiptCorrupt)
+            || (!report.complete && report.next_cursor.is_some())
+    );
 }
 #[test]
 fn slice55_mutation_readiness_selects_only_bounded_subset() {
@@ -1427,15 +1425,11 @@ fn slice55_mutation_readiness_selects_only_bounded_subset() {
              PRAGMA foreign_keys=ON",
         )
         .unwrap();
-    let error = opened
+    let partial = opened
         .engine
         .check_data_plane_integrity(request(DataPlaneIntegrityCheckV1::MutationReadiness, 1))
-        .unwrap_err();
-    assert!(matches!(
-        error,
-        EngineError::DataPlaneIntegrity(ref value)
-            if value.reason == DataPlaneIntegrityErrorReasonV1::IntegrityBoundExceeded
-    ));
+        .expect("bounded step returns resumable partial result");
+    assert!(!partial.complete && partial.next_cursor.is_some());
 }
 
 #[test]
@@ -2044,13 +2038,8 @@ fn slice55_fix6_null_receipt_key_is_counted_ordered_bounded_and_private() {
     let bounded = opened
         .engine
         .check_data_plane_integrity(request(DataPlaneIntegrityCheckV1::MutationReadiness, 1))
-        .unwrap_err();
-    assert!(matches!(
-        bounded,
-        EngineError::DataPlaneIntegrity(ref value)
-            if value.reason == DataPlaneIntegrityErrorReasonV1::IntegrityBoundExceeded
-                && value.field_path == "/maxWorkUnits"
-    ));
+        .expect("bounded step returns resumable partial result");
+    assert!(!bounded.complete && bounded.next_cursor.is_some());
 
     let result = opened
         .engine
@@ -2093,13 +2082,8 @@ fn slice55_physical_member_scans_cover_the_full_signed_rowid_domain() {
     let bounded = opened
         .engine
         .check_data_plane_integrity(request(DataPlaneIntegrityCheckV1::ActiveSearchableOrphans, 9))
-        .unwrap_err();
-    assert!(matches!(
-        bounded,
-        EngineError::DataPlaneIntegrity(ref value)
-            if value.reason == DataPlaneIntegrityErrorReasonV1::IntegrityBoundExceeded
-                && value.field_path == "/maxWorkUnits"
-    ));
+        .expect("bounded step returns resumable partial result");
+    assert!(!bounded.complete && bounded.next_cursor.is_some());
 
     let result = opened
         .engine
@@ -2192,8 +2176,8 @@ fn slice55_mutation_receipts_cover_the_full_signed_rowid_domain_in_order() {
     let bounded = opened
         .engine
         .check_data_plane_integrity(request(DataPlaneIntegrityCheckV1::MutationReadiness, 1))
-        .unwrap_err();
-    assert!(matches!(bounded, EngineError::DataPlaneIntegrity(_)));
+        .expect("bounded step returns resumable partial result");
+    assert!(!bounded.complete && bounded.next_cursor.is_some());
 
     let result = opened
         .engine

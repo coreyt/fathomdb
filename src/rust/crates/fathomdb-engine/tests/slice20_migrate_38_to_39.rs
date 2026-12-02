@@ -155,10 +155,7 @@ fn migrate_38_to_39_engine_open_refuses_unmigrated_38_and_admits_after_migrate()
     assert_eq!(report.to_version, 40);
 
     let opened = Engine::open(&db).expect("Schema 40 open must succeed after migrate_to_current");
-    let report = opened
-        .engine
-        .check_integrity(CheckIntegrityOpts { quick: false, full: true, round_trip: false })
-        .unwrap();
+    let report = opened.engine.check_integrity(CheckIntegrityOpts { full: true }).unwrap();
     assert_eq!(report.physical, Section::Clean);
     assert_eq!(report.logical, Section::Clean);
     assert_eq!(report.semantic, Section::Clean);
@@ -251,10 +248,7 @@ fn migrate_golden_0_8_31_schema38_upgrades_to_8col_vec0_and_passes_integrity() {
     let opened =
         Engine::open_with_choice_and_config(&db, EmbedderChoice::None, EngineConfig::default())
             .expect("open upgraded golden schema-38 DB");
-    let op_integrity = opened
-        .engine
-        .check_integrity(CheckIntegrityOpts { quick: false, full: true, round_trip: false })
-        .unwrap();
+    let op_integrity = opened.engine.check_integrity(CheckIntegrityOpts { full: true }).unwrap();
     assert_eq!(op_integrity.physical, Section::Clean);
     assert_eq!(op_integrity.logical, Section::Clean);
     assert_eq!(op_integrity.semantic, Section::Clean);
@@ -273,6 +267,8 @@ fn migrate_golden_0_8_31_schema38_upgrades_to_8col_vec0_and_passes_integrity() {
             ],
             max_work_units: 10_000,
             max_findings: 100,
+            resume_cursor: None,
+            unbounded: false,
         },
     )
     .unwrap();

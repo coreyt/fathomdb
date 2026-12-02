@@ -145,7 +145,7 @@ expect_routes_to_hitl() {
 run_checker
 expect_rc 0 "the real repo's governed surface matches the pin (default args)"
 expect_out 'ok +governed-surface-pin' "the passing run says ok"
-expect_out '97 allowlist / 5 core / 5 recovery_denylist / 2 runtime_controls' \
+expect_out '99 allowlist / 5 core / 5 recovery_denylist / 2 runtime_controls' \
   "the passing run states the pinned counts it verified"
 
 PIN_SHA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sha256"])' "$REAL_PIN")"
@@ -270,8 +270,10 @@ expected_allowlist = [
     "writeWithOptions",
     "read.visibility_state",
     "read.visibilityState",
+    "backup",
+    "compact",
 ]
-expected_counts = {"allowlist": 97, "core": 5, "recovery_denylist": 5, "runtime_controls": 2}
+expected_counts = {"allowlist": 99, "core": 5, "recovery_denylist": 5, "runtime_controls": 2}
 expected_denylist = ["recover", "restore", "repair", "fix", "rebuild"]
 expected_runtime_controls = ["admin.configure_runtime", "admin.configureRuntime"]
 expected_ac_provenance = "0.8.23 Slice 30"
@@ -439,7 +441,7 @@ check_fixture "$F"
 expect_rc 1 "an ADDED allowlist member (70) HARD-fails"
 expect_out "'allowlist' diverges from the pin" "added-member names the diverging key"
 expect_out 'ADDED shiny.new_verb' "added-member NAMES the member that appeared"
-expect_out 'Pinned 97 member\(s\), on disk 98' "added-member states pinned-vs-on-disk counts"
+expect_out 'Pinned 99 member\(s\), on disk 100' "added-member states pinned-vs-on-disk counts"
 expect_out 'content differs from the pin' "added-member reports the content-hash divergence too"
 expect_routes_to_hitl "added-member"
 
@@ -449,7 +451,7 @@ mutate "$F" 'd["allowlist"].remove("purge")'
 check_fixture "$F"
 expect_rc 1 "a REMOVED allowlist member (68) HARD-fails"
 expect_out 'REMOVED purge' "removed-member NAMES the member that vanished"
-expect_out 'Pinned 97 member\(s\), on disk 96' "removed-member states pinned-vs-on-disk counts"
+expect_out 'Pinned 99 member\(s\), on disk 98' "removed-member states pinned-vs-on-disk counts"
 expect_routes_to_hitl "removed-member"
 
 # =================== Arm 3 (RED): recovery_denylist widened ===================
@@ -534,7 +536,7 @@ PY
 check_fixture "$F" "$LAZY_PIN"
 expect_rc 1 "a LAZY RE-PIN (hashes updated, signed member list untouched) still HARD-fails"
 expect_out 'ADDED smuggled.verb' "lazy-repin names the smuggled member"
-expect_out 'counts block says 97' "lazy-repin is also caught by the counts assertion"
+expect_out 'counts block says 99' "lazy-repin is also caught by the counts assertion"
 if printf '%s' "$OUT" | grep -q 'content differs from the pin'; then
   fail "lazy-repin's hashes DO match by construction; a hash complaint means the arm is not testing what it claims: $OUT"
 else

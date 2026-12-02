@@ -909,6 +909,25 @@ export interface NativeWriteOptions {
   endpointValidation?: string | null;
 }
 
+export interface NativeBackupReport {
+  path: string;
+  sha256: string;
+  bytes: number;
+  schemaVersion: number;
+}
+
+export interface NativeCompactReport {
+  autoVacuumMode: string;
+  pageCountBefore: number;
+  pageCountAfter: number;
+  freelistBefore: number;
+  freelistAfter: number;
+  pagesReclaimed: number;
+  walBusy: number;
+  walLog: number;
+  walCheckpointed: number;
+}
+
 export interface NativeEngine {
   queuePhysicalErasure(selector: unknown, key: string): Promise<NativeQueueResult>;
   physicalErasureStatus(ticket: string): Promise<NativeErasureStatus | null>;
@@ -1043,6 +1062,8 @@ export interface NativeEngine {
   ): Promise<NativeConsolidateReceipt>;
   // 0.8.6 Slice 10 — read-path embed primitive (Py↔TS parity for Engine.embed).
   embed(text: string): Promise<number[]>;
+  backup(outPath: string): Promise<NativeBackupReport>;
+  compact(maxPages?: number): Promise<NativeCompactReport>;
   // 0.8.8 Slice 15 (OPP-9) — opt-in local telemetry capture. enable/record are
   // async (napi `async fn`); lastTelemetryQueryId is a sync getter.
   enableTelemetry(sinkPath: string): Promise<void>;

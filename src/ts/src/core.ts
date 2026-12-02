@@ -40,7 +40,14 @@ import {
   setSlowThresholdMs,
   attachSubscriber,
 } from "./instrumentation.js";
-import { native, type NativeEngine } from "./binding.js";
+import { native, type NativeBackupReport, type NativeCompactReport, type NativeEngine } from "./binding.js";
+import { intercept } from "./native-call.js";
+
+/** Result of {@link Engine.backup}. */
+export type BackupReport = NativeBackupReport;
+
+/** Result of {@link Engine.compact}. */
+export type CompactReport = NativeCompactReport;
 
 import { validateFfiString } from "./validation.js";
 
@@ -732,6 +739,36 @@ export class Engine {
    * opened without an embedder (`useDefaultEmbedder: false`).
    */
   async embed(text: string): Promise<number[]> { return embed(this.#native, text); }
+
+  /**
+   * Materialize a hot, point-in-time SQLite backup at `outPath` without
+   * acquiring the writer lock, writing its companion `<outPath>.sha256`.
+   */
+  async backup(outPath: string): Promise<BackupReport> {
+    if (typeof outPath !== "string") {
+      throw new TypeError("outPath must be a string");
+    }
+    validateFfiString(outPath);
+    return intercept(() => this.#native.backup(outPath));
+  }
+
+  /**
+   * Reclaim up to `maxPages` freelist pages incrementally without blocking
+   * concurrent readers, followed by `PRAGMA wal_checkpoint(PASSIVE)`.
+   */
+  async compact(maxPages?: number): Promise<CompactReport> {
+    if (maxPages !== undefined) {
+      if (
+        typeof maxPages !== "number"
+        || !Number.isInteger(maxPages)
+        || maxPages < 0
+        || maxPages > 0xffff_ffff
+      ) {
+        throw new RangeError("maxPages must be an integer in 0..=4294967295");
+      }
+    }
+    return intercept(() => this.#native.compact(maxPages));
+  }
 
   /**
    * 0.8.8 Slice 15 (OPP-9) — enable opt-in local telemetry capture to a JSONL

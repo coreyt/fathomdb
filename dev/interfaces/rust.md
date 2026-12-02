@@ -22,7 +22,7 @@ shapes, and error categories are owned by [`dev/interfaces/contracts/`](README.m
   [Errors](contracts/errors.md)
 
 For the high-level application SDK crate (`fathomdb-sdk`, peer of Python and
-TypeScript across all `58` governed operations), see [`rust-sdk.md`](rust-sdk.md).
+TypeScript across all `60` governed operations), see [`rust-sdk.md`](rust-sdk.md).
 
 ## 1. Governed-surface contract (`AC-074`)
 
@@ -31,9 +31,10 @@ Python/TypeScript verb set. Three load-bearing properties hold (enforced by
 `src/rust/crates/fathomdb/tests/governed_surface.rs`, `tests/reexports.rs`, and
 byte-frozen `tests/no_recovery_surface.rs`):
 
-1. **Positive allowlist (`GOVERNED_SURFACE_ALLOWLIST`, `45` types):** The facade
-   re-exports the 45 compile-time-pinned governed types (`Engine`,
-   `OpenedEngine`, `OpenReport`, `WriteReceipt`, `SearchResult`, `PreparedWrite`,
+1. **Positive allowlist (`GOVERNED_SURFACE_ALLOWLIST`, `47` types):** The facade
+   re-exports the 47 compile-time-pinned governed types (`Engine`,
+   `OpenedEngine`, `OpenReport`, `BackupReport`, `CompactReport`,
+   `WriteReceipt`, `SearchResult`, `PreparedWrite`,
    `EngineError`, `EngineOpenError`, `CorruptionDetail`, `CorruptionKind`,
    `CorruptionLocator`, `OpenStage`, `RecoveryHint`, `SoftFallback`,
    `SoftFallbackBranch`, `CounterSnapshot`, `Subscription`, `ReadView`,
@@ -61,7 +62,7 @@ byte-frozen `tests/no_recovery_surface.rs`):
    `verify_embedder`, `check_integrity`, `pending_erasures`, `safe_export`,
    `recompute_mean`, `export_logical_archive_v2`, `import_logical_archive_v2`) and the operator-only report types/functions in
    `src/rust/crates/fathomdb/src/lib.rs` (originally 20 report types; currently
-   51 types + 11 functions under `#[cfg(feature = "operator")]`). Engine behavior
+   53 types + 13 functions under `#[cfg(feature = "operator")]`). Engine behavior
    is byte-identical with `operator` enabled.
 
 ## 2. Rust-specific types, traits & stability

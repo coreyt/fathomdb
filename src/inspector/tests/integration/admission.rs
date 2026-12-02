@@ -246,3 +246,48 @@ fn logical_import_v2_stores_pass_inspector_admission_for_reembed_and_reuse_vecto
     // 3. `--reuse-vectors` with >= 256 vectors (`mean_vec` pinned).
     run_case("reuse_at_256", MEAN_VEC_PIN_THRESHOLD as usize, true, true);
 }
+
+#[test]
+fn slice40_probe_6a_hot_backup_snapshot_passes_inspector_preflight() {
+    use fathomdb_engine::{
+        configure_runtime, Engine, InitialState, PreparedWrite, RuntimeSqliteMode, SourceId,
+    };
+    use tempfile::tempdir;
+
+    configure_runtime(RuntimeSqliteMode::Diagnostics).unwrap();
+    let dir = tempdir().unwrap();
+    let live_db = dir.path().join("live.sqlite");
+    let snapshot = dir.path().join("snapshot.sqlite");
+    {
+        let engine = Engine::open(&live_db).unwrap().engine;
+        engine
+            .write(&[PreparedWrite::Node {
+                kind: "note".into(),
+                body: "probe 6a hot backup payload".into(),
+                source_id: SourceId::new("src-6a").unwrap(),
+                logical_id: Some("probe-6a-node".into()),
+                state: InitialState::Active,
+                reason: None,
+                valid_from: None,
+                valid_until: None,
+                properties: None,
+            }])
+            .unwrap();
+        let report = engine.backup(&snapshot).unwrap();
+        assert_eq!(report.schema_version, fathomdb_schema::SCHEMA_VERSION);
+        engine.close().unwrap();
+    }
+
+    let restore_dir = tempdir().unwrap();
+    let restored = restore_dir.path().join("restored.sqlite");
+    fs::copy(&snapshot, &restored).unwrap();
+    let opened = Engine::open(&restored).unwrap().engine;
+    assert!(!opened.search_text_only("probe 6a").unwrap().results.is_empty());
+    opened.close().unwrap();
+
+    assert_eq!(
+        preflight(&restored).unwrap().path,
+        restored.canonicalize().unwrap(),
+        "restored hot backup snapshot must pass fathomdb-inspector admission::preflight"
+    );
+}

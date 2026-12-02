@@ -942,6 +942,22 @@ impl Engine {
     }
 
     #[napi]
+    pub async fn backup(&self, out_path: String) -> Result<BackupReport> {
+        validate_ffi_string_napi(&out_path)?;
+        let engine = Arc::clone(&self.inner);
+        let report = call_engine(move || engine.backup(&out_path)).await?;
+        Ok(BackupReport::from_rust(report))
+    }
+
+    #[napi]
+    pub async fn compact(&self, max_pages: Option<u32>) -> Result<CompactReport> {
+        let engine = Arc::clone(&self.inner);
+        let limit = max_pages.unwrap_or(4096);
+        let report = call_engine(move || engine.compact(limit)).await?;
+        Ok(CompactReport::from_rust(report))
+    }
+
+    #[napi]
     pub fn counters(&self) -> Result<CounterSnapshot> {
         let engine = Arc::clone(&self.inner);
         call_engine_sync(move || {

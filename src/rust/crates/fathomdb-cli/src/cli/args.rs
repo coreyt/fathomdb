@@ -229,6 +229,10 @@ pub enum DoctorCommand {
     OrphanProvenance(SimpleDoctorArgs),
     /// Read-only lineage readout of `_fathomdb_schema_migrations` (`SM-REQ-08`).
     MigrationHistory(SimpleDoctorArgs),
+    /// Read-only verification of a hot backup or safe-export snapshot (`PR-03`A).
+    VerifyExport(VerifyExportArgs),
+    /// Bounded offline incremental freelist compaction + passive WAL checkpoint (`PR-05`).
+    Compact(CompactArgs),
 }
 
 /// Argument set for the database-free `doctor gpu` diagnostic.
@@ -393,17 +397,9 @@ pub struct DumpMutationsArgs {
 /// Per-verb argument set for `doctor check-integrity`.
 #[derive(Debug, Args)]
 pub struct CheckIntegrityArgs {
-    /// Run only the fast integrity probes.
-    #[arg(long)]
-    pub quick: bool,
-
-    /// Run the full per-page integrity sweep.
+    /// Run the full per-page integrity sweep (`PRAGMA integrity_check`).
     #[arg(long)]
     pub full: bool,
-
-    /// Confirm round-trip equivalence between canonical + projection state.
-    #[arg(long = "round-trip")]
-    pub round_trip: bool,
 
     /// Format human output.
     #[arg(long)]
@@ -417,6 +413,32 @@ pub struct CheckIntegrityArgs {
     pub db_path: PathBuf,
 }
 
+/// Per-verb argument set for `doctor verify-export <PATH> [--json]`.
+#[derive(Debug, Args)]
+pub struct VerifyExportArgs {
+    /// Emit machine-readable JSON output.
+    #[arg(long)]
+    pub json: bool,
+
+    /// Path to the exported snapshot file to verify.
+    pub export_path: PathBuf,
+}
+
+/// Per-verb argument set for `doctor compact [--max-pages N] [--json] <DB>`.
+#[derive(Debug, Args)]
+pub struct CompactArgs {
+    /// Maximum freelist pages to reclaim via `PRAGMA incremental_vacuum(N)`.
+    #[arg(long = "max-pages", default_value_t = 4096)]
+    pub max_pages: u32,
+
+    /// Emit machine-readable JSON output.
+    #[arg(long)]
+    pub json: bool,
+
+    /// Path to the quiescent database file to compact.
+    pub db_path: PathBuf,
+}
+
 /// Per-verb arguments for `doctor data-plane-integrity`.
 #[derive(Debug, Args)]
 pub struct DataPlaneIntegrityArgs {
@@ -424,13 +446,21 @@ pub struct DataPlaneIntegrityArgs {
     #[arg(long = "check")]
     pub checks: Vec<String>,
 
-    /// Aggregate authority-row classification ceiling.
-    #[arg(long = "max-work", default_value_t = 10_000)]
-    pub max_work_units: u32,
+    /// Aggregate authority-row classification ceiling (default 10000).
+    #[arg(long = "max-work")]
+    pub max_work_units: Option<u32>,
 
     /// Maximum content-free findings returned.
     #[arg(long = "max-findings", default_value_t = 100)]
     pub max_findings: u32,
+
+    /// Opaque continuation token returned by a previous bounded step.
+    #[arg(long = "resume", value_name = "CURSOR")]
+    pub resume: Option<String>,
+
+    /// Run an offline full-store streaming audit with no 10k work-unit cap.
+    #[arg(long = "unbounded", conflicts_with_all = ["resume", "max_work_units"])]
+    pub unbounded: bool,
 
     /// Emit machine-readable JSON output.
     #[arg(long)]

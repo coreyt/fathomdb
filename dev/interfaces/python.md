@@ -11,7 +11,7 @@ status: locked
 
 Authoritative contract for the Python `fathomdb` package (`src/python/fathomdb`
 and the PyO3 native extension `fathomdb._fathomdb` from `src/rust/crates/fathomdb-py`)
-covering all **`58` live governed operations**
+covering all **`60` live governed operations**
 ([`docs/generated/sdk-operation-map.md`](../../docs/generated/sdk-operation-map.md)).
 
 Shared operation semantics, defaults, validation rules, and error categories are

@@ -76,7 +76,7 @@ fn fuzz_regression_mcp_config_malformed_and_sync_mode_conflicts() {
 
 #[test]
 fn fuzz_regression_mcp_tool_args_anti_spoof_and_forbidden_tools() {
-    // All 13 forbidden operator/bulk tool names must be refused unconditionally.
+    // All 15 forbidden operator/bulk/day2 tool names must be refused unconditionally.
     for tool in [
         "recover",
         "restore",
@@ -87,6 +87,8 @@ fn fuzz_regression_mcp_tool_args_anti_spoof_and_forbidden_tools() {
         "erase_source",
         "migrate",
         "safe_export",
+        "backup",
+        "compact",
         "sql",
         "execute_sql",
         "bulk_write",

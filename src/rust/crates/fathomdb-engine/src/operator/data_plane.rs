@@ -1,6 +1,6 @@
 use super::*;
 use crate::errors::map_open_sqlite_error;
-use crate::open::{read_only_sqlite_uri, sqlite_uri};
+use crate::open::{read_only_sqlite_uri, sqlite_uri, PendingDatabaseLock};
 
 #[cfg(feature = "operator")]
 fn data_plane_inspection_error(
@@ -407,12 +407,46 @@ pub fn inspect_data_plane_integrity(
     }
 
     let inspection_lock_path = lock_path(&canonical_path);
-    let inspection_lock =
-        match crate::open::open_regular_file_nofollow(&inspection_lock_path, false, false) {
-            Ok(file) => file,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+    let mut pending_unbounded_lock: Option<PendingDatabaseLock> = None;
+    let mut _existing_inspection_lock: Option<File> = None;
+    if request.unbounded {
+        // Offline `--unbounded` acquires the hardened product `.lock` (creating
+        // it if absent, cleaning it up via PendingDatabaseLock::Drop on exit)
+        // and rejects symlink `.lock` or live-writer contention.
+        let pending =
+            acquire_lock_without_metadata_mutation(&canonical_path).map_err(|err| match err {
+                EngineOpenError::DatabaseLocked { .. } => data_plane_inspection_error(
+                    DataPlaneIntegrityErrorReasonV1::InspectionNotQuiescent,
+                    "/dbPath",
+                ),
+                _ => data_plane_inspection_error(
+                    DataPlaneIntegrityErrorReasonV1::InspectionUnavailable,
+                    "/dbPath",
+                ),
+            })?;
+        pending_unbounded_lock = Some(pending);
+    } else {
+        let inspection_lock =
+            match crate::open::open_regular_file_nofollow(&inspection_lock_path, false, false) {
+                Ok(file) => file,
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                    return Err(data_plane_inspection_error(
+                        DataPlaneIntegrityErrorReasonV1::InspectionLockMissing,
+                        "/dbPath",
+                    ));
+                }
+                Err(_) => {
+                    return Err(data_plane_inspection_error(
+                        DataPlaneIntegrityErrorReasonV1::InspectionUnavailable,
+                        "/dbPath",
+                    ));
+                }
+            };
+        match inspection_lock.try_lock() {
+            Ok(()) => {}
+            Err(std::fs::TryLockError::WouldBlock) => {
                 return Err(data_plane_inspection_error(
-                    DataPlaneIntegrityErrorReasonV1::InspectionLockMissing,
+                    DataPlaneIntegrityErrorReasonV1::InspectionNotQuiescent,
                     "/dbPath",
                 ));
             }
@@ -422,32 +456,38 @@ pub fn inspect_data_plane_integrity(
                     "/dbPath",
                 ));
             }
-        };
-    match inspection_lock.try_lock() {
-        Ok(()) => {}
-        Err(std::fs::TryLockError::WouldBlock) => {
-            return Err(data_plane_inspection_error(
-                DataPlaneIntegrityErrorReasonV1::InspectionNotQuiescent,
-                "/dbPath",
-            ));
         }
-        Err(_) => {
-            return Err(data_plane_inspection_error(
-                DataPlaneIntegrityErrorReasonV1::InspectionUnavailable,
-                "/dbPath",
-            ));
-        }
+        _existing_inspection_lock = Some(inspection_lock);
     }
 
-    for suffix in ["-wal", "-journal"] {
-        match std::fs::metadata(data_plane_sidecar_path(&canonical_path, suffix)) {
-            Ok(metadata) if metadata.len() > 0 => {
-                return Err(data_plane_inspection_error(
-                    DataPlaneIntegrityErrorReasonV1::InspectionNotQuiescent,
-                    "/dbPath",
-                ));
+    // Under `.lock`, validate all three sidecars are non-symlinks.
+    let mut wal_nonempty = false;
+    for suffix in ["-wal", "-journal", "-shm"] {
+        match std::fs::symlink_metadata(data_plane_sidecar_path(&canonical_path, suffix)) {
+            Ok(metadata) => {
+                if !metadata.file_type().is_file() {
+                    return Err(data_plane_inspection_error(
+                        DataPlaneIntegrityErrorReasonV1::InspectionUnavailable,
+                        "/dbPath",
+                    ));
+                }
+                if suffix == "-journal" && metadata.len() > 0 {
+                    return Err(data_plane_inspection_error(
+                        DataPlaneIntegrityErrorReasonV1::InspectionNotQuiescent,
+                        "/dbPath",
+                    ));
+                }
+                if suffix == "-wal" && metadata.len() > 0 {
+                    if request.unbounded {
+                        wal_nonempty = true;
+                    } else {
+                        return Err(data_plane_inspection_error(
+                            DataPlaneIntegrityErrorReasonV1::InspectionNotQuiescent,
+                            "/dbPath",
+                        ));
+                    }
+                }
             }
-            Ok(_) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(_) => {
                 return Err(data_plane_inspection_error(
@@ -465,34 +505,64 @@ pub fn inspect_data_plane_integrity(
         )
     })?;
     register_sqlite_vec_extension();
-    let mut connection = Connection::open_with_flags(
-        immutable_sqlite_uri(&canonical_path),
-        OpenFlags::SQLITE_OPEN_READ_ONLY
-            | OpenFlags::SQLITE_OPEN_NO_MUTEX
-            | OpenFlags::SQLITE_OPEN_URI,
-    )
-    .map_err(|_| {
-        data_plane_inspection_error(
-            DataPlaneIntegrityErrorReasonV1::InspectionUnavailable,
-            "/dbPath",
-        )
-    })?;
-    connection.pragma_update(None, "query_only", "ON").map_err(|_| {
-        data_plane_inspection_error(DataPlaneIntegrityErrorReasonV1::IntegrityCorrupt, "")
-    })?;
-    let database_schema_version =
-        connection.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0)).map_err(
-            |_| data_plane_inspection_error(DataPlaneIntegrityErrorReasonV1::IntegrityCorrupt, ""),
-        )?;
-    if database_schema_version != i64::from(SCHEMA_VERSION) {
-        return Err(data_plane_inspection_error(
-            DataPlaneIntegrityErrorReasonV1::DatabaseSchemaMismatch,
-            "/databaseSchemaVersion",
-        ));
-    }
 
-    data_plane_integrity::execute(&mut connection, request).map_err(|error| match error {
-        EngineError::DataPlaneIntegrity(_) => error,
-        _ => data_plane_inspection_error(DataPlaneIntegrityErrorReasonV1::IntegrityCorrupt, ""),
-    })
+    let shm_snapshot = if wal_nonempty {
+        Some(ShmSnapshot::capture(&canonical_path).map_err(|_| {
+            data_plane_inspection_error(
+                DataPlaneIntegrityErrorReasonV1::InspectionUnavailable,
+                "/dbPath",
+            )
+        })?)
+    } else {
+        None
+    };
+
+    let run_res = (|| -> Result<DataPlaneIntegrityResultV1, EngineError> {
+        let mut connection = if wal_nonempty {
+            Connection::open_with_flags(
+                read_only_sqlite_uri(&canonical_path),
+                OpenFlags::SQLITE_OPEN_READ_ONLY
+                    | OpenFlags::SQLITE_OPEN_NO_MUTEX
+                    | OpenFlags::SQLITE_OPEN_URI,
+            )
+        } else {
+            Connection::open_with_flags(
+                immutable_sqlite_uri(&canonical_path),
+                OpenFlags::SQLITE_OPEN_READ_ONLY
+                    | OpenFlags::SQLITE_OPEN_NO_MUTEX
+                    | OpenFlags::SQLITE_OPEN_URI,
+            )
+        }
+        .map_err(|_| {
+            data_plane_inspection_error(
+                DataPlaneIntegrityErrorReasonV1::InspectionUnavailable,
+                "/dbPath",
+            )
+        })?;
+        connection.pragma_update(None, "query_only", "ON").map_err(|_| {
+            data_plane_inspection_error(DataPlaneIntegrityErrorReasonV1::IntegrityCorrupt, "")
+        })?;
+        let database_schema_version = connection
+            .pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
+            .map_err(|_| {
+                data_plane_inspection_error(DataPlaneIntegrityErrorReasonV1::IntegrityCorrupt, "")
+            })?;
+        if database_schema_version != i64::from(SCHEMA_VERSION) {
+            return Err(data_plane_inspection_error(
+                DataPlaneIntegrityErrorReasonV1::DatabaseSchemaMismatch,
+                "/databaseSchemaVersion",
+            ));
+        }
+
+        data_plane_integrity::execute(&mut connection, request).map_err(|error| match error {
+            EngineError::DataPlaneIntegrity(_) => error,
+            _ => data_plane_inspection_error(DataPlaneIntegrityErrorReasonV1::IntegrityCorrupt, ""),
+        })
+    })();
+
+    if let Some(shm) = shm_snapshot {
+        let _ = shm.restore();
+    }
+    drop(pending_unbounded_lock);
+    run_res
 }

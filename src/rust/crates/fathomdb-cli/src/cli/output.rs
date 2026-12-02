@@ -341,6 +341,7 @@ pub(crate) fn data_plane_integrity_outcome(
             "checkedCount": report.checked_count,
             "findings": findings,
             "complete": report.complete,
+            "nextCursor": report.next_cursor,
         },
     });
     (body, if has_findings { CliOutcome::Findings } else { CliOutcome::Clean })

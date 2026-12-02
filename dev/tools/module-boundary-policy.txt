@@ -30,6 +30,10 @@ reported cuda_pool_observation
 reported cuda_pool_observation::tests
 reported connection_runtime
 reported data_plane_integrity
+reported data_plane_integrity::streaming
+reported data_plane_integrity_cursor
+reported data_plane_integrity_cursor::proptest_cursor
+reported day2_ops
 reported dependency
 reported dependency_closure
 reported dependency_trace
@@ -277,6 +281,7 @@ local-macro identity caller_identity_newtype 7294cc907f93c51b
 unparsed-macro actuation::tests <module> proptest ddd003ceb259de46
 # Passive observation encoding only; preserve the lossless-u64 property oracle.
 unparsed-macro cuda_pool_observation::tests <module> proptest 1b1e1d90698cb78d
+unparsed-macro data_plane_integrity_cursor::proptest_cursor <module> proptest 835e577f97021f04
 unparsed-macro evidence::tests <module> proptest 174c5b885c19479e
 unparsed-macro frozen_read::tests <module> proptest 81ed53be41c8e4d9
 unparsed-macro pagination::tests <module> proptest b18a9c1d1a2ce7f9

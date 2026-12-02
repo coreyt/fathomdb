@@ -26,10 +26,8 @@ fn ac_043b_full_run_keeps_three_sections() {
     let dir = TempDir::new().unwrap();
     let path = db_path(&dir, "healthy_full");
     let opened = Engine::open(&path).expect("open");
-    let report = opened
-        .engine
-        .check_integrity(CheckIntegrityOpts { quick: false, full: true, round_trip: false })
-        .expect("check_integrity");
+    let report =
+        opened.engine.check_integrity(CheckIntegrityOpts { full: true }).expect("check_integrity");
     assert!(matches!(report.physical, Section::Clean));
     assert!(matches!(report.logical, Section::Clean));
     assert!(matches!(report.semantic, Section::Clean));
@@ -48,10 +46,8 @@ fn ac_043c_full_findings_include_integrity_check_code() {
     integrity_findings::missing_index_entry(&path);
     let opened = Engine::open(&path).expect("index-only fixture must reach the doctor body");
 
-    let report = opened
-        .engine
-        .check_integrity(CheckIntegrityOpts { quick: false, full: true, round_trip: false })
-        .expect("check_integrity");
+    let report =
+        opened.engine.check_integrity(CheckIntegrityOpts { full: true }).expect("check_integrity");
 
     let physical = match report.physical {
         Section::Findings(rows) => rows,

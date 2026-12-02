@@ -59,8 +59,9 @@ use fathomdb_engine::{
     rerank_passages as rust_rerank_passages, ActuationBatchV1,
     ActuationError as RustActuationError, ActuationOperationV1, ActuationOutcomeV1,
     ActuationReceiptV1 as RustActuationReceiptV1, ArtifactRevisionId,
-    BoundaryCrossing as RustBoundaryCrossing, CanonicalHash, ClosureLookupV1, ClosureRootV1,
-    ClosureStatusV1 as RustClosureStatusV1, ComparisonOp as RustComparisonOp,
+    BackupReport as RustBackupReport, BoundaryCrossing as RustBoundaryCrossing, CanonicalHash,
+    ClosureLookupV1, ClosureRootV1, ClosureStatusV1 as RustClosureStatusV1,
+    CompactReport as RustCompactReport, ComparisonOp as RustComparisonOp,
     ConsolidateAxis as RustConsolidateAxis, ConsolidateReceipt as RustConsolidateReceipt,
     CorruptionDetail, CorruptionKind, DenseReadiness as RustDenseReadiness,
     DependencyClosureError as RustDependencyClosureError, DependencyDerivedLookupV1,
@@ -268,6 +269,8 @@ fn _fathomdb(py: Python<'_>, m: Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyGpuPrivatePoolUsedMeasurement>()?;
     m.add_class::<PyGpuAllocationWitness>()?;
     m.add_class::<PyOpenReport>()?;
+    m.add_class::<PyBackupReport>()?;
+    m.add_class::<PyCompactReport>()?;
     m.add_class::<PyNodeRecord>()?;
     m.add_class::<PyOpStoreRow>()?;
     m.add_class::<PyOperationalCollectionInfo>()?;

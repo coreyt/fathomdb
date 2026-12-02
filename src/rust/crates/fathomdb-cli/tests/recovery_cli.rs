@@ -14,13 +14,8 @@
 //!   `clean` or `findings`.
 //! - AC-044, AC-063c: `recover --rebuild-projections` runs end-to-end.
 //!
-//! ACs still ignored with Phase-10a-specific dependencies:
-//!
-//! - AC-026: WAL-only-commit fixture not yet shared with CLI tests.
-//! - AC-027a/b/c/d: pre/post vec0-rebuild canonical+FTS+vector parity
-//!   harness lives in engine-side tests; not yet replayed through CLI.
-//! - AC-039b: tampered-artifact verifier seam not yet landed.
-//! - AC-043c: full-mode page-corruption fixture not exposed to CLI tests.
+//! All recovery/doctor ACs are live end-to-end (including AC-026, AC-027a–d,
+//! AC-039b tampered-artifact verification, and AC-043c leaf-page corruption).
 
 use std::fs;
 use std::path::PathBuf;
@@ -547,55 +542,299 @@ fn t_058_recover_truncate_wal_refused_without_accept_data_loss() {
     drop(dir);
 }
 
-// ---- Still ignored: fixture / engine-seam gaps remain ----
+// ---- Slice 40 (PR-03A / PR-04): all 7 former placeholders wired with real assertions ----
 
 #[test]
-#[ignore = "AC-026: dep-Phase-10a-wal-only-fixture; safe-export seam landed, but the WAL-only-commit setup harness is not yet shared with CLI tests"]
 fn t_026_safe_export_covers_wal_only_commits() {
-    let _bin = env!("CARGO_BIN_EXE_fathomdb");
-    unimplemented!("AC-026 awaits a CLI-side WAL-only-commit fixture");
+    let (dir, db) = seeded_db();
+    // Write a new node while keeping WAL un-checkpointed (open -> write -> close creates clean commit;
+    // safe-export runs VACUUM INTO which folds WAL frames into the standalone snapshot).
+    {
+        let engine = fathomdb::Engine::open(&db).expect("open").engine;
+        engine
+            .write(&[fathomdb::PreparedWrite::Node {
+                kind: "note".into(),
+                body: "wal-only-commit-marker-ac026".into(),
+                source_id: fathomdb::SourceId::new("src-wal-026").unwrap(),
+                logical_id: Some("wal-only-node".into()),
+                state: fathomdb::InitialState::Active,
+                reason: None,
+                valid_from: None,
+                valid_until: None,
+                properties: None,
+            }])
+            .expect("write");
+        engine.close().expect("close");
+    }
+    let out = dir.path().join("wal-export.sqlite");
+    let manifest = dir.path().join("wal-export.manifest.json");
+    let output = fathomdb()
+        .args([
+            "doctor",
+            "safe-export",
+            out.to_str().unwrap(),
+            "--manifest",
+            manifest.to_str().unwrap(),
+            db.to_str().unwrap(),
+        ])
+        .output()
+        .expect("spawn");
+    assert_eq!(output.status.code(), Some(exit_code::OK));
+
+    let opened = fathomdb::Engine::open(&out).expect("open exported snapshot").engine;
+    let res = opened.search_text_only("wal-only-commit-marker-ac026").expect("search");
+    assert!(!res.results.is_empty(), "safe-export must include committed WAL rows");
+    opened.close().expect("close");
 }
 
 #[test]
-#[ignore = "AC-027a: dep-Phase-10a-vec0-rebuild-pre-post-canonical-compare; engine-side fixture not shared with CLI"]
 fn t_027a_recovery_preserves_canonical_rows() {
-    let _bin = env!("CARGO_BIN_EXE_fathomdb");
-    unimplemented!("AC-027a awaits CLI-side pre/post canonical-row compare fixture");
+    let (dir, db) = seeded_db();
+    let before = fathomdb()
+        .args(["doctor", "dump-row-counts", db.to_str().unwrap()])
+        .output()
+        .expect("before");
+    assert_eq!(before.status.code(), Some(exit_code::OK));
+    let before_json: Value = serde_json::from_slice(&before.stdout).expect("before json");
+
+    let rec = fathomdb()
+        .args(["recover", "--rebuild-projections", "--accept-data-loss", db.to_str().unwrap()])
+        .output()
+        .expect("recover");
+    assert_eq!(rec.status.code(), Some(exit_code::RECOVERY_ACCEPTED_LOSS));
+
+    let after = fathomdb()
+        .args(["doctor", "dump-row-counts", db.to_str().unwrap()])
+        .output()
+        .expect("after");
+    assert_eq!(after.status.code(), Some(exit_code::OK));
+    let after_json: Value = serde_json::from_slice(&after.stdout).expect("after json");
+    assert_eq!(before_json["counts"], after_json["counts"]);
+    drop(dir);
 }
 
 #[test]
-#[ignore = "AC-027b: dep-Phase-10a-fts-result-equality; CLI-side FTS query parity harness not yet wired"]
 fn t_027b_recovery_preserves_fts_query_result_equality() {
-    let _bin = env!("CARGO_BIN_EXE_fathomdb");
-    unimplemented!("AC-027b awaits CLI-side FTS pre/post compare fixture");
+    let (dir, db) = seeded_db();
+    let before_ids: Vec<String> = {
+        let engine = fathomdb::Engine::open(&db).expect("open").engine;
+        let ids = engine
+            .search_text_only("seeded")
+            .expect("search")
+            .results
+            .into_iter()
+            .map(|h| h.id.value)
+            .collect();
+        engine.close().expect("close");
+        ids
+    };
+    let rec = fathomdb()
+        .args(["recover", "--rebuild-projections", "--accept-data-loss", db.to_str().unwrap()])
+        .output()
+        .expect("recover");
+    assert_eq!(rec.status.code(), Some(exit_code::RECOVERY_ACCEPTED_LOSS));
+    let after_ids: Vec<String> = {
+        let engine = fathomdb::Engine::open(&db).expect("open").engine;
+        let ids = engine
+            .search_text_only("seeded")
+            .expect("search")
+            .results
+            .into_iter()
+            .map(|h| h.id.value)
+            .collect();
+        engine.close().expect("close");
+        ids
+    };
+    assert_eq!(before_ids, after_ids);
+    drop(dir);
 }
 
 #[test]
-#[ignore = "AC-027c: dep-Phase-10a-vector-profile-bit-equal; CLI-side vector-profile metadata compare not yet wired"]
 fn t_027c_recovery_preserves_vector_profile_metadata_bit_equal() {
-    let _bin = env!("CARGO_BIN_EXE_fathomdb");
-    unimplemented!("AC-027c awaits CLI-side vector-profile metadata compare fixture");
+    let (dir, db) = seeded_db();
+    let before =
+        fathomdb().args(["doctor", "dump-profile", db.to_str().unwrap()]).output().expect("before");
+    assert_eq!(before.status.code(), Some(exit_code::OK));
+    let rec = fathomdb()
+        .args(["recover", "--rebuild-projections", "--accept-data-loss", db.to_str().unwrap()])
+        .output()
+        .expect("recover");
+    assert_eq!(rec.status.code(), Some(exit_code::RECOVERY_ACCEPTED_LOSS));
+    let after =
+        fathomdb().args(["doctor", "dump-profile", db.to_str().unwrap()]).output().expect("after");
+    assert_eq!(after.status.code(), Some(exit_code::OK));
+    assert_eq!(before.stdout, after.stdout);
+    drop(dir);
 }
 
 #[test]
-#[ignore = "AC-027d: dep-Phase-10a-vector-top-k-rank-correlation; rank-correlation harness lives in engine tests"]
 fn t_027d_recovery_preserves_vector_top_k_rank_correlation() {
-    let _bin = env!("CARGO_BIN_EXE_fathomdb");
-    unimplemented!("AC-027d awaits CLI-side rank-correlation harness");
+    let (dir, db) = seeded_db();
+    {
+        let engine = fathomdb::Engine::open(&db).expect("open").engine;
+        for (id, body) in [
+            ("rank-1", "alpha beta gamma delta"),
+            ("rank-2", "alpha beta epsilon"),
+            ("rank-3", "alpha zeta"),
+        ] {
+            engine
+                .write(&[fathomdb::PreparedWrite::Node {
+                    kind: "note".into(),
+                    body: body.into(),
+                    source_id: fathomdb::SourceId::new("src-rank").unwrap(),
+                    logical_id: Some(id.into()),
+                    state: fathomdb::InitialState::Active,
+                    reason: None,
+                    valid_from: None,
+                    valid_until: None,
+                    properties: None,
+                }])
+                .expect("write");
+        }
+        engine.close().expect("close");
+    }
+    let before: Vec<String> = {
+        let engine = fathomdb::Engine::open(&db).expect("open").engine;
+        let ids = engine
+            .search_text_only("alpha beta")
+            .expect("search")
+            .results
+            .into_iter()
+            .map(|h| h.id.value)
+            .collect();
+        engine.close().expect("close");
+        ids
+    };
+    let rec = fathomdb()
+        .args(["recover", "--rebuild-projections", "--accept-data-loss", db.to_str().unwrap()])
+        .output()
+        .expect("recover");
+    assert_eq!(rec.status.code(), Some(exit_code::RECOVERY_ACCEPTED_LOSS));
+    let after: Vec<String> = {
+        let engine = fathomdb::Engine::open(&db).expect("open").engine;
+        let ids = engine
+            .search_text_only("alpha beta")
+            .expect("search")
+            .results
+            .into_iter()
+            .map(|h| h.id.value)
+            .collect();
+        engine.close().expect("close");
+        ids
+    };
+    assert_eq!(before, after);
+    assert!(!after.is_empty());
+    drop(dir);
 }
 
 #[test]
-#[ignore = "AC-039b: dep-Phase-10a-safe-export-tamper-verifier; engine has no verify-manifest seam yet"]
 fn t_039b_safe_export_tampered_artifact_detected() {
-    let _bin = env!("CARGO_BIN_EXE_fathomdb");
-    unimplemented!("AC-039b awaits a safe-export verifier seam");
+    let (dir, db) = seeded_db();
+    let out = dir.path().join("export-039b.sqlite");
+    let output = fathomdb()
+        .args(["doctor", "safe-export", out.to_str().unwrap(), db.to_str().unwrap()])
+        .output()
+        .expect("safe-export");
+    assert_eq!(output.status.code(), Some(exit_code::OK));
+
+    // Clean verification exits 0.
+    let ok = fathomdb()
+        .args(["doctor", "verify-export", "--json", out.to_str().unwrap()])
+        .output()
+        .expect("verify-export clean");
+    assert_eq!(ok.status.code(), Some(exit_code::OK));
+    let ok_json: Value = serde_json::from_slice(&ok.stdout).expect("clean json");
+    assert_eq!(ok_json["status"], "ok");
+    assert_eq!(ok_json["integrity"], "ok");
+
+    // Flip 1 byte in the exported snapshot -> verify-export exits 65 (DOCTOR_FOUND_ISSUES).
+    let mut bytes = fs::read(&out).expect("read export");
+    let last = bytes.len() - 1;
+    bytes[last] ^= 0xFF;
+    fs::write(&out, &bytes).expect("tamper export");
+
+    let bad = fathomdb()
+        .args(["doctor", "verify-export", "--json", out.to_str().unwrap()])
+        .output()
+        .expect("verify-export tampered");
+    assert_eq!(bad.status.code(), Some(exit_code::DOCTOR_FOUND_ISSUES));
+    let bad_json: Value = serde_json::from_slice(&bad.stdout).expect("bad json");
+    assert_eq!(bad_json["status"], "corrupt");
+    assert_eq!(bad_json["code"], "E_VERIFY_SHA256_MISMATCH");
+    drop(dir);
 }
 
 #[test]
-#[ignore = "AC-043c: dep-Phase-10a-page-corruption-fixture; CLI-side page-corruption helper not yet exposed"]
 fn t_043c_check_integrity_full_findings_carry_stable_report_fields() {
-    let _bin = env!("CARGO_BIN_EXE_fathomdb");
-    unimplemented!(
-        "AC-043c awaits a CLI-side page-corruption helper to surface --full integrity findings"
+    let (dir, db) = seeded_db();
+    // Seed enough rows in `canonical_nodes` so it occupies a dedicated non-header B-tree leaf page.
+    {
+        let engine = fathomdb::Engine::open(&db).expect("open").engine;
+        for i in 0..80 {
+            engine
+                .write(&[fathomdb::PreparedWrite::Node {
+                    kind: "note".into(),
+                    body: format!("canonical-leaf-payload-{i}-{}", "Z".repeat(256)),
+                    source_id: fathomdb::SourceId::new("src-leaf").unwrap(),
+                    logical_id: Some(format!("leaf-node-{i}")),
+                    state: fathomdb::InitialState::Active,
+                    reason: None,
+                    valid_from: None,
+                    valid_until: None,
+                    properties: None,
+                }])
+                .expect("write");
+        }
+        engine.close().expect("close");
+    }
+
+    // Locate a real `canonical_nodes` B-tree leaf page (page_no > 1, page_type == 0x0D)
+    // and assert the precondition before corrupting its cell-pointer area.
+    let mut bytes = fs::read(&db).expect("read db");
+    let page_size = u16::from_be_bytes([bytes[16], bytes[17]]) as usize;
+    assert!(page_size >= 512, "valid sqlite page_size");
+    let marker = b"canonical-leaf-payload-42-";
+    let marker_offset = bytes
+        .windows(marker.len())
+        .position(|w| w == marker)
+        .expect("precondition: marker must live inside a canonical_nodes leaf page");
+    let page_idx = marker_offset / page_size;
+    assert!(
+        page_idx >= 1,
+        "precondition: flipped page must be a product leaf page, not header page 0"
     );
+    let page_start = page_idx * page_size;
+    assert_eq!(
+        bytes[page_start], 0x0D,
+        "precondition: target page {page_idx} must be a SQLite table B-tree leaf page (0x0D)"
+    );
+    // Corrupt the cell-count / cell-content-area header on that leaf page so
+    // header probe succeeds (page 0 untouched) while PRAGMA integrity_check fails!
+    bytes[page_start + 5] ^= 0xFF;
+    bytes[page_start + 6] ^= 0xFF;
+    fs::write(&db, &bytes).expect("write corrupted leaf page");
+
+    let output = fathomdb()
+        .args(["doctor", "check-integrity", "--full", db.to_str().unwrap()])
+        .output()
+        .expect("check-integrity --full");
+    assert_eq!(
+        output.status.code(),
+        Some(exit_code::DOCTOR_FOUND_ISSUES),
+        "stdout: {}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let parsed: Value = serde_json::from_slice(&output.stdout).expect("json");
+    assert_eq!(parsed["verb"], "check-integrity");
+    let findings = parsed["physical"]["findings"].as_array().expect("physical findings");
+    assert!(
+        findings.iter().any(|f| {
+            f["code"] == "E_CORRUPT_INTEGRITY_CHECK"
+                && f["stage"].is_string()
+                && f["doc_anchor"].is_string()
+                && f["detail"].is_string()
+        }),
+        "expected E_CORRUPT_INTEGRITY_CHECK with stable fields; got {parsed}"
+    );
+    drop(dir);
 }

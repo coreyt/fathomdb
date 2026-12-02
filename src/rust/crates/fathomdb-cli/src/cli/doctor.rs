@@ -1,6 +1,6 @@
 use fathomdb::{
-    inspect_data_plane_integrity, CheckIntegrityOpts, DataPlaneIntegrityCheckV1,
-    DataPlaneIntegrityRequestV1,
+    compact_offline, inspect_data_plane_integrity, verify_export_file, CheckIntegrityOpts,
+    DataPlaneIntegrityCheckV1, DataPlaneIntegrityRequestV1, EngineOpenError, VerifyExportError,
 };
 use serde_json::{json, Value};
 
@@ -27,11 +27,7 @@ pub(crate) fn run_doctor(cmd: DoctorCommand) -> i32 {
         DoctorCommand::CudaAllocator(args) => run_doctor_cuda_allocator(args),
         DoctorCommand::CudaLibraries(args) => run_doctor_cuda_libraries(args),
         DoctorCommand::CheckIntegrity(args) => {
-            let opts = CheckIntegrityOpts {
-                quick: args.quick,
-                full: args.full,
-                round_trip: args.round_trip,
-            };
+            let opts = CheckIntegrityOpts { full: args.full };
             run_doctor_verb(&args.db_path, "check-integrity", |e| {
                 let report = e.check_integrity(opts)?;
                 let pending = e.pending_erasures()?;
@@ -65,13 +61,14 @@ pub(crate) fn run_doctor(cmd: DoctorCommand) -> i32 {
                 }
                 Some(parsed)
             };
+            let max_work_units = args.max_work_units.unwrap_or(10_000);
             let request_result = match checks {
                 Some(checks) => {
-                    DataPlaneIntegrityRequestV1::new(checks, args.max_work_units, args.max_findings)
+                    DataPlaneIntegrityRequestV1::new(checks, max_work_units, args.max_findings)
                 }
-                None => DataPlaneIntegrityRequestV1::all(args.max_work_units, args.max_findings),
+                None => DataPlaneIntegrityRequestV1::all(max_work_units, args.max_findings),
             };
-            let request = match request_result {
+            let mut request = match request_result {
                 Ok(request) => request,
                 Err(error) => {
                     return emit_data_plane_integrity_error_fields(
@@ -81,6 +78,12 @@ pub(crate) fn run_doctor(cmd: DoctorCommand) -> i32 {
                     );
                 }
             };
+            if let Some(cursor) = args.resume {
+                request = request.with_resume_cursor(cursor);
+            }
+            if args.unbounded {
+                request = request.with_unbounded(true);
+            }
             match inspect_data_plane_integrity(&args.db_path, request) {
                 Ok(report) => {
                     let (value, outcome) = data_plane_integrity_outcome(report);
@@ -190,6 +193,84 @@ pub(crate) fn run_doctor(cmd: DoctorCommand) -> i32 {
                 }
             }
         }
+        DoctorCommand::VerifyExport(args) => match verify_export_file(&args.export_path) {
+            Ok(report) => {
+                let payload = json!({
+                    "verb": "verify-export",
+                    "status": "ok",
+                    "path": report.path.to_string_lossy(),
+                    "sha256": report.sha256,
+                    "bytes": report.bytes,
+                    "schema_version": report.schema_version,
+                    "integrity": report.integrity,
+                });
+                println!("{payload}");
+                exit_code::OK
+            }
+            Err(VerifyExportError::Corrupt { code, message }) => {
+                let payload = json!({
+                    "verb": "verify-export",
+                    "status": "corrupt",
+                    "path": args.export_path.to_string_lossy(),
+                    "code": code,
+                    "message": message,
+                });
+                println!("{payload}");
+                exit_code::DOCTOR_FOUND_ISSUES
+            }
+            Err(VerifyExportError::Unavailable { code, message }) => {
+                let payload = json!({
+                    "verb": "verify-export",
+                    "status": "error",
+                    "path": args.export_path.to_string_lossy(),
+                    "code": code,
+                    "message": message,
+                });
+                println!("{payload}");
+                exit_code::UNRECOVERABLE
+            }
+        },
+        DoctorCommand::Compact(args) => match compact_offline(&args.db_path, args.max_pages) {
+            Ok(report) => {
+                let payload = json!({
+                    "verb": "compact",
+                    "status": "ok",
+                    "db_path": args.db_path.to_string_lossy(),
+                    "auto_vacuum_mode": report.auto_vacuum_mode,
+                    "page_count_before": report.page_count_before,
+                    "page_count_after": report.page_count_after,
+                    "freelist_before": report.freelist_before,
+                    "freelist_after": report.freelist_after,
+                    "pages_reclaimed": report.pages_reclaimed,
+                    "wal_busy": report.wal_busy,
+                    "wal_log": report.wal_log,
+                    "wal_checkpointed": report.wal_checkpointed,
+                });
+                println!("{payload}");
+                exit_code::OK
+            }
+            Err(err) => {
+                let (code, exit) = match &err {
+                    EngineOpenError::DatabaseLocked { .. } => ("E_LOCK_HELD", exit_code::LOCK_HELD),
+                    EngineOpenError::IncompatibleSchemaVersion { .. } => {
+                        ("E_SCHEMA_VERSION_MISMATCH", exit_code::UNRECOVERABLE)
+                    }
+                    EngineOpenError::Corruption(detail) => {
+                        (detail.recovery_hint.code, exit_code::DOCTOR_FOUND_ISSUES)
+                    }
+                    _ => ("E_COMPACT_FAILED", exit_code::UNRECOVERABLE),
+                };
+                let payload = json!({
+                    "verb": "compact",
+                    "status": "error",
+                    "db_path": args.db_path.to_string_lossy(),
+                    "code": code,
+                    "message": err.to_string(),
+                });
+                println!("{payload}");
+                exit
+            }
+        },
         DoctorCommand::WarmCache(args) => run_doctor_warm_cache(args),
         DoctorCommand::RecomputeMean(args) => {
             run_doctor_verb(&args.db_path, "recompute-mean", |e| {

@@ -225,6 +225,7 @@ pub use fathomdb_engine::{
     PhysicalErasureSelector, QueueResult, WithdrawResult,
 };
 
+pub use fathomdb_engine::{BackupReport, CompactReport};
 pub use fathomdb_engine::{EndpointValidationMode, WriteOptions};
 pub use fathomdb_engine::{ScopePolicy, ScopePolicyError, MAX_READ_SCOPES, MAX_SCOPE_TOKEN_BYTES};
 
@@ -241,10 +242,10 @@ pub use fathomdb_engine::{ScopePolicy, ScopePolicyError, MAX_READ_SCOPES, MAX_SC
 //     the same posture as `dump-mutations` (Slice 34).
 #[cfg(feature = "operator")]
 pub use fathomdb_engine::{
-    export_logical_archive_v2, import_logical_archive_v2, inspect_data_plane_integrity,
-    migrate_37_to_38, migrate_38_to_39, migrate_to_current, plan_migration_chain,
-    read_migration_history, recover_complete_erasures, recover_truncate_wal,
-    restore_migration_backup, CheckIntegrityOpts, CompleteErasuresReport,
+    compact_offline, export_logical_archive_v2, import_logical_archive_v2,
+    inspect_data_plane_integrity, migrate_37_to_38, migrate_38_to_39, migrate_to_current,
+    plan_migration_chain, read_migration_history, recover_complete_erasures, recover_truncate_wal,
+    restore_migration_backup, verify_export_file, CheckIntegrityOpts, CompleteErasuresReport,
     DataPlaneIntegrityBoundaryV1, DataPlaneIntegrityCheckCountV1, DataPlaneIntegrityCheckV1,
     DataPlaneIntegrityErrorReasonV1, DataPlaneIntegrityErrorV1, DataPlaneIntegrityFindingCodeV1,
     DataPlaneIntegrityFindingV1, DataPlaneIntegrityRequestV1, DataPlaneIntegrityResultV1,
@@ -256,7 +257,8 @@ pub use fathomdb_engine::{
     MigrateStepRecord, MigrationHistoryRow, OrphanProvenanceReport, OrphanProvenanceSource,
     PendingErasure, RebuildKind, RebuildReport, RestoreBackupReport, SafeExportArtifact,
     SchemaObject, Section, TableRowCount, TraceEvent, TraceReport, TruncateWalReport,
-    TruncateWalStatus, VerifyEmbedderReport, VerifyEmbedderStatus,
+    TruncateWalStatus, VerifyEmbedderReport, VerifyEmbedderStatus, VerifyExportError,
+    VerifyExportReport,
 };
 
 /// AC-074 method-level pin (Q5=BIND-RUST, Slice 27 fix-1): in a **default**

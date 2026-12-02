@@ -68,6 +68,8 @@ export {
   packContext,
 } from "./context-pack.js";
 export {
+  BackupReport,
+  CompactReport,
   DEFAULT_STOP_WORDS_SHA256,
   EngineConfig,
   EngineOpenOptions,

@@ -493,6 +493,31 @@ class WriteOptions:
 
 
 @dataclass(frozen=True)
+class BackupReport:
+    """Result of :meth:`fathomdb.Engine.backup`."""
+
+    path: str
+    sha256: str
+    bytes: int
+    schema_version: int
+
+
+@dataclass(frozen=True)
+class CompactReport:
+    """Result of :meth:`fathomdb.Engine.compact`."""
+
+    auto_vacuum_mode: str
+    page_count_before: int
+    page_count_after: int
+    freelist_before: int
+    freelist_after: int
+    pages_reclaimed: int
+    wal_busy: int
+    wal_log: int
+    wal_checkpointed: int
+
+
+@dataclass(frozen=True)
 class WriteReceipt:
     """Receipt returned by ``engine.write``, ``engine.write_with_options``, and ``admin.configure``."""
 
@@ -1935,6 +1960,8 @@ __all__ = [
     "SnippetV1",
     "UnknownEmbedderEvent",
     "VisibilityStateV1",
+    "BackupReport",
+    "CompactReport",
     "WriteOptions",
     "WriteReceipt",
     "is_known_embedder_event",

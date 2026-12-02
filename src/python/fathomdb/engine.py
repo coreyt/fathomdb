@@ -53,8 +53,10 @@ from fathomdb.filter import Filter
 from fathomdb.types import (
     ActuationBatchV1,
     ActuationReceiptV1,
+    BackupReport,
     ClosureLookupV1,
     ClosureStatusV1,
+    CompactReport,
     CounterSnapshot,
     DependencyDerivedLookupV1,
     DependencyListV1,
@@ -367,6 +369,36 @@ class Engine:
         ``EmbedderNotConfiguredError`` if the engine was opened without an
         embedder (``use_default_embedder=False``)."""
         return list(self._native.embed(text))
+
+    def backup(self, out_path: str | os.PathLike[str]) -> BackupReport:
+        """Materialize a hot, point-in-time SQLite backup at ``out_path``
+        without acquiring the writer lock, writing its companion
+        ``<out_path>.sha256`` digest file."""
+        raw = self._native.backup(os.fspath(out_path))
+        return BackupReport(
+            path=raw.path,
+            sha256=raw.sha256,
+            bytes=raw.bytes,
+            schema_version=raw.schema_version,
+        )
+
+    def compact(self, max_pages: int = 4096) -> CompactReport:
+        """Reclaim up to ``max_pages`` freelist pages incrementally without
+        blocking concurrent readers, followed by ``PRAGMA wal_checkpoint(PASSIVE)``."""
+        if isinstance(max_pages, bool) or not isinstance(max_pages, int) or not (0 <= max_pages <= 0xFFFF_FFFF):
+            raise ValueError("max_pages must be an integer in 0..=4294967295")
+        raw = self._native.compact(max_pages)
+        return CompactReport(
+            auto_vacuum_mode=raw.auto_vacuum_mode,
+            page_count_before=raw.page_count_before,
+            page_count_after=raw.page_count_after,
+            freelist_before=raw.freelist_before,
+            freelist_after=raw.freelist_after,
+            pages_reclaimed=raw.pages_reclaimed,
+            wal_busy=raw.wal_busy,
+            wal_log=raw.wal_log,
+            wal_checkpointed=raw.wal_checkpointed,
+        )
 
     def search(
         self,

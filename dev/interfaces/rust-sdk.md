@@ -11,7 +11,7 @@ status: locked
 
 Decision: [`ADR-0.8.27-rust-sdk-parity.md`](../adr/ADR-0.8.27-rust-sdk-parity.md).
 `fathomdb-sdk` is the Rust peer of the Python ([`python.md`](python.md)) and
-TypeScript ([`typescript.md`](typescript.md)) SDKs across all **`58` live
+TypeScript ([`typescript.md`](typescript.md)) SDKs across all **`60` live
 governed operations** ([`docs/generated/sdk-operation-map.md`](../../docs/generated/sdk-operation-map.md),
 enforced by `scripts/check-sdk-surface-parity.py` and
 `src/rust/crates/fathomdb-sdk/tests/surface.rs`).
@@ -96,7 +96,7 @@ The lower-level `fathomdb` facade keeps its separate contract in
     `operational_collection`, `visibility_state`).
   - `graph::*` (`expand`, `neighbors`, `search_expand`).
   - `admin::configure`.
-- **Shared non-command members (outside the 58-op map):** `open_report`,
+- **Shared non-command members (outside the 60-op map):** `open_report`,
   `config`, `drain(timeout_ms)`, `enable_telemetry`, `last_telemetry_query_id`,
   `record_feedback`, `counters`, `set_profiling`, `set_slow_threshold_ms`,
   `attach_subscriber`.

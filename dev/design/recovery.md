@@ -41,22 +41,23 @@ remain operator-only behind `recover`.
 
 ## Doctor inventory and effects
 
-The current doctor inventory has 18 subcommands.
+The current doctor inventory has 20 subcommands.
 
 | Effect class | Commands | Contract |
 | --- | --- | --- |
-| Database-free diagnostics | `gpu`, `platform`, `reranker-gpu` | Inspect platform/device policy without opening a product database or loading a model. |
-| Engine-backed diagnosis/readout | `check-integrity`, `verify-embedder`, `trace`, `dump-schema`, `dump-row-counts`, `dump-profile`, `dump-mutations`, `orphan-provenance` | Open the current database through the operator-enabled engine and emit bounded diagnostic/readout data. |
-| Immutable quiescent inspection | `data-plane-integrity` | Resolve the product namespace, require exact schema and quiescence, then inspect with read-only/query-only `immutable=1`; never create an Engine or repair. |
+| Database-free diagnostics | `gpu`, `platform`, `reranker-gpu`, `cuda-allocator`, `cuda-libraries` | Inspect platform/device policy without opening a product database or loading a model. |
+| Engine-backed diagnosis/readout | `check-integrity`, `verify-embedder`, `trace`, `dump-schema`, `dump-row-counts`, `dump-profile`, `dump-mutations`, `orphan-provenance`, `migration-history` | Open the current database through the operator-enabled engine (or read-only ledger) and emit bounded diagnostic/readout data. |
+| Immutable quiescent inspection | `data-plane-integrity`, `verify-export` | Resolve the product namespace (or export artifact), require exact schema/quiescence or regular-file verification, then inspect with read-only/query-only `immutable=1`; never create an Engine or repair. |
 | Artifact/cache work | `safe-export`, `warm-cache` | Write an explicit export/manifest or populate the verified model cache; neither is a product-database recovery mutation. |
-| Non-lossy derived maintenance | `recompute-mean` | Atomically recompute the stored mean from retained uncentered vectors and recreate/requantize derived vector rows. |
+| Non-lossy derived maintenance | `recompute-mean`, `compact` | Perform bounded non-lossy maintenance (`recompute-mean` for vector mean requantization; `compact` for incremental freelist reclamation + passive WAL checkpoint). |
 
 ### Doctor-only flags
 
-`doctor check-integrity` accepts `quick`, `full`, and `round-trip` request
-flags. The first and third preserve the default bounded check selection;
-`full` additionally activates SQLite's full integrity check. These flags do not
-enable open-time integrity work or recovery mutation.
+`doctor check-integrity` accepts `--full` (plus `--pretty` / `--json`). Without
+`--full` it runs the bounded logical/semantic/physical checks; `--full`
+additionally activates SQLite's full `PRAGMA integrity_check` (emitting
+`E_CORRUPT_INTEGRITY_CHECK` on corruption). It does not enable open-time
+integrity work or recovery mutation.
 
 `data-plane-integrity` is the only command described as an immutable out-of-
 process database inspection. It refuses live-lock, WAL/rollback-recovery, schema

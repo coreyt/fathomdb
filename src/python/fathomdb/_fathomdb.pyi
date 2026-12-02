@@ -496,6 +496,23 @@ class GpuAllocationWitness:
     embedded_vector_dim: int
     measurement: GpuGlobalFreeMeasurement | GpuPrivatePoolUsedMeasurement
 
+class BackupReport:
+    path: str
+    sha256: str
+    bytes: int
+    schema_version: int
+
+class CompactReport:
+    auto_vacuum_mode: str
+    page_count_before: int
+    page_count_after: int
+    freelist_before: int
+    freelist_after: int
+    pages_reclaimed: int
+    wal_busy: int
+    wal_log: int
+    wal_checkpointed: int
+
 class OpenReport:
     schema_version_before: int
     schema_version_after: int
@@ -644,6 +661,8 @@ class Engine:
     def dependency_for_derived(self, request: Any) -> SourceDependencyV1 | None: ...
     def read_dependency_closure(self, request: Any) -> ClosureStatusV1 | None: ...
     def embed(self, text: str) -> list[float]: ...
+    def backup(self, out_path: str) -> BackupReport: ...
+    def compact(self, max_pages: int = ...) -> CompactReport: ...
     def search(
         self,
         query: str,

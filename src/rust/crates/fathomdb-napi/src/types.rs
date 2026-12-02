@@ -573,3 +573,51 @@ impl OpenReport {
         }
     }
 }
+
+#[napi(object)]
+pub struct BackupReport {
+    pub path: String,
+    pub sha256: String,
+    pub bytes: i64,
+    pub schema_version: u32,
+}
+
+impl BackupReport {
+    pub(crate) fn from_rust(r: fathomdb_engine::BackupReport) -> Self {
+        Self {
+            path: r.path.to_string_lossy().into_owned(),
+            sha256: r.sha256,
+            bytes: r.bytes as i64,
+            schema_version: r.schema_version,
+        }
+    }
+}
+
+#[napi(object)]
+pub struct CompactReport {
+    pub auto_vacuum_mode: String,
+    pub page_count_before: i64,
+    pub page_count_after: i64,
+    pub freelist_before: i64,
+    pub freelist_after: i64,
+    pub pages_reclaimed: i64,
+    pub wal_busy: u32,
+    pub wal_log: u32,
+    pub wal_checkpointed: u32,
+}
+
+impl CompactReport {
+    pub(crate) fn from_rust(r: fathomdb_engine::CompactReport) -> Self {
+        Self {
+            auto_vacuum_mode: r.auto_vacuum_mode,
+            page_count_before: r.page_count_before as i64,
+            page_count_after: r.page_count_after as i64,
+            freelist_before: r.freelist_before as i64,
+            freelist_after: r.freelist_after as i64,
+            pages_reclaimed: r.pages_reclaimed as i64,
+            wal_busy: r.wal_busy,
+            wal_log: r.wal_log,
+            wal_checkpointed: r.wal_checkpointed,
+        }
+    }
+}

@@ -112,9 +112,8 @@ fn assert_full_integrity_and_offline_dpi(db_path: &Path, scope: ScopePolicy) {
 
     // 2. Engine::open + doctor check-integrity --full.
     let engine = open_bge_scoped(db_path, scope);
-    let report = engine
-        .check_integrity(CheckIntegrityOpts { full: true, ..Default::default() })
-        .expect("check_integrity --full");
+    let report =
+        engine.check_integrity(CheckIntegrityOpts { full: true }).expect("check_integrity --full");
     assert_eq!(report.physical, Section::Clean, "{report:?}");
     assert_eq!(report.logical, Section::Clean, "{report:?}");
     assert_eq!(report.semantic, Section::Clean, "{report:?}");

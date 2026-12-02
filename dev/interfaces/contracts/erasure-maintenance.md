@@ -1,8 +1,8 @@
 ---
 title: Erasure, Purge & Maintenance Contract
-date: 2026-11-29
-target_release: 0.8.32
-desc: Cross-language contract for purge, erase_source, explicit physical-erasure maintenance, and recovery-denylist exclusion
+date: 2026-12-01
+target_release: 0.8.34
+desc: Cross-language contract for purge, erase_source, explicit physical-erasure maintenance, Day-2 backup/compact, and recovery-denylist exclusion
 blast_radius: fathomdb-engine; fathomdb-sdk; fathomdb-py; fathomdb-napi; fathomdb-cli
 status: locked
 ---
@@ -77,3 +77,27 @@ separate logical/queued erasure intent from exclusive physical sanitization:
   forgiving activated debt.
 - Calling `ExplicitMaintenance`-only verbs on an `Autonomous` store, or
   attempting conflicting maintenance operations, fails with `MaintenanceError`.
+
+## 4. Day-2 hot backup & online incremental compaction (`0.8.34`, `HITL-5`)
+
+Decision: [`ADR-0.8.34-standing-migration-and-day2-maintenance.md`](../../adr/ADR-0.8.34-standing-migration-and-day2-maintenance.md).
+Both verbs are exposed across all governed SDKs (`fathomdb`, `fathomdb-sdk`,
+Python, TypeScript) and are excluded from `fathomdb-mcp` (`ADR-0.6.0-mcp-scope`).
+
+- **`engine.backup(out_path) -> BackupReport`:** Creates a transactionally
+  consistent hot snapshot via SQLite `VACUUM INTO` on the read-only
+  `ReaderWorkerPool` (never holding the writer mutex). Refuses existing
+  `out_path`, `.part`, `.sha256`, or `.sha256.part` targets and symlinks via
+  `symlink_metadata` preflight; verifies `PRAGMA integrity_check == "ok"` via
+  `immutable=1` URI before atomically renaming `.part` -> `out_path` and writing
+  the streaming `64 KiB` SHA-256 sidecar (`<out_path>.sha256`).
+  `BackupReport` carries `path`, `sha256`, `bytes`, and `schema_version`
+  (`schemaVersion` in TS).
+- **`engine.compact(max_pages?) -> CompactReport`:** Reclaims up to `max_pages`
+  freelist pages (default `4096`) via bounded `PRAGMA incremental_vacuum(N)` in
+  `<= 256`-page chunks followed by `PRAGMA wal_checkpoint(PASSIVE)` (never full
+  live `VACUUM`), preserving `PRAGMA secure_delete = ON`. Legacy `auto_vacuum =
+  NONE` stores report `auto_vacuum_mode = "none"` and `pages_reclaimed = 0`.
+  `CompactReport` carries `auto_vacuum_mode`, `page_count_before`,
+  `page_count_after`, `freelist_before`, `freelist_after`, `pages_reclaimed`,
+  `wal_busy`, `wal_log`, and `wal_checkpointed` (`camelCase` in TS).

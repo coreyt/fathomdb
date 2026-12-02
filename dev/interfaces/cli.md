@@ -58,13 +58,15 @@ Vector open refusals emit `code: "VectorEquivalenceMismatchError"` (with
 `causeCode`, `causeMessage`, `providerKind`, `providerError`) under exit `70`
 ([`contracts/open-config.md`](contracts/open-config.md)).
 
-## Doctor verbs (`18` subcommands)
+## Doctor verbs (`20` subcommands)
 
 | Verb | Synopsis | Exit class |
 | --- | --- | --- |
-| `check-integrity` | `fathomdb doctor check-integrity [--quick] [--full] [--round-trip] [--pretty]` | `doctor-check-*` = 0 / 65 / 70 / 71 |
-| `data-plane-integrity` | `fathomdb doctor data-plane-integrity [--check <kind>]... [--max-work <n>] [--max-findings <n>] [--json] <db_path>` | `0 / 65 / 70 / 71` |
+| `check-integrity` | `fathomdb doctor check-integrity [--full] [--pretty]` | `doctor-check-*` = 0 / 65 / 70 / 71 |
+| `compact` | `fathomdb doctor compact [--max-pages <n>] [--json] <db_path>` | `0 / 65 / 70 / 71` |
+| `data-plane-integrity` | `fathomdb doctor data-plane-integrity [--check <kind>]... [--max-work <n>] [--max-findings <n>] [--resume <cursor>] [--unbounded] [--json] <db_path>` | `0 / 65 / 70 / 71` |
 | `safe-export` | `fathomdb doctor safe-export <out> [--manifest <path>]` | `0 / 66 / 70 / 71` |
+| `verify-export` | `fathomdb doctor verify-export <path> [--json]` | `0 / 65 / 70` |
 | `verify-embedder` | `fathomdb doctor verify-embedder --identity <s> --dimension <n>` | `0 / 70 / 71` |
 | `trace` | `fathomdb doctor trace --source-ref <id>` | `0 / 70 / 71` |
 | `dump-schema` | `fathomdb doctor dump-schema` | `0 / 70 / 71` |
@@ -173,9 +175,35 @@ selected_uuid=<UUID|null>
   `mutation_readiness`, `edge_endpoint_integrity` emitting
   `dangling_edge_endpoint` / `cross_scope_edge_endpoint`; `check-integrity`
   emits `E_DANGLING_EDGE_ENDPOINT` / `E_CROSS_SCOPE_EDGE_ENDPOINT`) using
-  canonical lock + `immutable=1` without `Engine::open`. Schema
-  `fathomdb.doctor.data-plane-integrity.v1`; errors use
-  `FDB_DATA_PLANE_INTEGRITY`. Exits `0` / `65` / `70` / `71`.
+  hardened canonical lock + `immutable=1` without `Engine::open`. Supports
+  bounded resumable paging via `--resume <cursor>` (emitting opaque
+  `nextCursor` when truncated) and full offline streaming via `--unbounded`
+  (mutually exclusive with `--resume` and `--max-work`).
+  Schema `fathomdb.doctor.data-plane-integrity.v1` (top-level `schemaVersion`,
+  `status`, and nested `report`: `{ schemaVersion, readBoundary: { schemaVersion,
+  effectiveAtEpochS, observedWriteBoundary, dependencyGeneration,
+  projectionGenerationId }, checkCounts, checkedCount, findings, complete,
+  nextCursor? }`); errors use `FDB_DATA_PLANE_INTEGRITY`.
+  Exits `0` / `65` / `70` / `71`.
+- **`doctor verify-export <path> [--json]`:** Verifies a backup or `safe-export`
+  artifact offline without opening an `Engine`. Rejects symlinks and non-regular
+  files, enforces `dev`/`ino`/`len` TOCTOU stability across streaming `64 KiB`
+  SHA-256 verification (against `<path>.sha256` sidecar) and read-only
+  `immutable=1` `PRAGMA quick_check == "ok"`. Success JSON payload:
+  `verb: "verify-export"`, `status: "ok"`, `path`, `sha256`, `bytes`,
+  `schema_version`, `integrity`; failure JSON payload: `verb`, `status`
+  (`"corrupt"` / `"error"`), `path`, `code`, `message`. Exits `0` on verified
+  match, `65` on hash/integrity mismatch, `70` on I/O or symlink/path refusal.
+- **`doctor compact [--max-pages <n>] [--json] <db_path>`:** Offline Day-2
+  incremental compaction (`PRAGMA incremental_vacuum(N)` in `<= 256`-page chunks
+  and `PRAGMA wal_checkpoint(PASSIVE)`, never full `VACUUM`, preserving
+  `secure_delete = ON`). Acquires hardened exclusive `.lock` and refuses
+  symlinked database or sidecar files. Success JSON payload: `verb: "compact"`,
+  `status: "ok"`, `db_path`, `auto_vacuum_mode`, `page_count_before`,
+  `page_count_after`, `freelist_before`, `freelist_after`, `pages_reclaimed`,
+  `wal_busy`, `wal_log`, `wal_checkpointed` (failure JSON payload: `verb`,
+  `status`, `db_path`, `code`, `message`). Exits `0` on completion, `65` on
+  corruption, `71` if `.lock` held, `70` on other errors.
 
 ## Recover root
 

@@ -93,9 +93,8 @@ fn open_empty_schema39_db(path: &Path) -> Connection {
 }
 
 fn assert_integrity_clean(engine: &Engine) {
-    let report = engine
-        .check_integrity(CheckIntegrityOpts { full: true, ..Default::default() })
-        .expect("check_integrity");
+    let report =
+        engine.check_integrity(CheckIntegrityOpts { full: true }).expect("check_integrity");
     assert_eq!(report.physical, Section::Clean, "{report:?}");
     assert_eq!(report.logical, Section::Clean, "{report:?}");
     assert_eq!(report.semantic, Section::Clean, "{report:?}");

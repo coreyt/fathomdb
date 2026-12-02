@@ -43,22 +43,70 @@ fn recover_accepts_all_six_subflags() {
 
 #[test]
 fn doctor_check_integrity_accepts_full_flag_set() {
-    let cli = parse(&[
-        "doctor",
-        "check-integrity",
-        "--quick",
-        "--full",
-        "--round-trip",
-        "--pretty",
-        "/tmp/db.sqlite",
-    ]);
+    let cli = parse(&["doctor", "check-integrity", "--full", "--pretty", "/tmp/db.sqlite"]);
     let DoctorCommand::CheckIntegrity(args) = doctor(cli) else {
         panic!("expected check-integrity")
     };
-    assert!(args.quick);
     assert!(args.full);
-    assert!(args.round_trip);
     assert!(args.pretty);
+    assert!(Cli::try_parse_from([
+        "fathomdb",
+        "doctor",
+        "check-integrity",
+        "--quick",
+        "/tmp/db.sqlite"
+    ])
+    .is_err());
+    assert!(Cli::try_parse_from([
+        "fathomdb",
+        "doctor",
+        "check-integrity",
+        "--round-trip",
+        "/tmp/db.sqlite"
+    ])
+    .is_err());
+}
+
+#[test]
+fn doctor_verify_export_compact_and_data_plane_integrity_flags() {
+    let cli = parse(&["doctor", "verify-export", "--json", "/tmp/snap.sqlite"]);
+    let DoctorCommand::VerifyExport(args) = doctor(cli) else { panic!("expected verify-export") };
+    assert!(args.json);
+    assert_eq!(args.export_path, std::path::PathBuf::from("/tmp/snap.sqlite"));
+
+    let cli = parse(&["doctor", "compact", "--max-pages", "512", "--json", "/tmp/db.sqlite"]);
+    let DoctorCommand::Compact(args) = doctor(cli) else { panic!("expected compact") };
+    assert_eq!(args.max_pages, 512);
+    assert!(args.json);
+
+    let cli = parse(&["doctor", "data-plane-integrity", "--unbounded", "--json", "/tmp/db.sqlite"]);
+    let DoctorCommand::DataPlaneIntegrity(args) = doctor(cli) else {
+        panic!("expected data-plane-integrity")
+    };
+    assert!(args.unbounded);
+    assert!(args.resume.is_none());
+    assert!(args.max_work_units.is_none());
+
+    assert!(Cli::try_parse_from([
+        "fathomdb",
+        "doctor",
+        "data-plane-integrity",
+        "--unbounded",
+        "--resume",
+        "tok",
+        "/tmp/db.sqlite"
+    ])
+    .is_err());
+    assert!(Cli::try_parse_from([
+        "fathomdb",
+        "doctor",
+        "data-plane-integrity",
+        "--unbounded",
+        "--max-work",
+        "100",
+        "/tmp/db.sqlite"
+    ])
+    .is_err());
 }
 
 #[test]
@@ -345,7 +393,7 @@ fn migrate_root_parses_backup_dir_json_and_db_path() {
 
 #[test]
 fn all_eighteen_doctor_verbs_remain_parseable_alongside_migrate() {
-    let cases: [&[&str]; 18] = [
+    let cases: [&[&str]; 20] = [
         &["doctor", "gpu", "--json"],
         &["doctor", "platform", "--json"],
         &["doctor", "reranker-gpu", "--json"],
@@ -372,6 +420,8 @@ fn all_eighteen_doctor_verbs_remain_parseable_alongside_migrate() {
         &["doctor", "dump-mutations", "events", "/tmp/db.sqlite"],
         &["doctor", "orphan-provenance", "/tmp/db.sqlite"],
         &["doctor", "migration-history", "--json", "/tmp/db.sqlite"],
+        &["doctor", "verify-export", "--json", "/tmp/snap.sqlite"],
+        &["doctor", "compact", "--max-pages", "256", "--json", "/tmp/db.sqlite"],
     ];
     let mut parsed_count = 0usize;
     for argv in cases {
@@ -394,10 +444,12 @@ fn all_eighteen_doctor_verbs_remain_parseable_alongside_migrate() {
             | DoctorCommand::RecomputeMean(_)
             | DoctorCommand::DumpMutations(_)
             | DoctorCommand::OrphanProvenance(_)
-            | DoctorCommand::MigrationHistory(_) => parsed_count += 1,
+            | DoctorCommand::MigrationHistory(_)
+            | DoctorCommand::VerifyExport(_)
+            | DoctorCommand::Compact(_) => parsed_count += 1,
         }
     }
-    assert_eq!(parsed_count, 18);
+    assert_eq!(parsed_count, 20);
 }
 
 #[test]

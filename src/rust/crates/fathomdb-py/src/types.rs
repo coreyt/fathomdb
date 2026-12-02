@@ -999,3 +999,53 @@ pub(super) fn embedder_event_to_py(py: Python<'_>, ev: &RustEmbedderEvent) -> Py
     }
     dict.into()
 }
+
+#[pyclass(name = "BackupReport", get_all, skip_from_py_object)]
+#[derive(Clone)]
+pub(super) struct PyBackupReport {
+    pub(super) path: String,
+    pub(super) sha256: String,
+    pub(super) bytes: u64,
+    pub(super) schema_version: u32,
+}
+
+impl PyBackupReport {
+    pub(super) fn from_rust(r: RustBackupReport) -> Self {
+        Self {
+            path: r.path.to_string_lossy().into_owned(),
+            sha256: r.sha256,
+            bytes: r.bytes,
+            schema_version: r.schema_version,
+        }
+    }
+}
+
+#[pyclass(name = "CompactReport", get_all, skip_from_py_object)]
+#[derive(Clone)]
+pub(super) struct PyCompactReport {
+    pub(super) auto_vacuum_mode: String,
+    pub(super) page_count_before: u64,
+    pub(super) page_count_after: u64,
+    pub(super) freelist_before: u64,
+    pub(super) freelist_after: u64,
+    pub(super) pages_reclaimed: u64,
+    pub(super) wal_busy: u32,
+    pub(super) wal_log: u32,
+    pub(super) wal_checkpointed: u32,
+}
+
+impl PyCompactReport {
+    pub(super) fn from_rust(r: RustCompactReport) -> Self {
+        Self {
+            auto_vacuum_mode: r.auto_vacuum_mode,
+            page_count_before: r.page_count_before,
+            page_count_after: r.page_count_after,
+            freelist_before: r.freelist_before,
+            freelist_after: r.freelist_after,
+            pages_reclaimed: r.pages_reclaimed,
+            wal_busy: r.wal_busy,
+            wal_log: r.wal_log,
+            wal_checkpointed: r.wal_checkpointed,
+        }
+    }
+}

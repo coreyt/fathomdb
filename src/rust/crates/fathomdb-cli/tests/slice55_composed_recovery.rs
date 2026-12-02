@@ -320,6 +320,7 @@ fn doctor_inventory_and_selected_refusal_effects_are_exact() {
         names,
         vec![
             "check-integrity",
+            "compact",
             "cuda-allocator",
             "cuda-libraries",
             "data-plane-integrity",
@@ -328,6 +329,7 @@ fn doctor_inventory_and_selected_refusal_effects_are_exact() {
             "dump-row-counts",
             "dump-schema",
             "gpu",
+            "migration-history",
             "orphan-provenance",
             "platform",
             "recompute-mean",
@@ -335,6 +337,7 @@ fn doctor_inventory_and_selected_refusal_effects_are_exact() {
             "safe-export",
             "trace",
             "verify-embedder",
+            "verify-export",
             "warm-cache"
         ]
     );

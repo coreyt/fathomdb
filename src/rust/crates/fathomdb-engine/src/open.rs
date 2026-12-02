@@ -525,26 +525,39 @@ impl PendingDatabaseLock {
                 message: "could not initialize database lock file".to_string(),
             });
         }
+        self.created = false;
         Ok(self.file.take().expect("initialized database lock retains its file"))
     }
 
     pub(crate) fn cleanup_if_created(mut self) {
+        self.cleanup_inner();
+    }
+
+    fn cleanup_inner(&mut self) {
         #[cfg(unix)]
         {
             // Unlink while holding the exclusive flock so another opener cannot
             // create and lock a new sidecar at the same path before we unlink it.
-            if self.created {
+            if self.created && self.file.is_some() {
                 let _ = std::fs::remove_file(&self.lock_path);
+                self.created = false;
             }
             let _ = self.file.take();
         }
         #[cfg(not(unix))]
         {
-            let _ = self.file.take();
-            if self.created {
+            let had_file = self.file.take().is_some();
+            if self.created && had_file {
                 let _ = std::fs::remove_file(&self.lock_path);
+                self.created = false;
             }
         }
+    }
+}
+
+impl Drop for PendingDatabaseLock {
+    fn drop(&mut self) {
+        self.cleanup_inner();
     }
 }
 
@@ -2733,6 +2746,10 @@ fn check_embedder_profile(
 
 pub(crate) fn read_only_sqlite_uri(path: &Path) -> String {
     sqlite_uri(path, "mode=ro")
+}
+
+pub(crate) fn immutable_uri(path: &Path) -> String {
+    sqlite_uri(path, "immutable=1")
 }
 
 pub(crate) fn sqlite_uri(path: &Path, query: &str) -> String {

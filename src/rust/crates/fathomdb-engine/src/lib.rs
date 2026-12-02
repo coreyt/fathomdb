@@ -60,6 +60,12 @@ pub use context_pack::{
 };
 #[cfg(feature = "operator")]
 mod data_plane_integrity;
+#[cfg(feature = "operator")]
+mod data_plane_integrity_cursor;
+mod day2_ops;
+#[cfg(feature = "operator")]
+pub use day2_ops::{compact_offline, verify_export_file, VerifyExportError, VerifyExportReport};
+pub use day2_ops::{BackupReport, CompactReport};
 mod dependency;
 mod dependency_closure;
 mod dependency_trace;

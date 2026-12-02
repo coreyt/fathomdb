@@ -260,6 +260,13 @@ pub(crate) enum ReaderRequest {
     VisibilityState {
         respond: SyncSender<Result<VisibilityStateV1, crate::errors::EngineError>>,
     },
+    /// 0.8.34 Slice 40 (`PR-03` Phase A) — execute `VACUUM INTO ?1` on a pooled
+    /// WAL reader connection with an RAII `query_only` restore guard and
+    /// profile suppression so hot backup never acquires the writer mutex.
+    VacuumInto {
+        target_path: std::path::PathBuf,
+        respond: SyncSender<Result<(), crate::errors::EngineError>>,
+    },
     /// Slice 35 (G4) — list active canonical nodes of a `kind`, filtered by
     /// zero or more `Predicate`s (AND-combined), up to `limit` rows.
     /// Path validation already happened at `Predicate` construction time;
@@ -892,6 +899,44 @@ fn reader_worker_loop(
                 );
                 let _ = respond.send(result);
             }
+            ReaderRequest::VacuumInto { target_path, respond } => {
+                struct QueryOnlyRestoreGuard<'a>(&'a Connection);
+                impl Drop for QueryOnlyRestoreGuard<'_> {
+                    fn drop(&mut self) {
+                        let _ = self.0.pragma_update(None, "query_only", "ON");
+                    }
+                }
+                let result = (|| -> Result<(), crate::errors::EngineError> {
+                    wal_attribution.set(
+                        WalAttributionRole::ReaderWorker,
+                        worker_idx,
+                        true,
+                        "vacuum_into",
+                    );
+                    let _query_only_guard = QueryOnlyRestoreGuard(&connection);
+                    connection
+                        .pragma_update(None, "query_only", "OFF")
+                        .map_err(|_| crate::errors::EngineError::Storage)?;
+                    let target_str = crate::connection_runtime::sqlite_runtime_path(&target_path)
+                        .to_string_lossy()
+                        .into_owned();
+                    crate::connection_runtime::internal_debt_probe(|| {
+                        connection.execute("VACUUM INTO ?1", rusqlite::params![target_str])
+                    })
+                    .map_err(|_| crate::errors::EngineError::Storage)?;
+                    if !connection.is_autocommit() {
+                        let _ = connection.execute_batch("ROLLBACK");
+                    }
+                    Ok(())
+                })();
+                finish_reader_request(
+                    &connection,
+                    &wal_attribution,
+                    worker_idx,
+                    physical_read.take(),
+                );
+                let _ = respond.send(result);
+            }
             ReaderRequest::ReadList(request) => {
                 let result = read_list_in_tx(
                     &mut connection,
@@ -1391,6 +1436,18 @@ impl ReaderWorkerPool {
         &self,
     ) -> Arc<physical_reader_admission::PhysicalReaderAdmission> {
         Arc::clone(&self.physical_admission)
+    }
+
+    /// Execute `VACUUM INTO <target_path>` on a pooled reader worker without
+    /// acquiring the writer mutex.
+    pub(crate) fn vacuum_into(
+        &self,
+        target_path: std::path::PathBuf,
+    ) -> Result<(), crate::errors::EngineError> {
+        let (respond, rx) = mpsc::sync_channel(1);
+        self.dispatch(ReaderRequest::VacuumInto { target_path, respond })
+            .map_err(|_| crate::errors::EngineError::Closing)?;
+        rx.recv().map_err(|_| crate::errors::EngineError::Closing)?
     }
 
     #[cfg(any(test, feature = "test-hooks"))]

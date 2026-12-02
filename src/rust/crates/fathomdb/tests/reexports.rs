@@ -80,6 +80,8 @@ fn re_exports_compile() {
 
     let _ = std::any::type_name::<fathomdb::EndpointValidationMode>();
     let _ = std::any::type_name::<fathomdb::WriteOptions>();
+    let _ = std::any::type_name::<fathomdb::BackupReport>();
+    let _ = std::any::type_name::<fathomdb::CompactReport>();
 }
 
 #[test]

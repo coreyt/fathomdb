@@ -18,6 +18,9 @@ use crate::write_commit::{next_active_node_scope, other_active_node_scope_exists
 #[cfg(feature = "operator")]
 use crate::{current_epoch_seconds, Engine, EngineError};
 
+#[cfg(feature = "operator")]
+mod streaming;
+
 const SCHEMA_VERSION: u32 = 1;
 const MAX_WORK_UNITS: u32 = 10_000;
 const MAX_FINDINGS: u32 = 100;
@@ -186,229 +189,6 @@ pub(crate) fn candidate_queries_for_test() -> [&'static str; 15] {
         CURRENT_GENERATION_QUERY,
         RECEIPT_GUARD_QUERY,
     ]
-}
-
-#[cfg(feature = "operator")]
-struct DenseCandidates {
-    valid: BTreeSet<u64>,
-    invalid: usize,
-}
-
-#[cfg(feature = "operator")]
-type PhysicalBodyMembers = BTreeMap<i64, Vec<(i64, Option<String>, Option<String>)>>;
-
-#[cfg(feature = "operator")]
-type PhysicalAttributeMembers = BTreeMap<(String, i64), Vec<(i64, Option<String>)>>;
-
-#[cfg(feature = "operator")]
-fn physical_dense_candidates(
-    connection: &Connection,
-    max_work_units: u32,
-    aggregate_checked: &mut u32,
-) -> Result<DenseCandidates, EngineError> {
-    let mut candidates = BTreeSet::new();
-    let mut invalid = 0usize;
-    for sql in [
-        DENSE_TERMINAL_MEMBER_QUERY,
-        DENSE_SIDECAR_MEMBER_QUERY,
-        DENSE_VECTOR_MEMBER_QUERY,
-        DENSE_SPAN_MEMBER_QUERY,
-    ] {
-        let remaining = max_work_units.saturating_sub(*aggregate_checked);
-        let mut statement = connection.prepare(sql).map_err(|_| EngineError::Storage)?;
-        let rows = statement
-            .query_map(rusqlite::params![FIRST_SQLITE_ROWID, i64::from(remaining) + 1], |row| {
-                Ok((integer_value(row, 0), integer_value(row, 1)))
-            })
-            .map_err(|_| EngineError::Storage)?;
-        for candidate in rows {
-            take_work(aggregate_checked, max_work_units)?;
-            let (rowid, cursor) = candidate.map_err(|_| EngineError::Storage)?;
-            if let Some(cursor) = rowid
-                .zip(cursor)
-                .filter(|(rowid, cursor)| rowid == cursor)
-                .and_then(|(_, cursor)| u64::try_from(cursor).ok())
-            {
-                candidates.insert(cursor);
-            } else {
-                invalid = invalid.saturating_add(1);
-            }
-        }
-    }
-    Ok(DenseCandidates { valid: candidates, invalid })
-}
-
-#[cfg(feature = "operator")]
-fn expected_attribute_members(
-    connection: &Connection,
-    name: &str,
-    stored: &crate::StoredProjection,
-    effective_at_epoch_s: i64,
-    max_work_units: u32,
-    aggregate_checked: &mut u32,
-) -> Result<Vec<(i64, Option<String>, String)>, EngineError> {
-    let mut members = Vec::new();
-    let mut after_cursor = 0_i64;
-    loop {
-        let remaining = max_work_units.saturating_sub(*aggregate_checked);
-        let limit = i64::from(remaining) + 1;
-        let mut statement =
-            connection.prepare(ATTRIBUTE_OWNER_QUERY).map_err(|_| EngineError::Storage)?;
-        let owners = statement
-            .query_map(rusqlite::params![after_cursor, limit], |row| {
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, Option<String>>(1)?,
-                    row.get::<_, String>(2)?,
-                    crate::properties::decode_properties_row_col(row, 3)?,
-                    row.get::<_, String>(4)?,
-                    row.get::<_, Option<i64>>(5)?,
-                ))
-            })
-            .map_err(|_| EngineError::Storage)?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|_| EngineError::Storage)?;
-        let exhausted = owners.len() < usize::try_from(limit).unwrap_or(usize::MAX);
-        for (cursor, revision, body, properties, state, superseded_at) in owners {
-            after_cursor = cursor;
-            take_work(aggregate_checked, max_work_units)?;
-            if state != "active" || superseded_at.is_some() {
-                continue;
-            }
-            let cursor_u64 = u64::try_from(cursor).map_err(|_| EngineError::Storage)?;
-            if !crate::dependency_closure::projection_owner_is_eligible_at(
-                connection,
-                cursor_u64,
-                effective_at_epoch_s,
-            )? {
-                continue;
-            }
-            let Some(value) = crate::extract_scalar_attribute_with_properties(
-                connection,
-                &body,
-                properties.as_ref(),
-                name,
-                stored,
-            )
-            .map_err(|_| EngineError::Storage)?
-            else {
-                continue;
-            };
-            members.push((cursor, revision, value));
-        }
-        if exhausted {
-            break;
-        }
-    }
-    Ok(members)
-}
-
-#[cfg(feature = "operator")]
-fn expected_property_value_members(
-    connection: &Connection,
-    name: &str,
-    stored: &crate::StoredProjection,
-    effective_at_epoch_s: i64,
-    max_work_units: u32,
-    aggregate_checked: &mut u32,
-) -> Result<Vec<(i64, Option<String>, crate::PropertyValue)>, EngineError> {
-    let mut members = Vec::new();
-    let mut after_cursor = 0_i64;
-    match stored.entity_class {
-        crate::PropertyEntityClass::Node => loop {
-            let remaining = max_work_units.saturating_sub(*aggregate_checked);
-            let limit = i64::from(remaining) + 1;
-            let mut statement =
-                connection.prepare(ATTRIBUTE_OWNER_QUERY).map_err(|_| EngineError::Storage)?;
-            let owners = statement
-                .query_map(rusqlite::params![after_cursor, limit], |row| {
-                    Ok((
-                        row.get::<_, i64>(0)?,
-                        row.get::<_, Option<String>>(1)?,
-                        row.get::<_, String>(2)?,
-                        crate::properties::decode_properties_row_col(row, 3)?,
-                        row.get::<_, String>(4)?,
-                        row.get::<_, Option<i64>>(5)?,
-                    ))
-                })
-                .map_err(|_| EngineError::Storage)?
-                .collect::<rusqlite::Result<Vec<_>>>()
-                .map_err(|_| EngineError::Storage)?;
-            let exhausted = owners.len() < usize::try_from(limit).unwrap_or(usize::MAX);
-            for (cursor, revision, body, properties, state, superseded_at) in owners {
-                after_cursor = cursor;
-                take_work(aggregate_checked, max_work_units)?;
-                if state != "active" || superseded_at.is_some() {
-                    continue;
-                }
-                let cursor_u64 = u64::try_from(cursor).map_err(|_| EngineError::Storage)?;
-                if !crate::dependency_closure::projection_owner_is_eligible_at(
-                    connection,
-                    cursor_u64,
-                    effective_at_epoch_s,
-                )? {
-                    continue;
-                }
-                let Some(value) = crate::projection_registry::extract_typed_node_property(
-                    connection,
-                    &body,
-                    properties.as_ref(),
-                    name,
-                    stored,
-                )
-                .map_err(|_| EngineError::Storage)?
-                else {
-                    continue;
-                };
-                members.push((cursor, revision, value));
-            }
-            if exhausted {
-                break;
-            }
-        },
-        crate::PropertyEntityClass::Edge => loop {
-            let remaining = max_work_units.saturating_sub(*aggregate_checked);
-            let limit = i64::from(remaining) + 1;
-            let mut statement =
-                connection.prepare(EDGE_BODY_OWNER_QUERY).map_err(|_| EngineError::Storage)?;
-            let owners = statement
-                .query_map(rusqlite::params![after_cursor, limit], |row| {
-                    Ok((
-                        row.get::<_, i64>(0)?,
-                        row.get::<_, Option<String>>(1)?,
-                        row.get::<_, Option<i64>>(4)?,
-                        crate::properties::decode_properties_row_col(row, 6)?,
-                    ))
-                })
-                .map_err(|_| EngineError::Storage)?
-                .collect::<rusqlite::Result<Vec<_>>>()
-                .map_err(|_| EngineError::Storage)?;
-            let exhausted = owners.len() < usize::try_from(limit).unwrap_or(usize::MAX);
-            for (cursor, revision, superseded_at, properties) in owners {
-                after_cursor = cursor;
-                take_work(aggregate_checked, max_work_units)?;
-                if superseded_at.is_some() {
-                    continue;
-                }
-                let cursor_u64 = u64::try_from(cursor).map_err(|_| EngineError::Storage)?;
-                if !crate::dependency_closure::projection_owner_is_eligible_at(
-                    connection,
-                    cursor_u64,
-                    effective_at_epoch_s,
-                )? {
-                    continue;
-                }
-                let Some(value) = properties.as_ref().and_then(|map| map.get(name)).cloned() else {
-                    continue;
-                };
-                members.push((cursor, revision, value));
-            }
-            if exhausted {
-                break;
-            }
-        },
-    }
-    Ok(members)
 }
 
 #[cfg(feature = "operator")]
@@ -687,7 +467,7 @@ pub struct DataPlaneIntegrityCheckCountV1 {
     pub finding_count: u32,
 }
 
-/// Complete bounded operator integrity report.
+/// Complete or partial bounded operator integrity report.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DataPlaneIntegrityResultV1 {
     pub schema_version: u32,
@@ -696,15 +476,18 @@ pub struct DataPlaneIntegrityResultV1 {
     pub checked_count: u32,
     pub findings: Vec<DataPlaneIntegrityFindingV1>,
     pub complete: bool,
+    pub next_cursor: Option<String>,
 }
 
-/// Validated request for bounded operator integrity checks.
+/// Validated request for bounded, resumable, or offline unbounded operator integrity checks.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DataPlaneIntegrityRequestV1 {
     pub schema_version: u32,
     pub checks: Vec<DataPlaneIntegrityCheckV1>,
     pub max_work_units: u32,
     pub max_findings: u32,
+    pub resume_cursor: Option<String>,
+    pub unbounded: bool,
 }
 
 impl DataPlaneIntegrityRequestV1 {
@@ -741,7 +524,14 @@ impl DataPlaneIntegrityRequestV1 {
             ));
         }
         checks.sort_unstable();
-        Ok(Self { schema_version: SCHEMA_VERSION, checks, max_work_units, max_findings })
+        Ok(Self {
+            schema_version: SCHEMA_VERSION,
+            checks,
+            max_work_units,
+            max_findings,
+            resume_cursor: None,
+            unbounded: false,
+        })
     }
 
     pub fn all(max_work_units: u32, max_findings: u32) -> Result<Self, DataPlaneIntegrityErrorV1> {
@@ -756,6 +546,20 @@ impl DataPlaneIntegrityRequestV1 {
             max_work_units,
             max_findings,
         )
+    }
+
+    /// Attach an opaque continuation cursor returned by a previous bounded step.
+    #[must_use]
+    pub fn with_resume_cursor(mut self, cursor: impl Into<String>) -> Self {
+        self.resume_cursor = Some(cursor.into());
+        self
+    }
+
+    /// Request offline full-store streaming verification with no 10k work-unit cap.
+    #[must_use]
+    pub fn with_unbounded(mut self, unbounded: bool) -> Self {
+        self.unbounded = unbounded;
+        self
     }
 }
 
@@ -775,6 +579,8 @@ pub enum DataPlaneIntegrityErrorReasonV1 {
     InspectionNotQuiescent,
     RuntimeConfiguration,
     DatabaseSchemaMismatch,
+    CursorMalformed,
+    SnapshotDrifted,
 }
 
 impl DataPlaneIntegrityErrorReasonV1 {
@@ -793,6 +599,8 @@ impl DataPlaneIntegrityErrorReasonV1 {
             Self::InspectionNotQuiescent => "inspection_not_quiescent",
             Self::RuntimeConfiguration => "runtime_configuration",
             Self::DatabaseSchemaMismatch => "database_schema_mismatch",
+            Self::CursorMalformed => "cursor_malformed",
+            Self::SnapshotDrifted => "snapshot_drifted",
         }
     }
 }
@@ -835,15 +643,6 @@ fn finding_bound_error() -> EngineError {
         "/maxFindings",
     )
     .into()
-}
-
-#[cfg(feature = "operator")]
-fn take_work(checked: &mut u32, limit: u32) -> Result<(), EngineError> {
-    *checked = checked.checked_add(1).ok_or_else(bound_error)?;
-    if *checked > limit {
-        return Err(bound_error());
-    }
-    Ok(())
 }
 
 #[cfg(feature = "operator")]
@@ -892,8 +691,8 @@ fn valid_generation_id(value: &str) -> bool {
 #[cfg(feature = "operator")]
 fn canonical_u64(value: &str) -> Option<u64> {
     if value.is_empty()
-        || (value.len() > 1 && value.starts_with('0'))
         || !value.bytes().all(|byte| byte.is_ascii_digit())
+        || (value.len() > 1 && value.starts_with('0'))
     {
         return None;
     }
@@ -919,37 +718,106 @@ fn integrity_dependency_generation(connection: &Connection) -> Result<Option<u64
 }
 
 #[cfg(feature = "operator")]
-fn dependency_findings(
+#[allow(clippy::type_complexity)]
+fn dependency_findings_resumable(
     connection: &Connection,
-    max_work_units: u32,
+    ci: u32,
+    resume_pos: Option<&crate::data_plane_integrity_cursor::CursorPosition>,
     max_findings: u32,
-    aggregate_checked: &mut u32,
+    budget: &mut crate::data_plane_integrity_cursor::StepBudget,
     findings: &mut Vec<DataPlaneIntegrityFindingV1>,
-) -> Result<u32, EngineError> {
-    let start = *aggregate_checked;
-    take_work(aggregate_checked, max_work_units)?;
+) -> Result<u32, crate::data_plane_integrity_cursor::StepAbort> {
+    use crate::data_plane_integrity_cursor::{CursorPosition, StepAbort};
+    let start = budget.checked;
+    let start_sp = resume_pos.map_or(0, |p| p.sp);
+    let mut last_rowid = resume_pos.map_or(0_i64, |p| p.li);
+    let mut has_cursor = resume_pos.is_some_and(|p| p.sp >= 1 && p.si > 0);
+
     let generation = integrity_dependency_generation(connection)?;
-    if generation.is_none() {
-        let item = finding(
-            DataPlaneIntegrityFindingCodeV1::DependencyGenerationMismatch,
-            DataPlaneIntegritySeverityV1::Critical,
-        );
-        push_finding(findings, item, max_findings)?;
+    if start_sp == 0 {
+        budget.take(CursorPosition { ci, sp: 0, ..CursorPosition::default() })?;
+        if generation.is_none() {
+            let item = finding(
+                DataPlaneIntegrityFindingCodeV1::DependencyGenerationMismatch,
+                DataPlaneIntegritySeverityV1::Critical,
+            );
+            push_finding(findings, item, max_findings).map_err(StepAbort::Error)?;
+        }
     }
-    let remaining = max_work_units.saturating_sub(*aggregate_checked);
-    let sql =
-        "SELECT schema_version,dependency_id,derived_revision_id,registered_dependency_generation,scope \
-               FROM _fathomdb_source_dependencies ORDER BY scope, dependency_id LIMIT ?1";
-    let mut statement = connection.prepare(sql).map_err(|_| EngineError::Storage)?;
-    let mut rows = statement.query([i64::from(remaining) + 1]).map_err(|_| EngineError::Storage)?;
-    while let Some(row) = rows.next().map_err(|_| EngineError::Storage)? {
-        take_work(aggregate_checked, max_work_units)?;
-        let schema = integer_value(row, 0);
-        let dependency_id = text_value(row, 1).filter(|value| crate::valid_caller_identity(value));
-        let derived_revision =
-            text_value(row, 2).filter(|value| crate::valid_caller_identity(value));
-        let registered_generation = integer_value(row, 3);
-        let dep_scope = text_value(row, 4);
+    loop {
+        let next_row: Option<(
+            i64,
+            Option<i64>,
+            Option<String>,
+            Option<String>,
+            Option<i64>,
+            Option<String>,
+        )> = if !has_cursor {
+            connection
+                .prepare_cached(
+                    "SELECT rowid,schema_version,dependency_id,derived_revision_id,\
+                            registered_dependency_generation,scope \
+                     FROM _fathomdb_source_dependencies \
+                     ORDER BY scope, dependency_id, rowid LIMIT 1",
+                )
+                .map_err(|_| EngineError::Storage)?
+                .query_row([], |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        integer_value(row, 1),
+                        text_value(row, 2),
+                        text_value(row, 3),
+                        integer_value(row, 4),
+                        text_value(row, 5),
+                    ))
+                })
+                .optional()
+                .map_err(|_| EngineError::Storage)?
+        } else {
+            connection
+                .prepare_cached(
+                    "SELECT d.rowid,d.schema_version,d.dependency_id,d.derived_revision_id,\
+                            d.registered_dependency_generation,d.scope \
+                     FROM _fathomdb_source_dependencies d \
+                     JOIN _fathomdb_source_dependencies prev ON prev.rowid = ?1 \
+                     WHERE (d.scope > prev.scope) \
+                        OR (d.scope IS prev.scope AND d.dependency_id > prev.dependency_id) \
+                        OR (d.scope IS prev.scope AND d.dependency_id IS prev.dependency_id AND d.rowid > prev.rowid) \
+                        OR (d.scope IS NOT NULL AND prev.scope IS NULL) \
+                        OR (d.scope IS prev.scope AND d.dependency_id IS NOT NULL AND prev.dependency_id IS NULL) \
+                     ORDER BY d.scope, d.dependency_id, d.rowid LIMIT 1",
+                )
+                .map_err(|_| EngineError::Storage)?
+                .query_row([last_rowid], |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        integer_value(row, 1),
+                        text_value(row, 2),
+                        text_value(row, 3),
+                        integer_value(row, 4),
+                        text_value(row, 5),
+                    ))
+                })
+                .optional()
+                .map_err(|_| EngineError::Storage)?
+        };
+        let Some((rowid, schema, dep_id_raw, derived_raw, registered_generation, dep_scope)) =
+            next_row
+        else {
+            break;
+        };
+        budget.take(CursorPosition {
+            ci,
+            sp: 1,
+            li: last_rowid,
+            si: u32::from(has_cursor),
+            ..CursorPosition::default()
+        })?;
+        last_rowid = rowid;
+        has_cursor = true;
+
+        let dependency_id = dep_id_raw.filter(|value| crate::valid_caller_identity(value));
+        let derived_revision = derived_raw.filter(|value| crate::valid_caller_identity(value));
         if schema != Some(1)
             || dependency_id.is_none()
             || derived_revision.is_none()
@@ -1252,10 +1120,10 @@ fn dependency_findings(
                 | DataPlaneIntegrityFindingCodeV1::DanglingEdgeEndpoint
                 | DataPlaneIntegrityFindingCodeV1::CrossScopeEdgeEndpoint => {}
             }
-            push_finding(findings, item, max_findings)?;
+            push_finding(findings, item, max_findings).map_err(StepAbort::Error)?;
         }
     }
-    Ok(*aggregate_checked - start)
+    Ok(budget.checked.saturating_sub(start))
 }
 
 #[cfg(feature = "operator")]
@@ -1676,1199 +1544,6 @@ fn body_residue_finding(
 }
 
 #[cfg(feature = "operator")]
-fn active_projection_findings(
-    connection: &Connection,
-    effective_at_epoch_s: i64,
-    max_work_units: u32,
-    max_findings: u32,
-    aggregate_checked: &mut u32,
-    findings: &mut Vec<DataPlaneIntegrityFindingV1>,
-) -> Result<u32, EngineError> {
-    let start = *aggregate_checked;
-    let remaining = max_work_units.saturating_sub(*aggregate_checked);
-    let mut registry = connection
-        .prepare(
-            "SELECT entity_class, name FROM _fathomdb_projection_registry \
-             ORDER BY entity_class, name LIMIT ?1",
-        )
-        .map_err(|_| EngineError::Storage)?;
-    let keys = registry
-        .query_map([i64::from(remaining) + 1], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })
-        .map_err(|_| EngineError::Storage)?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(|_| EngineError::Storage)?;
-    let mut registry_snapshot = BTreeMap::new();
-    for (entity_class_raw, name) in keys {
-        take_work(aggregate_checked, max_work_units)?;
-        let entity_class =
-            crate::PropertyEntityClass::parse(&entity_class_raw).ok_or(EngineError::Storage)?;
-        let stored = crate::load_projection_registry_row(connection, entity_class, &name)
-            .map_err(|_| EngineError::Storage)?
-            .ok_or(EngineError::Storage)?;
-        registry_snapshot.insert((entity_class, name), stored);
-    }
-    drop(registry);
-
-    for (physical_query, code) in [
-        (SEARCH_V1_MEMBER_QUERY, DataPlaneIntegrityFindingCodeV1::NodeBodyFtsMissing),
-        (SEARCH_V2_MEMBER_QUERY, DataPlaneIntegrityFindingCodeV1::NodeBodyFtsV2Missing),
-    ] {
-        let remaining = max_work_units.saturating_sub(*aggregate_checked);
-        let mut expected =
-            connection.prepare(NODE_BODY_OWNER_QUERY).map_err(|_| EngineError::Storage)?;
-        let entries = expected
-            .query_map(rusqlite::params![0_i64, i64::from(remaining) + 1], |row| {
-                Ok((
-                    integer_value(row, 0),
-                    text_value(row, 1),
-                    text_value(row, 2),
-                    text_value(row, 3),
-                ))
-            })
-            .map_err(|_| EngineError::Storage)?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|_| EngineError::Storage)?;
-        let mut expected_by_cursor = BTreeMap::new();
-        for (cursor, revision, body, kind) in entries {
-            take_work(aggregate_checked, max_work_units)?;
-            let Some(cursor) = cursor else {
-                let item = finding(
-                    DataPlaneIntegrityFindingCodeV1::SearchProjectionIdentityMismatch,
-                    DataPlaneIntegritySeverityV1::Error,
-                );
-                push_finding(findings, item, max_findings)?;
-                continue;
-            };
-            if owner_retention_at(
-                connection,
-                "node",
-                cursor,
-                effective_at_epoch_s,
-                RetentionPurpose::Body,
-            )? != OwnerRetention::RequiredMembership
-            {
-                continue;
-            }
-            expected_by_cursor.insert(cursor, (revision, body, kind));
-        }
-        let remaining = max_work_units.saturating_sub(*aggregate_checked);
-        let mut physical_statement =
-            connection.prepare(physical_query).map_err(|_| EngineError::Storage)?;
-        let physical = physical_statement
-            .query_map(rusqlite::params![FIRST_SQLITE_ROWID, i64::from(remaining) + 1], |row| {
-                Ok((
-                    integer_value(row, 0),
-                    integer_value(row, 1),
-                    text_value(row, 2),
-                    text_value(row, 3),
-                ))
-            })
-            .map_err(|_| EngineError::Storage)?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|_| EngineError::Storage)?;
-        let mut physical_by_cursor = PhysicalBodyMembers::new();
-        let mut invalid_physical = Vec::new();
-        for (rowid, cursor, body, kind) in physical {
-            take_work(aggregate_checked, max_work_units)?;
-            match (rowid, cursor) {
-                (Some(rowid), Some(cursor)) if cursor >= 0 => {
-                    physical_by_cursor.entry(cursor).or_default().push((rowid, body, kind));
-                }
-                (Some(rowid), _) => invalid_physical.push(rowid),
-                (None, _) => invalid_physical.push(i64::MAX),
-            }
-        }
-        for (cursor, (revision, body, kind)) in &expected_by_cursor {
-            let candidates = physical_by_cursor.get(cursor);
-            if candidates.is_none() {
-                let mut item = finding(code, DataPlaneIntegritySeverityV1::Critical);
-                item.write_cursor = u64::try_from(*cursor).ok();
-                item.artifact_revision_ids = revision.iter().cloned().collect();
-                push_finding(findings, item, max_findings)?;
-            } else if candidates.is_none_or(|rows| {
-                rows.len() != 1
-                    || rows[0].1.as_ref() != body.as_ref()
-                    || rows[0].2.as_ref() != kind.as_ref()
-                    || body.is_none()
-                    || kind.is_none()
-            }) {
-                let mut item = finding(
-                    DataPlaneIntegrityFindingCodeV1::SearchProjectionIdentityMismatch,
-                    DataPlaneIntegritySeverityV1::Error,
-                );
-                item.write_cursor = u64::try_from(*cursor).ok();
-                item.artifact_revision_ids = revision.iter().cloned().collect();
-                push_finding(findings, item, max_findings)?;
-            }
-        }
-        let mut residue = physical_by_cursor
-            .iter()
-            .filter(|(cursor, _)| !expected_by_cursor.contains_key(cursor))
-            .flat_map(|(cursor, rows)| {
-                rows.iter().map(move |row| (row.0, *cursor, row.1.as_deref(), row.2.as_deref()))
-            })
-            .collect::<Vec<_>>();
-        residue.sort_unstable_by_key(|row| row.0);
-        for (_, cursor, body, kind) in residue {
-            if let Some(item) =
-                body_residue_finding(connection, "node", cursor, body, kind, effective_at_epoch_s)?
-            {
-                push_finding(findings, item, max_findings)?;
-            }
-        }
-        invalid_physical.sort_unstable();
-        for _ in invalid_physical {
-            let item = finding(
-                DataPlaneIntegrityFindingCodeV1::SearchProjectionIdentityMismatch,
-                DataPlaneIntegritySeverityV1::Error,
-            );
-            push_finding(findings, item, max_findings)?;
-        }
-    }
-
-    let remaining = max_work_units.saturating_sub(*aggregate_checked);
-    let mut edge_statement =
-        connection.prepare(EDGE_BODY_OWNER_QUERY).map_err(|_| EngineError::Storage)?;
-    let edge_entries = edge_statement
-        .query_map(rusqlite::params![0_i64, i64::from(remaining) + 1], |row| {
-            Ok((
-                integer_value(row, 0),
-                text_value(row, 1),
-                nullable_text_value(row, 2),
-                text_value(row, 3),
-            ))
-        })
-        .map_err(|_| EngineError::Storage)?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(|_| EngineError::Storage)?;
-    let mut expected_edges = BTreeMap::new();
-    for (cursor, revision, body, kind) in edge_entries {
-        take_work(aggregate_checked, max_work_units)?;
-        let Some(cursor) = cursor else {
-            let item = finding(
-                DataPlaneIntegrityFindingCodeV1::SearchProjectionIdentityMismatch,
-                DataPlaneIntegritySeverityV1::Error,
-            );
-            push_finding(findings, item, max_findings)?;
-            continue;
-        };
-        if owner_retention_at(
-            connection,
-            "edge",
-            cursor,
-            effective_at_epoch_s,
-            RetentionPurpose::Body,
-        )? != OwnerRetention::RequiredMembership
-        {
-            continue;
-        }
-        let NullableValue::Value(body) = body else {
-            let mut item = finding(
-                DataPlaneIntegrityFindingCodeV1::SearchProjectionIdentityMismatch,
-                DataPlaneIntegritySeverityV1::Error,
-            );
-            item.write_cursor = u64::try_from(cursor).ok();
-            item.artifact_revision_ids = revision.into_iter().collect();
-            push_finding(findings, item, max_findings)?;
-            continue;
-        };
-        expected_edges.insert(cursor, (revision, body, kind));
-    }
-    let remaining = max_work_units.saturating_sub(*aggregate_checked);
-    let mut edge_physical_statement =
-        connection.prepare(EDGE_SEARCH_MEMBER_QUERY).map_err(|_| EngineError::Storage)?;
-    let edge_physical = edge_physical_statement
-        .query_map(rusqlite::params![FIRST_SQLITE_ROWID, i64::from(remaining) + 1], |row| {
-            Ok((
-                integer_value(row, 0),
-                integer_value(row, 1),
-                text_value(row, 2),
-                text_value(row, 3),
-            ))
-        })
-        .map_err(|_| EngineError::Storage)?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(|_| EngineError::Storage)?;
-    let mut physical_edges = PhysicalBodyMembers::new();
-    let mut invalid_edge_physical = Vec::new();
-    for (rowid, cursor, body, kind) in edge_physical {
-        take_work(aggregate_checked, max_work_units)?;
-        match (rowid, cursor) {
-            (Some(rowid), Some(cursor)) if cursor >= 0 => {
-                physical_edges.entry(cursor).or_default().push((rowid, body, kind));
-            }
-            (Some(rowid), _) => invalid_edge_physical.push(rowid),
-            (None, _) => invalid_edge_physical.push(i64::MAX),
-        }
-    }
-    for (cursor, (revision, body, kind)) in &expected_edges {
-        match physical_edges.get(cursor) {
-            None => {
-                let mut item = finding(
-                    DataPlaneIntegrityFindingCodeV1::EdgeBodyFtsMissing,
-                    DataPlaneIntegritySeverityV1::Critical,
-                );
-                item.write_cursor = u64::try_from(*cursor).ok();
-                item.artifact_revision_ids = revision.iter().cloned().collect();
-                push_finding(findings, item, max_findings)?;
-            }
-            Some(rows)
-                if rows.len() != 1
-                    || rows[0].1.as_deref() != Some(body.as_str())
-                    || rows[0].2.as_ref() != kind.as_ref()
-                    || kind.is_none() =>
-            {
-                let mut item = finding(
-                    DataPlaneIntegrityFindingCodeV1::SearchProjectionIdentityMismatch,
-                    DataPlaneIntegritySeverityV1::Error,
-                );
-                item.write_cursor = u64::try_from(*cursor).ok();
-                item.artifact_revision_ids = revision.iter().cloned().collect();
-                push_finding(findings, item, max_findings)?;
-            }
-            Some(_) => {}
-        }
-    }
-    let mut edge_residue = physical_edges
-        .iter()
-        .filter(|(cursor, _)| !expected_edges.contains_key(cursor))
-        .flat_map(|(cursor, rows)| {
-            rows.iter().map(move |row| (row.0, *cursor, row.1.as_deref(), row.2.as_deref()))
-        })
-        .collect::<Vec<_>>();
-    edge_residue.sort_unstable_by_key(|row| row.0);
-    for (_, cursor, body, kind) in edge_residue {
-        if let Some(item) =
-            body_residue_finding(connection, "edge", cursor, body, kind, effective_at_epoch_s)?
-        {
-            push_finding(findings, item, max_findings)?;
-        }
-    }
-    invalid_edge_physical.sort_unstable();
-    for _ in invalid_edge_physical {
-        let item = finding(
-            DataPlaneIntegrityFindingCodeV1::SearchProjectionIdentityMismatch,
-            DataPlaneIntegritySeverityV1::Error,
-        );
-        push_finding(findings, item, max_findings)?;
-    }
-
-    let mut expected_dense = BTreeMap::new();
-    let dense_authority_enabled = crate::vector_projection_declared(connection)
-        .map_err(|_| EngineError::Storage)?
-        || connection
-            .query_row("SELECT EXISTS(SELECT 1 FROM _fathomdb_vector_kinds)", [], |row| row.get(0))
-            .map_err(|_| EngineError::Storage)?;
-    for (sql, class) in if dense_authority_enabled {
-        &[(NODE_BODY_OWNER_QUERY, "node"), (EDGE_BODY_OWNER_QUERY, "edge")][..]
-    } else {
-        &[]
-    } {
-        let remaining = max_work_units.saturating_sub(*aggregate_checked);
-        let mut statement = connection.prepare(sql).map_err(|_| EngineError::Storage)?;
-        let cursors = statement
-            .query_map(rusqlite::params![0_i64, i64::from(remaining) + 1], |row| {
-                row.get::<_, i64>(0)
-            })
-            .map_err(|_| EngineError::Storage)?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|_| EngineError::Storage)?;
-        for cursor in cursors {
-            take_work(aggregate_checked, max_work_units)?;
-            let cursor_u64 = u64::try_from(cursor).map_err(|_| EngineError::Storage)?;
-            let required = crate::projection_generation::dense_member_kind_at(
-                connection,
-                cursor_u64,
-                effective_at_epoch_s,
-            )?
-            .is_some();
-            if owner_retention_at(
-                connection,
-                class,
-                cursor,
-                effective_at_epoch_s,
-                RetentionPurpose::Dense { required },
-            )? == OwnerRetention::RequiredMembership
-            {
-                let revision = revision_for_owner(connection, class, cursor)?;
-                expected_dense.insert(cursor_u64, revision);
-            }
-        }
-    }
-    for (cursor, revision) in &expected_dense {
-        if crate::projection_generation::physical_member_completion_at(
-            connection,
-            *cursor,
-            effective_at_epoch_s,
-            crate::ProjectionRuntimeStateV1::Absent,
-        )
-        .is_err()
-        {
-            let cursor_i64 = i64::try_from(*cursor).map_err(|_| EngineError::Storage)?;
-            let (terminal, sidecar, physical, span): (bool, bool, bool, bool) = connection
-                .query_row(
-                    "SELECT \
-                       EXISTS(SELECT 1 FROM _fathomdb_projection_terminal WHERE write_cursor=?1),\
-                       EXISTS(SELECT 1 FROM _fathomdb_vector_rows WHERE write_cursor=?1),\
-                       EXISTS(SELECT 1 FROM vector_default WHERE rowid=?1),\
-                       EXISTS(SELECT 1 FROM _fathomdb_vector_spans WHERE vector_rowid=?1 OR write_cursor=?1)",
-                    [cursor_i64],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-                )
-                .map_err(|_| EngineError::Storage)?;
-            let present =
-                u8::from(terminal) + u8::from(sidecar) + u8::from(physical) + u8::from(span);
-            let mut item = finding(
-                if (1..4).contains(&present) {
-                    DataPlaneIntegrityFindingCodeV1::DenseProjectionPartial
-                } else {
-                    DataPlaneIntegrityFindingCodeV1::DenseProjectionIdentityMismatch
-                },
-                DataPlaneIntegritySeverityV1::Error,
-            );
-            item.write_cursor = Some(*cursor);
-            item.artifact_revision_ids = revision.iter().cloned().collect();
-            push_finding(findings, item, max_findings)?;
-        }
-    }
-    let physical_dense = physical_dense_candidates(connection, max_work_units, aggregate_checked)?;
-    for cursor in physical_dense.valid {
-        if !expected_dense.contains_key(&cursor) {
-            let cursor_i64 = i64::try_from(cursor).map_err(|_| EngineError::Storage)?;
-            let (node_exists, edge_exists): (bool, bool) = connection
-                .query_row(
-                    "SELECT \
-                       EXISTS(SELECT 1 FROM canonical_nodes WHERE write_cursor=?1), \
-                       EXISTS(SELECT 1 FROM canonical_edges WHERE write_cursor=?1)",
-                    [cursor_i64],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
-                )
-                .map_err(|_| EngineError::Storage)?;
-            let artifact_class = if node_exists {
-                Some("node")
-            } else if edge_exists {
-                Some("edge")
-            } else {
-                None
-            };
-            let expected_kind = if artifact_class == Some("edge") {
-                "edge_fact".to_string()
-            } else if artifact_class == Some("node") {
-                connection
-                    .query_row(
-                        "SELECT kind FROM canonical_nodes WHERE write_cursor=?1",
-                        [cursor_i64],
-                        |row| Ok(text_value(row, 0)),
-                    )
-                    .map_err(|_| EngineError::Storage)?
-                    .unwrap_or_default()
-            } else {
-                String::new()
-            };
-            if artifact_class == Some("edge")
-                && edge_is_legitimate_bodyless_terminal_only(
-                    connection,
-                    cursor_i64,
-                    effective_at_epoch_s,
-                )?
-            {
-                continue;
-            }
-            if artifact_class == Some("node")
-                && node_is_legitimate_non_vector_terminal_only(
-                    connection,
-                    cursor_i64,
-                    effective_at_epoch_s,
-                )?
-            {
-                continue;
-            }
-            if artifact_class.is_none()
-                && non_canonical_is_legitimate_terminal_only(connection, cursor_i64)?
-            {
-                continue;
-            }
-            let retention = if let Some(class) = artifact_class {
-                owner_retention_at(
-                    connection,
-                    class,
-                    cursor_i64,
-                    effective_at_epoch_s,
-                    RetentionPurpose::Dense { required: false },
-                )?
-            } else {
-                OwnerRetention::CanonicalOwnerMissing
-            };
-            let shape = matches!(
-                retention,
-                OwnerRetention::RequiredMembership | OwnerRetention::LegitimateRetained
-            )
-            .then(|| dense_physical_shape(connection, cursor_i64, &expected_kind))
-            .transpose()?;
-            if retention == OwnerRetention::LegitimateRetained
-                && shape.as_ref().is_some_and(|shape| shape.complete || shape.terminal_only)
-            {
-                continue;
-            }
-            let mut item = finding(
-                match retention {
-                    OwnerRetention::CanonicalOwnerMissing => {
-                        DataPlaneIntegrityFindingCodeV1::DenseProjectionOwnerMissing
-                    }
-                    OwnerRetention::GovernedPruningResidue => {
-                        DataPlaneIntegrityFindingCodeV1::DenseProjectionOutsideMembership
-                    }
-                    OwnerRetention::RequiredMembership | OwnerRetention::LegitimateRetained => {
-                        if shape.as_ref().is_some_and(|shape| (1..4).contains(&shape.present_count))
-                        {
-                            DataPlaneIntegrityFindingCodeV1::DenseProjectionPartial
-                        } else {
-                            DataPlaneIntegrityFindingCodeV1::DenseProjectionIdentityMismatch
-                        }
-                    }
-                },
-                match retention {
-                    OwnerRetention::CanonicalOwnerMissing
-                    | OwnerRetention::GovernedPruningResidue => {
-                        DataPlaneIntegritySeverityV1::Critical
-                    }
-                    OwnerRetention::RequiredMembership | OwnerRetention::LegitimateRetained => {
-                        DataPlaneIntegritySeverityV1::Error
-                    }
-                },
-            );
-            item.write_cursor = Some(cursor);
-            if let Some(class) = artifact_class {
-                let revision = revision_for_owner(connection, class, cursor_i64)?;
-                item.artifact_revision_ids = revision.into_iter().collect();
-            }
-            push_finding(findings, item, max_findings)?;
-        }
-    }
-    for _ in 0..physical_dense.invalid {
-        let item = finding(
-            DataPlaneIntegrityFindingCodeV1::DenseProjectionIdentityMismatch,
-            DataPlaneIntegritySeverityV1::Error,
-        );
-        push_finding(findings, item, max_findings)?;
-    }
-
-    let mut expected_attributes = BTreeMap::new();
-    let mut expected_properties = BTreeMap::new();
-    for ((_, name), stored) in &registry_snapshot {
-        if !stored.wants_eav() {
-            continue;
-        }
-        for (cursor, revision, value) in expected_attribute_members(
-            connection,
-            name,
-            stored,
-            effective_at_epoch_s,
-            max_work_units,
-            aggregate_checked,
-        )? {
-            expected_attributes.insert((name.clone(), cursor), (value, revision));
-        }
-    }
-    for ((_, name), stored) in &registry_snapshot {
-        if !stored.wants_property_fts() {
-            continue;
-        }
-        for (cursor, revision, value) in expected_attribute_members(
-            connection,
-            name,
-            stored,
-            effective_at_epoch_s,
-            max_work_units,
-            aggregate_checked,
-        )? {
-            expected_properties.insert((name.clone(), cursor), (value, revision));
-        }
-    }
-    for (physical_query, missing_code, expected_members) in [
-        (
-            ATTRIBUTE_MEMBER_QUERY,
-            DataPlaneIntegrityFindingCodeV1::CanonicalAttributeMissing,
-            &expected_attributes,
-        ),
-        (
-            PROPERTY_MEMBER_QUERY,
-            DataPlaneIntegrityFindingCodeV1::PropertyFtsMissing,
-            &expected_properties,
-        ),
-    ] {
-        let remaining = max_work_units.saturating_sub(*aggregate_checked);
-        let mut physical_statement =
-            connection.prepare(physical_query).map_err(|_| EngineError::Storage)?;
-        let physical = physical_statement
-            .query_map(rusqlite::params![FIRST_SQLITE_ROWID, i64::from(remaining) + 1], |row| {
-                Ok((
-                    integer_value(row, 0),
-                    integer_value(row, 1),
-                    text_value(row, 2),
-                    text_value(row, 3),
-                ))
-            })
-            .map_err(|_| EngineError::Storage)?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|_| EngineError::Storage)?;
-        let mut physical_members = PhysicalAttributeMembers::new();
-        let mut invalid_physical = Vec::new();
-        for (rowid, cursor, name, value) in physical {
-            take_work(aggregate_checked, max_work_units)?;
-            match (rowid, cursor, name) {
-                (Some(rowid), Some(cursor), Some(name)) if cursor >= 0 => {
-                    physical_members.entry((name, cursor)).or_default().push((rowid, value));
-                }
-                (Some(rowid), _, _) => invalid_physical.push(rowid),
-                (None, _, _) => invalid_physical.push(i64::MAX),
-            }
-        }
-        for ((name, cursor), (expected_value, revision)) in expected_members {
-            match physical_members.get(&((*name).clone(), *cursor)) {
-                None => {
-                    let mut item = finding(missing_code, DataPlaneIntegritySeverityV1::Critical);
-                    item.write_cursor = u64::try_from(*cursor).ok();
-                    item.artifact_revision_ids = revision.iter().cloned().collect();
-                    push_finding(findings, item, max_findings)?;
-                }
-                Some(values)
-                    if values.len() != 1
-                        || values[0].1.as_deref() != Some(expected_value.as_str()) =>
-                {
-                    let mut item = finding(
-                        DataPlaneIntegrityFindingCodeV1::SearchProjectionIdentityMismatch,
-                        DataPlaneIntegritySeverityV1::Error,
-                    );
-                    item.write_cursor = u64::try_from(*cursor).ok();
-                    item.artifact_revision_ids = revision.iter().cloned().collect();
-                    push_finding(findings, item, max_findings)?;
-                }
-                Some(_) => {}
-            }
-        }
-        let mut residue = physical_members
-            .iter()
-            .filter(|(key, _)| !expected_members.contains_key(*key))
-            .flat_map(|((name, cursor), rows)| {
-                rows.iter().map(move |(rowid, _)| (*rowid, name.clone(), *cursor))
-            })
-            .collect::<Vec<_>>();
-        residue.sort_unstable_by_key(|entry| entry.0);
-        for (_, _name, cursor) in residue {
-            let owner_exists: bool = connection
-                .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM canonical_nodes WHERE write_cursor=?1)",
-                    [cursor],
-                    |row| row.get(0),
-                )
-                .map_err(|_| EngineError::Storage)?;
-            let mut item = finding(
-                if owner_exists {
-                    DataPlaneIntegrityFindingCodeV1::SearchProjectionOutsideMembership
-                } else {
-                    DataPlaneIntegrityFindingCodeV1::SearchProjectionOwnerMissing
-                },
-                DataPlaneIntegritySeverityV1::Critical,
-            );
-            item.write_cursor = u64::try_from(cursor).ok();
-            if owner_exists {
-                let revision = revision_for_owner(connection, "node", cursor)?;
-                item.artifact_revision_ids = revision.into_iter().collect();
-            }
-            push_finding(findings, item, max_findings)?;
-        }
-        invalid_physical.sort_unstable();
-        for _ in invalid_physical {
-            let item = finding(
-                DataPlaneIntegrityFindingCodeV1::SearchProjectionIdentityMismatch,
-                DataPlaneIntegritySeverityV1::Error,
-            );
-            push_finding(findings, item, max_findings)?;
-        }
-    }
-
-    // Typed `canonical_property_values` verification (node + edge, entity-class-aware).
-    let mut expected_property_values = BTreeMap::new();
-    for ((entity_class, name), stored) in &registry_snapshot {
-        if !stored.wants_property_value() {
-            continue;
-        }
-        let class_str = entity_class.as_str().to_string();
-        for (cursor, revision, value) in expected_property_value_members(
-            connection,
-            name,
-            stored,
-            effective_at_epoch_s,
-            max_work_units,
-            aggregate_checked,
-        )? {
-            expected_property_values
-                .insert((class_str.clone(), name.clone(), cursor), (value, revision));
-        }
-    }
-    {
-        type PhysicalPropertyValueRow =
-            (usize, Option<String>, Option<String>, rusqlite::types::Value, Option<i64>);
-        let remaining = max_work_units.saturating_sub(*aggregate_checked);
-        let mut physical_statement =
-            connection.prepare(PROPERTY_VALUE_MEMBER_QUERY).map_err(|_| EngineError::Storage)?;
-        let physical = physical_statement
-            .query_map(rusqlite::params!["", i64::from(remaining) + 1], |row| {
-                Ok((
-                    text_value(row, 0),
-                    integer_value(row, 1),
-                    text_value(row, 2),
-                    text_value(row, 3),
-                    text_value(row, 4),
-                    row.get::<_, rusqlite::types::Value>(5)?,
-                    integer_value(row, 6),
-                ))
-            })
-            .map_err(|_| EngineError::Storage)?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|_| EngineError::Storage)?;
-        let mut physical_members: BTreeMap<(String, String, i64), Vec<PhysicalPropertyValueRow>> =
-            BTreeMap::new();
-        let mut invalid_physical = Vec::new();
-        for (ordinal, (entity_class, cursor, name, value_type, text_val, num_val, bool_val)) in
-            physical.into_iter().enumerate()
-        {
-            take_work(aggregate_checked, max_work_units)?;
-            match (entity_class, cursor, name) {
-                (Some(class), Some(cursor), Some(name))
-                    if matches!(class.as_str(), "node" | "edge") && cursor > 0 =>
-                {
-                    physical_members
-                        .entry((class, name, cursor))
-                        .or_default()
-                        .push((ordinal, value_type, text_val, num_val, bool_val));
-                }
-                _ => invalid_physical.push(ordinal),
-            }
-        }
-        for ((class, name, cursor), (expected_value, revision)) in &expected_property_values {
-            match physical_members.get(&(class.clone(), name.clone(), *cursor)) {
-                None => {
-                    let mut item = finding(
-                        DataPlaneIntegrityFindingCodeV1::CanonicalAttributeMissing,
-                        DataPlaneIntegritySeverityV1::Critical,
-                    );
-                    item.write_cursor = u64::try_from(*cursor).ok();
-                    item.artifact_revision_ids = revision.iter().cloned().collect();
-                    push_finding(findings, item, max_findings)?;
-                }
-                Some(rows)
-                    if rows.len() != 1
-                        || !property_value_row_matches(
-                            expected_value,
-                            rows[0].1.as_deref(),
-                            rows[0].2.as_deref(),
-                            &rows[0].3,
-                            rows[0].4,
-                        ) =>
-                {
-                    let mut item = finding(
-                        DataPlaneIntegrityFindingCodeV1::SearchProjectionIdentityMismatch,
-                        DataPlaneIntegritySeverityV1::Error,
-                    );
-                    item.write_cursor = u64::try_from(*cursor).ok();
-                    item.artifact_revision_ids = revision.iter().cloned().collect();
-                    push_finding(findings, item, max_findings)?;
-                }
-                Some(_) => {}
-            }
-        }
-        let mut residue = physical_members
-            .iter()
-            .filter(|(key, _)| !expected_property_values.contains_key(*key))
-            .flat_map(|((class, _name, cursor), rows)| {
-                rows.iter().map(move |(rowid, _, _, _, _)| (*rowid, class.clone(), *cursor))
-            })
-            .collect::<Vec<_>>();
-        residue.sort_unstable_by_key(|entry| entry.0);
-        for (_, class, cursor) in residue {
-            let owner_sql = if class == "edge" {
-                "SELECT EXISTS(SELECT 1 FROM canonical_edges WHERE write_cursor=?1)"
-            } else {
-                "SELECT EXISTS(SELECT 1 FROM canonical_nodes WHERE write_cursor=?1)"
-            };
-            let owner_exists: bool = connection
-                .query_row(owner_sql, [cursor], |row| row.get(0))
-                .map_err(|_| EngineError::Storage)?;
-            let mut item = finding(
-                if owner_exists {
-                    DataPlaneIntegrityFindingCodeV1::SearchProjectionOutsideMembership
-                } else {
-                    DataPlaneIntegrityFindingCodeV1::SearchProjectionOwnerMissing
-                },
-                DataPlaneIntegritySeverityV1::Critical,
-            );
-            item.write_cursor = u64::try_from(cursor).ok();
-            if owner_exists {
-                let revision = revision_for_owner(connection, class.as_str(), cursor)?;
-                item.artifact_revision_ids = revision.into_iter().collect();
-            }
-            push_finding(findings, item, max_findings)?;
-        }
-        invalid_physical.sort_unstable();
-        for _ in invalid_physical {
-            let item = finding(
-                DataPlaneIntegrityFindingCodeV1::SearchProjectionIdentityMismatch,
-                DataPlaneIntegritySeverityV1::Error,
-            );
-            push_finding(findings, item, max_findings)?;
-        }
-    }
-    Ok(*aggregate_checked - start)
-}
-
-#[cfg(feature = "operator")]
-fn projection_generation_findings(
-    connection: &Connection,
-    effective_at_epoch_s: i64,
-    _observed_write_boundary: u64,
-    max_work_units: u32,
-    max_findings: u32,
-    aggregate_checked: &mut u32,
-    findings: &mut Vec<DataPlaneIntegrityFindingV1>,
-) -> Result<(u32, String), EngineError> {
-    let start = *aggregate_checked;
-    take_work(aggregate_checked, max_work_units)?;
-    let current_record = connection
-        .query_row(CURRENT_GENERATION_QUERY, rusqlite::params![0_i64, 2_i64], |row| {
-            Ok((
-                text_value(row, 0),
-                integer_value(row, 1),
-                text_value(row, 2),
-                nullable_integer_value(row, 3),
-                integer_value(row, 4),
-                text_value(row, 5),
-            ))
-        })
-        .optional()
-        .map_err(|_| EngineError::Storage)?;
-    let current = current_record.as_ref().and_then(|record| record.0.clone());
-    let mut valid =
-        current_record.as_ref().is_some_and(|(id, schema, role, retired, transition, digest)| {
-            id.as_deref().is_some_and(valid_generation_id)
-                && *schema == Some(1)
-                && role.as_deref() == Some("serving")
-                && *retired == NullableValue::Null
-                && transition.is_some_and(|value| value >= 0)
-                && digest.as_ref().is_some_and(|digest| {
-                    digest.len() == 64
-                        && digest
-                            .bytes()
-                            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-                })
-        });
-    if current_record.is_some() {
-        take_work(aggregate_checked, max_work_units)?;
-    }
-    if valid {
-        valid = crate::projection_generation::current_generation_id(connection).is_ok();
-    }
-    if !valid {
-        let mut item = finding(
-            DataPlaneIntegrityFindingCodeV1::ProjectionGenerationCorrupt,
-            DataPlaneIntegritySeverityV1::Critical,
-        );
-        item.projection_generation_id = current.clone().filter(|id| valid_generation_id(id));
-        push_finding(findings, item, max_findings)?;
-    } else {
-        let generation_id = current.as_ref().expect("validated current generation");
-        let physical_dense =
-            physical_dense_candidates(connection, max_work_units, aggregate_checked)?;
-        let invalid_dense = physical_dense.invalid;
-        let candidates = physical_dense.valid;
-        for cursor_u64 in candidates {
-            let cursor = i64::try_from(cursor_u64).map_err(|_| EngineError::Storage)?;
-            let expected = crate::projection_generation::dense_member_kind_at(
-                connection,
-                cursor_u64,
-                effective_at_epoch_s,
-            )?;
-            let (terminal, sidecar, vector, node_exists, edge_exists): (
-                bool,
-                bool,
-                bool,
-                bool,
-                bool,
-            ) = connection
-                .query_row(
-                    "SELECT \
-                       EXISTS(SELECT 1 FROM _fathomdb_projection_terminal WHERE write_cursor=?1), \
-                       EXISTS(SELECT 1 FROM _fathomdb_vector_rows WHERE write_cursor=?1), \
-                       EXISTS(SELECT 1 FROM vector_default WHERE rowid=?1), \
-                       EXISTS(SELECT 1 FROM canonical_nodes WHERE write_cursor=?1), \
-                       EXISTS(SELECT 1 FROM canonical_edges WHERE write_cursor=?1)",
-                    [cursor],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
-                )
-                .map_err(|_| EngineError::Storage)?;
-            let physical = terminal || sidecar || vector;
-            if expected.is_none() && !physical {
-                continue;
-            }
-            let artifact_class = if node_exists {
-                Some("node")
-            } else if edge_exists {
-                Some("edge")
-            } else {
-                None
-            };
-            if expected.is_none() {
-                if artifact_class == Some("edge")
-                    && edge_is_legitimate_bodyless_terminal_only(
-                        connection,
-                        cursor,
-                        effective_at_epoch_s,
-                    )?
-                {
-                    continue;
-                }
-                if artifact_class == Some("node")
-                    && node_is_legitimate_non_vector_terminal_only(
-                        connection,
-                        cursor,
-                        effective_at_epoch_s,
-                    )?
-                {
-                    continue;
-                }
-                if artifact_class.is_none()
-                    && non_canonical_is_legitimate_terminal_only(connection, cursor)?
-                {
-                    continue;
-                }
-                let retention = if let Some(class) = artifact_class {
-                    owner_retention_at(
-                        connection,
-                        class,
-                        cursor,
-                        effective_at_epoch_s,
-                        RetentionPurpose::Dense { required: false },
-                    )?
-                } else {
-                    OwnerRetention::CanonicalOwnerMissing
-                };
-                let expected_kind = if artifact_class == Some("edge") {
-                    Some("edge_fact".to_string())
-                } else if artifact_class == Some("node") {
-                    connection
-                        .query_row(
-                            "SELECT kind FROM canonical_nodes WHERE write_cursor=?1",
-                            [cursor],
-                            |row| Ok(text_value(row, 0)),
-                        )
-                        .map_err(|_| EngineError::Storage)?
-                } else {
-                    None
-                };
-                let accepted_retained = retention == OwnerRetention::LegitimateRetained
-                    && expected_kind
-                        .as_deref()
-                        .map(|kind| dense_physical_shape(connection, cursor, kind))
-                        .transpose()?
-                        .is_some_and(|shape| shape.complete || shape.terminal_only);
-                if accepted_retained {
-                    continue;
-                }
-            }
-            let member_valid = expected.is_some()
-                && crate::projection_generation::physical_member_completion_at(
-                    connection,
-                    cursor_u64,
-                    effective_at_epoch_s,
-                    crate::ProjectionRuntimeStateV1::Absent,
-                )
-                .is_ok();
-            if !member_valid {
-                let revision = revision_for_cursor(connection, cursor)?;
-                let mut item = finding(
-                    DataPlaneIntegrityFindingCodeV1::ProjectionMemberCorrupt,
-                    DataPlaneIntegritySeverityV1::Error,
-                );
-                item.projection_generation_id = Some(generation_id.clone());
-                item.artifact_revision_ids = revision.into_iter().collect();
-                item.write_cursor = Some(cursor_u64);
-                push_finding(findings, item, max_findings)?;
-            }
-        }
-        for _ in 0..invalid_dense {
-            let mut item = finding(
-                DataPlaneIntegrityFindingCodeV1::ProjectionMemberCorrupt,
-                DataPlaneIntegritySeverityV1::Error,
-            );
-            item.projection_generation_id = Some(generation_id.clone());
-            push_finding(findings, item, max_findings)?;
-        }
-    }
-    Ok((*aggregate_checked - start, current.unwrap_or_default()))
-}
-
-#[cfg(feature = "operator")]
-fn mutation_readiness_findings(
-    connection: &Connection,
-    effective_at_epoch_s: i64,
-    max_work_units: u32,
-    max_findings: u32,
-    aggregate_checked: &mut u32,
-    findings: &mut Vec<DataPlaneIntegrityFindingV1>,
-) -> Result<u32, EngineError> {
-    let start = *aggregate_checked;
-    let remaining = max_work_units.saturating_sub(*aggregate_checked);
-    let mut statement =
-        connection.prepare(RECEIPT_GUARD_QUERY).map_err(|_| EngineError::Storage)?;
-    let guarded = statement
-        .query_map(rusqlite::params![FIRST_SQLITE_ROWID, i64::from(remaining) + 1], |row| {
-            Ok((
-                row.get::<_, i64>(0)?,
-                row.get::<_, bool>(1)?,
-                row.get::<_, bool>(2)?,
-                row.get::<_, bool>(3)?,
-                row.get::<_, bool>(4)?,
-                row.get::<_, bool>(5)?,
-                row.get::<_, bool>(6)?,
-                row.get::<_, bool>(7)?,
-                row.get::<_, Option<i64>>(8)?,
-            ))
-        })
-        .map_err(|_| EngineError::Storage)?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(|_| EngineError::Storage)?;
-    for (
-        rowid,
-        operation_id_ok,
-        schema_ok,
-        count_ok,
-        outcome_ok,
-        boundary_ok,
-        json_ok,
-        gen_ok,
-        pending_count,
-    ) in guarded
-    {
-        take_work(aggregate_checked, max_work_units)?;
-        if !(operation_id_ok
-            && schema_ok
-            && count_ok
-            && outcome_ok
-            && boundary_ok
-            && json_ok
-            && gen_ok)
-        {
-            let mut item = finding(
-                DataPlaneIntegrityFindingCodeV1::MutationReceiptCorrupt,
-                DataPlaneIntegritySeverityV1::Error,
-            );
-            if operation_id_ok {
-                item.operation_id = connection
-                    .query_row(
-                        "SELECT operation_id FROM _fathomdb_actuation_receipts WHERE rowid=?1",
-                        [rowid],
-                        |row| row.get(0),
-                    )
-                    .optional()
-                    .map_err(|_| EngineError::Storage)?;
-            }
-            push_finding(findings, item, max_findings)?;
-            continue;
-        }
-        let pending_count =
-            pending_count.and_then(|value| u32::try_from(value).ok()).ok_or_else(bound_error)?;
-        if pending_count > max_work_units.saturating_sub(*aggregate_checked) {
-            return Err(bound_error());
-        }
-        let (operation_id, operations_count, outcome, boundary, json, generation, receipt_scope): (
-            String,
-            Option<i64>,
-            String,
-            Option<i64>,
-            String,
-            Option<String>,
-            String,
-        ) = connection
-            .query_row(
-                "SELECT operation_id,operations_count,outcome,resulting_write_boundary,\
-                        pending_projection_write_cursors_json,projection_generation_id,scope \
-                 FROM _fathomdb_actuation_receipts WHERE rowid=?1",
-                [rowid],
-                |row| {
-                    Ok((
-                        row.get(0)?,
-                        row.get(1)?,
-                        row.get(2)?,
-                        row.get(3)?,
-                        row.get(4)?,
-                        row.get(5)?,
-                        row.get(6)?,
-                    ))
-                },
-            )
-            .map_err(|_| EngineError::Storage)?;
-        let values: Vec<String> = match serde_json::from_str(&json) {
-            Ok(values) => values,
-            Err(_) => {
-                let mut item = finding(
-                    DataPlaneIntegrityFindingCodeV1::MutationReceiptCorrupt,
-                    DataPlaneIntegritySeverityV1::Error,
-                );
-                item.operation_id = Some(operation_id);
-                push_finding(findings, item, max_findings)?;
-                continue;
-            }
-        };
-        let cursors = values.iter().map(|value| canonical_u64(value)).collect::<Option<Vec<_>>>();
-        let coherent = operations_count.is_some_and(|value| (1..=128).contains(&value))
-            || (outcome == "erased" && operations_count.is_none());
-        let coherent = coherent
-            && cursors.as_ref().is_some_and(|items| {
-                items.windows(2).all(|pair| pair[0] < pair[1])
-                    && items.iter().all(|cursor| *cursor > 0)
-                    && operations_count.is_none_or(|count| items.len() <= count as usize)
-            })
-            && if matches!(outcome.as_str(), "refused" | "erased") {
-                values.is_empty() && boundary.is_none() && generation.is_none()
-            } else {
-                boundary.is_some_and(|value| {
-                    value >= 0
-                        && cursors.as_ref().and_then(|items| items.last()).is_none_or(|cursor| {
-                            u64::try_from(value).ok().is_some_and(|v| v >= *cursor)
-                        })
-                })
-            };
-        let max_pending = cursors.as_ref().and_then(|items| items.last()).copied();
-        let generation_coherent = match (max_pending, generation.as_deref()) {
-            (None, None) => true,
-            (None, Some(_)) => false,
-            (Some(max_pending), None) => connection
-                .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM _fathomdb_projection_generations \
-                     WHERE origin='legacy_unverified' AND transition_boundary>=?1)",
-                    [i64::try_from(max_pending).map_err(|_| EngineError::Storage)?],
-                    |row| row.get(0),
-                )
-                .map_err(|_| EngineError::Storage)?,
-            (Some(_), Some(generation_id)) if valid_generation_id(generation_id) => connection
-                .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM _fathomdb_projection_generations \
-                     WHERE generation_id=?1)",
-                    [generation_id],
-                    |row| row.get(0),
-                )
-                .map_err(|_| EngineError::Storage)?,
-            (Some(_), Some(_)) => false,
-        };
-        let coherent = coherent && generation_coherent;
-        if !coherent {
-            let mut item = finding(
-                DataPlaneIntegrityFindingCodeV1::MutationReceiptCorrupt,
-                DataPlaneIntegritySeverityV1::Error,
-            );
-            item.operation_id = Some(operation_id);
-            push_finding(findings, item, max_findings)?;
-            continue;
-        }
-        for cursor in cursors.unwrap_or_default() {
-            take_work(aggregate_checked, max_work_units)?;
-            if generation.is_none() {
-                let mut item = finding(
-                    DataPlaneIntegrityFindingCodeV1::MutationReadinessUnavailable,
-                    DataPlaneIntegritySeverityV1::Error,
-                );
-                item.operation_id = Some(operation_id.clone());
-                item.write_cursor = Some(cursor);
-                push_finding(findings, item, max_findings)?;
-                continue;
-            }
-            let owner_exists: bool = connection
-                .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM _fathomdb_artifact_revisions \
-                     WHERE scope=?1 AND write_cursor=?2)",
-                    rusqlite::params![
-                        &receipt_scope,
-                        i64::try_from(cursor).map_err(|_| EngineError::Storage)?
-                    ],
-                    |row| row.get(0),
-                )
-                .map_err(|_| EngineError::Storage)?;
-            if !owner_exists {
-                let mut item = finding(
-                    DataPlaneIntegrityFindingCodeV1::MutationReceiptCorrupt,
-                    DataPlaneIntegritySeverityV1::Error,
-                );
-                item.operation_id = Some(operation_id.clone());
-                item.projection_generation_id = generation.clone();
-                item.write_cursor = Some(cursor);
-                push_finding(findings, item, max_findings)?;
-            } else {
-                let expected_generation = crate::ProjectionGenerationId::new(
-                    generation.as_ref().expect("validated nonempty generation").clone(),
-                )
-                .map_err(|_| EngineError::Storage)?;
-                match crate::projection_generation::receipt_point_completion_at(
-                    connection,
-                    &receipt_scope,
-                    &operation_id,
-                    cursor,
-                    &expected_generation,
-                    effective_at_epoch_s,
-                    crate::ProjectionRuntimeStateV1::Absent,
-                ) {
-                    Err(EngineError::ProjectionGeneration(error))
-                        if error.reason
-                            == crate::ProjectionGenerationErrorReason::ProjectionGenerationUnavailable =>
-                    {
-                        let mut item = finding(
-                            DataPlaneIntegrityFindingCodeV1::MutationReadinessUnavailable,
-                            DataPlaneIntegritySeverityV1::Error,
-                        );
-                        item.operation_id = Some(operation_id.clone());
-                        item.projection_generation_id = generation.clone();
-                        item.write_cursor = Some(cursor);
-                        push_finding(findings, item, max_findings)?;
-                    }
-                    Err(EngineError::ProjectionGeneration(error))
-                        if error.reason
-                            == crate::ProjectionGenerationErrorReason::ProjectionGenerationCorrupt =>
-                    {
-                        let mut item = finding(
-                            DataPlaneIntegrityFindingCodeV1::MutationReadinessCorrupt,
-                            DataPlaneIntegritySeverityV1::Error,
-                        );
-                        item.operation_id = Some(operation_id.clone());
-                        item.projection_generation_id = generation.clone();
-                        item.write_cursor = Some(cursor);
-                        push_finding(findings, item, max_findings)?;
-                    }
-                    Err(EngineError::ProjectionGeneration(_)) => {
-                        let mut item = finding(
-                            DataPlaneIntegrityFindingCodeV1::MutationReceiptCorrupt,
-                            DataPlaneIntegritySeverityV1::Error,
-                        );
-                        item.operation_id = Some(operation_id.clone());
-                        item.projection_generation_id = generation.clone();
-                        item.write_cursor = Some(cursor);
-                        push_finding(findings, item, max_findings)?;
-                    }
-                    Err(_) => return Err(DataPlaneIntegrityErrorV1::new(
-                        DataPlaneIntegrityErrorReasonV1::IntegrityCorrupt,
-                        "",
-                    )
-                    .into()),
-                    Ok(_) => {}
-                }
-            }
-        }
-    }
-    Ok(*aggregate_checked - start)
-}
-
-#[cfg(feature = "operator")]
 fn active_node_exists_in_scope(
     connection: &Connection,
     scope: &str,
@@ -2883,116 +1558,6 @@ fn active_node_exists_in_scope(
         )
         .and_then(|mut stmt| stmt.query_row(rusqlite::params![scope, logical_id], |row| row.get(0)))
         .map_err(|_| EngineError::Storage)
-}
-
-#[cfg(feature = "operator")]
-fn endpoint_resolves_in_other_scope_bounded(
-    connection: &Connection,
-    edge_scope: &str,
-    logical_id: &str,
-    active_scopes_cache: &mut Option<Vec<String>>,
-    max_work_units: u32,
-    aggregate_checked: &mut u32,
-) -> Result<bool, EngineError> {
-    let other_exists =
-        other_active_node_scope_exists(connection, edge_scope).map_err(|_| EngineError::Storage)?;
-    if !other_exists {
-        return Ok(false);
-    }
-    if active_scopes_cache.is_none() {
-        let mut scopes = Vec::new();
-        let mut prev: Option<String> = None;
-        while let Some(scope) =
-            next_active_node_scope(connection, prev.as_deref()).map_err(|_| EngineError::Storage)?
-        {
-            take_work(aggregate_checked, max_work_units)?;
-            prev = Some(scope.clone());
-            scopes.push(scope);
-        }
-        *active_scopes_cache = Some(scopes);
-    }
-    for other_scope in active_scopes_cache.as_deref().unwrap_or(&[]) {
-        if other_scope == edge_scope {
-            continue;
-        }
-        take_work(aggregate_checked, max_work_units)?;
-        if active_node_exists_in_scope(connection, other_scope, logical_id)? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-#[cfg(feature = "operator")]
-fn edge_endpoint_findings(
-    connection: &Connection,
-    max_work_units: u32,
-    max_findings: u32,
-    aggregate_checked: &mut u32,
-    findings: &mut Vec<DataPlaneIntegrityFindingV1>,
-) -> Result<u32, EngineError> {
-    let start = *aggregate_checked;
-    let mut active_scopes_cache: Option<Vec<String>> = None;
-    let mut after_cursor = 0_i64;
-    loop {
-        let remaining = max_work_units.saturating_sub(*aggregate_checked);
-        let limit = i64::from(remaining) + 1;
-        let mut statement =
-            connection.prepare(EDGE_ENDPOINT_OWNER_QUERY).map_err(|_| EngineError::Storage)?;
-        let rows = statement
-            .query_map(rusqlite::params![after_cursor, limit], |row| {
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, Option<i64>>(4)?,
-                ))
-            })
-            .map_err(|_| EngineError::Storage)?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|_| EngineError::Storage)?;
-        let exhausted = rows.len() < usize::try_from(limit).unwrap_or(usize::MAX);
-        for (cursor, edge_scope, from_id, to_id, superseded_at) in rows {
-            after_cursor = cursor;
-            take_work(aggregate_checked, max_work_units)?;
-            if superseded_at.is_some() {
-                continue;
-            }
-            let edge_cursor = u64::try_from(cursor).map_err(|_| EngineError::Storage)?;
-            for endpoint in [from_id.as_str(), to_id.as_str()] {
-                if active_node_exists_in_scope(connection, &edge_scope, endpoint)? {
-                    continue;
-                }
-                let cross_scope = endpoint_resolves_in_other_scope_bounded(
-                    connection,
-                    &edge_scope,
-                    endpoint,
-                    &mut active_scopes_cache,
-                    max_work_units,
-                    aggregate_checked,
-                )?;
-                let (code, severity) = if cross_scope {
-                    (
-                        DataPlaneIntegrityFindingCodeV1::CrossScopeEdgeEndpoint,
-                        DataPlaneIntegritySeverityV1::Critical,
-                    )
-                } else {
-                    (
-                        DataPlaneIntegrityFindingCodeV1::DanglingEdgeEndpoint,
-                        DataPlaneIntegritySeverityV1::Error,
-                    )
-                };
-                let mut item = finding(code, severity);
-                item.write_cursor = Some(edge_cursor);
-                push_finding(findings, item, max_findings)?;
-            }
-        }
-        if exhausted {
-            break;
-        }
-    }
-    Ok(*aggregate_checked - start)
 }
 
 #[cfg(feature = "operator")]
@@ -3133,7 +1698,14 @@ pub(crate) fn validate_request(request: &DataPlaneIntegrityRequestV1) -> Result<
             .into());
         }
     }
-    if !(1..=MAX_WORK_UNITS).contains(&request.max_work_units) {
+    if request.unbounded && request.resume_cursor.is_some() {
+        return Err(DataPlaneIntegrityErrorV1::new(
+            DataPlaneIntegrityErrorReasonV1::IntegrityLimitInvalid,
+            "/resume",
+        )
+        .into());
+    }
+    if !request.unbounded && !(1..=MAX_WORK_UNITS).contains(&request.max_work_units) {
         return Err(DataPlaneIntegrityErrorV1::new(
             DataPlaneIntegrityErrorReasonV1::IntegrityLimitInvalid,
             "/maxWorkUnits",
@@ -3153,98 +1725,9 @@ pub(crate) fn validate_request(request: &DataPlaneIntegrityRequestV1) -> Result<
 #[cfg(feature = "operator")]
 pub(crate) fn execute(
     connection: &mut Connection,
-    mut request: DataPlaneIntegrityRequestV1,
+    request: DataPlaneIntegrityRequestV1,
 ) -> Result<DataPlaneIntegrityResultV1, EngineError> {
-    validate_request(&request)?;
-    request.checks.sort_unstable();
-    let transaction = connection.transaction().map_err(|_| EngineError::Storage)?;
-    let effective_at_epoch_s = current_epoch_seconds();
-    let observed_write_boundary = load_next_cursor(&transaction);
-    let dependency_generation = integrity_dependency_generation(&transaction)?.unwrap_or(0);
-    let mut projection_generation_id = transaction
-        .query_row(
-            "SELECT generation_id FROM _fathomdb_projection_generation_current WHERE singleton=1",
-            [],
-            |row| Ok(text_value(row, 0).filter(|value| valid_generation_id(value))),
-        )
-        .optional()
-        .map_err(|_| EngineError::Storage)?
-        .flatten()
-        .unwrap_or_default();
-
-    let mut checked_count = 0u32;
-    let mut check_counts = Vec::with_capacity(request.checks.len());
-    let mut findings = Vec::new();
-    for check in request.checks {
-        let finding_start = findings.len();
-        let count = match check {
-            DataPlaneIntegrityCheckV1::DependencyChain => dependency_findings(
-                &transaction,
-                request.max_work_units,
-                request.max_findings,
-                &mut checked_count,
-                &mut findings,
-            )?,
-            DataPlaneIntegrityCheckV1::ActiveSearchableOrphans => active_projection_findings(
-                &transaction,
-                effective_at_epoch_s,
-                request.max_work_units,
-                request.max_findings,
-                &mut checked_count,
-                &mut findings,
-            )?,
-            DataPlaneIntegrityCheckV1::ProjectionGeneration => {
-                let (count, observed) = projection_generation_findings(
-                    &transaction,
-                    effective_at_epoch_s,
-                    observed_write_boundary,
-                    request.max_work_units,
-                    request.max_findings,
-                    &mut checked_count,
-                    &mut findings,
-                )?;
-                projection_generation_id = observed;
-                count
-            }
-            DataPlaneIntegrityCheckV1::MutationReadiness => mutation_readiness_findings(
-                &transaction,
-                effective_at_epoch_s,
-                request.max_work_units,
-                request.max_findings,
-                &mut checked_count,
-                &mut findings,
-            )?,
-            DataPlaneIntegrityCheckV1::EdgeEndpointIntegrity => edge_endpoint_findings(
-                &transaction,
-                request.max_work_units,
-                request.max_findings,
-                &mut checked_count,
-                &mut findings,
-            )?,
-        };
-        check_counts.push(DataPlaneIntegrityCheckCountV1 {
-            schema_version: SCHEMA_VERSION,
-            check,
-            checked_count: count,
-            finding_count: u32::try_from(findings.len() - finding_start)
-                .map_err(|_| bound_error())?,
-        });
-    }
-    transaction.commit().map_err(|_| EngineError::Storage)?;
-    Ok(DataPlaneIntegrityResultV1 {
-        schema_version: SCHEMA_VERSION,
-        read_boundary: DataPlaneIntegrityBoundaryV1 {
-            schema_version: SCHEMA_VERSION,
-            effective_at_epoch_s,
-            observed_write_boundary,
-            dependency_generation,
-            projection_generation_id,
-        },
-        check_counts,
-        checked_count,
-        findings,
-        complete: true,
-    })
+    streaming::execute_streaming(connection, request)
 }
 
 impl Engine {

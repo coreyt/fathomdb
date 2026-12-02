@@ -3726,8 +3726,314 @@
         "path": "fathomdb.config.EngineConfig.sync_mode",
         "signature": "sync_mode: Literal['normal', 'full'] | None = None"
       }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-class",
+        "path": "fathomdb.BackupReport",
+        "signature": "@dataclass(frozen=True) class BackupReport"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.BackupReport.bytes",
+        "signature": "bytes: int"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.BackupReport.path",
+        "signature": "path: str"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.BackupReport.schema_version",
+        "signature": "schema_version: int"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.BackupReport.sha256",
+        "signature": "sha256: str"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-class",
+        "path": "fathomdb.CompactReport",
+        "signature": "@dataclass(frozen=True) class CompactReport"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.CompactReport.auto_vacuum_mode",
+        "signature": "auto_vacuum_mode: str"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.CompactReport.freelist_after",
+        "signature": "freelist_after: int"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.CompactReport.freelist_before",
+        "signature": "freelist_before: int"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.CompactReport.page_count_after",
+        "signature": "page_count_after: int"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.CompactReport.page_count_before",
+        "signature": "page_count_before: int"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.CompactReport.pages_reclaimed",
+        "signature": "pages_reclaimed: int"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.CompactReport.wal_busy",
+        "signature": "wal_busy: int"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.CompactReport.wal_checkpointed",
+        "signature": "wal_checkpointed: int"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.CompactReport.wal_log",
+        "signature": "wal_log: int"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-method",
+        "path": "fathomdb.Engine.backup",
+        "signature": "def backup(self, out_path: str | os.PathLike[str]) -> BackupReport"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-method",
+        "path": "fathomdb.Engine.compact",
+        "signature": "def compact(self, max_pages: int=4096) -> CompactReport"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-method",
+        "path": "fathomdb.engine.Engine.backup",
+        "signature": "def backup(self, out_path: str | os.PathLike[str]) -> BackupReport"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-method",
+        "path": "fathomdb.engine.Engine.compact",
+        "signature": "def compact(self, max_pages: int=4096) -> CompactReport"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-class",
+        "path": "fathomdb.types.BackupReport",
+        "signature": "@dataclass(frozen=True) class BackupReport"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.types.BackupReport.bytes",
+        "signature": "bytes: int"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.types.BackupReport.path",
+        "signature": "path: str"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.types.BackupReport.schema_version",
+        "signature": "schema_version: int"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.types.BackupReport.sha256",
+        "signature": "sha256: str"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-class",
+        "path": "fathomdb.types.CompactReport",
+        "signature": "@dataclass(frozen=True) class CompactReport"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.types.CompactReport.auto_vacuum_mode",
+        "signature": "auto_vacuum_mode: str"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.types.CompactReport.freelist_after",
+        "signature": "freelist_after: int"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.types.CompactReport.freelist_before",
+        "signature": "freelist_before: int"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.types.CompactReport.page_count_after",
+        "signature": "page_count_after: int"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.types.CompactReport.page_count_before",
+        "signature": "page_count_before: int"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.types.CompactReport.pages_reclaimed",
+        "signature": "pages_reclaimed: int"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.types.CompactReport.wal_busy",
+        "signature": "wal_busy: int"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.types.CompactReport.wal_checkpointed",
+        "signature": "wal_checkpointed: int"
+      }
+    },
+    {
+      "release": "0.8.34",
+      "slice": 40,
+      "declaration": {
+        "kind": "python-attribute",
+        "path": "fathomdb.types.CompactReport.wal_log",
+        "signature": "wal_log: int"
+      }
     }
   ],
-  "native_stub_sha256": "db456774b892c8991f32fb7a225447d5f4dcd01725a0bd8c57ca187a44b67542",
+  "native_stub_sha256": "4f3939dbb5bff1f0616cdc3520d1d7d9bcf7f946d9c2d1421d1e7b7f8a2f7dac",
   "slice85_authority": "Owner-approved 2026-11-04 explicit-maintenance contract (steward-ledger seq-363) and current completion instruction; exact reviewed maintenance declarations only. Frozen pre-move baseline and every previous registry entry remain unchanged."
 }

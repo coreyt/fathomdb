@@ -1230,6 +1230,21 @@ impl PyEngine {
         call_engine(py, move || engine.embed_text(&text))
     }
 
+    fn backup(&self, py: Python<'_>, out_path: &str) -> PyResult<PyBackupReport> {
+        validate_ffi_string_py(out_path)?;
+        let engine = Arc::clone(&self.inner);
+        let out_path = std::path::PathBuf::from(out_path);
+        let report = call_engine(py, move || engine.backup(&out_path))?;
+        Ok(PyBackupReport::from_rust(report))
+    }
+
+    #[pyo3(signature = (max_pages = 4096))]
+    fn compact(&self, py: Python<'_>, max_pages: u32) -> PyResult<PyCompactReport> {
+        let engine = Arc::clone(&self.inner);
+        let report = call_engine(py, move || engine.compact(max_pages))?;
+        Ok(PyCompactReport::from_rust(report))
+    }
+
     // EU-6 — test-hooks-gated vector write seam. Lets Python tests
     // exercise the 0.5/§7 mean-vec pin transition end-to-end through the
     // binding (the public Python surface does not yet expose typed

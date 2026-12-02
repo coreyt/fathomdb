@@ -4,10 +4,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use fathomdb_engine::lifecycle::Subscriber;
 use fathomdb_engine::{
-    ActuationBatchV1, ActuationReceiptV1, ClosureLookupV1, ClosureStatusV1, ConsolidateAxis,
-    ConsolidateReceipt, CounterSnapshot, DependencyDerivedLookupV1, DependencyListV1,
-    DependencySourceLookupV1, DependencyTraceRequestV1, DependencyTraceResultV1, EmbedderChoice,
-    Engine as CoreEngine, EngineConfig, EngineError, EvidenceResolveManyItemV1,
+    ActuationBatchV1, ActuationReceiptV1, BackupReport, ClosureLookupV1, ClosureStatusV1,
+    CompactReport, ConsolidateAxis, ConsolidateReceipt, CounterSnapshot, DependencyDerivedLookupV1,
+    DependencyListV1, DependencySourceLookupV1, DependencyTraceRequestV1, DependencyTraceResultV1,
+    EmbedderChoice, Engine as CoreEngine, EngineConfig, EngineError, EvidenceResolveManyItemV1,
     EvidenceResolveManyRequestV1, EvidenceResolveRequestV1, EvidenceSearchRequestV1,
     EvidenceSearchResultV1, ExciseReport, ExtractDocument, FrozenReadContextV1, GraphArmOptions,
     GraphEvidenceResolveRequestV1, IngestWithExtractorReceipt, LifecycleState, OpenReport,
@@ -465,6 +465,18 @@ impl Engine {
         request: &GraphEvidenceResolveRequestV1,
     ) -> Result<ResolvedGraphEvidenceV1> {
         Ok(self.core.resolve_graph_evidence(request)?)
+    }
+
+    /// Materialize a hot, point-in-time SQLite backup at `out_path` without
+    /// acquiring the writer lock, writing its companion `<out_path>.sha256`.
+    pub fn backup<P: AsRef<Path>>(&self, out_path: P) -> Result<BackupReport> {
+        Ok(self.core.backup(out_path)?)
+    }
+
+    /// Reclaim up to `max_pages` freelist pages incrementally without blocking
+    /// concurrent readers, followed by `PRAGMA wal_checkpoint(PASSIVE)`.
+    pub fn compact(&self, max_pages: u32) -> Result<CompactReport> {
+        Ok(self.core.compact(max_pages)?)
     }
 
     /// Run the caller's extractor over `documents` and ingest its output.

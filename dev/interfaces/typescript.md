@@ -11,7 +11,7 @@ status: locked
 
 Authoritative contract for the TypeScript / Node.js `fathomdb` package
 (`src/ts/src/` + napi-rs native addon `src/rust/crates/fathomdb-napi`) covering
-all **`58` live governed operations**
+all **`60` live governed operations**
 ([`docs/generated/sdk-operation-map.md`](../../docs/generated/sdk-operation-map.md)).
 
 Shared operation semantics, defaults, validation rules, and error categories are
@@ -37,7 +37,7 @@ owned by [`dev/interfaces/contracts/`](README.md):
   optional platform package (`fathomdb-linux-x64-gnu`, `fathomdb-linux-arm64-gnu`,
   `fathomdb-darwin-x64`, `fathomdb-darwin-arm64`, `fathomdb-win32-x64-msvc`);
   unsupported hosts throw `UnsupportedPlatformError`.
-- **Parity pins:** `src/ts/tests/sdk-surface-parity.test.ts` (`58/58` governed
+- **Parity pins:** `src/ts/tests/sdk-surface-parity.test.ts` (`60/60` governed
   ops, `ENGINE_NON_COMMAND`, `PACKAGE_NON_COMMAND`), `src/ts/tests/surface.test.ts`,
   and `scripts/check-sdk-surface-parity.py` enforce exact contract parity.
 
