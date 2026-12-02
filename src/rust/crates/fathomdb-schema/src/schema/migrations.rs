@@ -457,6 +457,24 @@ CREATE TABLE _fathomdb_schema_migrations (
     duration_ms          INTEGER NOT NULL CHECK (duration_ms >= 0),
     mode                 TEXT    NOT NULL CHECK (mode IN ('bootstrap', 'offline_migrate'))
 ) WITHOUT ROWID;
+
+UPDATE _fathomdb_projection_terminal
+   SET owner_kind = 'non_canonical'
+ WHERE owner_kind = 'canonical'
+   AND NOT EXISTS (SELECT 1 FROM _fathomdb_commit_timestamps)
+   AND write_cursor BETWEEN 1 AND (SELECT COUNT(*) FROM operational_collections WHERE name != 'projection_failures')
+   AND write_cursor < COALESCE((SELECT MIN(write_cursor) FROM canonical_nodes), 0)
+   AND NOT EXISTS (SELECT 1 FROM _fathomdb_artifact_revisions WHERE write_cursor = _fathomdb_projection_terminal.write_cursor)
+   AND NOT EXISTS (SELECT 1 FROM canonical_nodes WHERE write_cursor = _fathomdb_projection_terminal.write_cursor)
+   AND NOT EXISTS (SELECT 1 FROM canonical_edges WHERE write_cursor = _fathomdb_projection_terminal.write_cursor)
+   AND NOT EXISTS (SELECT 1 FROM _fathomdb_vector_rows WHERE write_cursor = _fathomdb_projection_terminal.write_cursor)
+   AND NOT EXISTS (SELECT 1 FROM _fathomdb_vector_spans WHERE write_cursor = _fathomdb_projection_terminal.write_cursor)
+   AND NOT EXISTS (SELECT 1 FROM search_index WHERE rowid = _fathomdb_projection_terminal.write_cursor)
+   AND NOT EXISTS (SELECT 1 FROM search_index_v2 WHERE write_cursor = _fathomdb_projection_terminal.write_cursor)
+   AND NOT EXISTS (SELECT 1 FROM search_index_edges WHERE write_cursor = _fathomdb_projection_terminal.write_cursor)
+   AND NOT EXISTS (SELECT 1 FROM canonical_attributes WHERE write_cursor = _fathomdb_projection_terminal.write_cursor)
+   AND NOT EXISTS (SELECT 1 FROM property_search_index WHERE write_cursor = _fathomdb_projection_terminal.write_cursor)
+   AND NOT EXISTS (SELECT 1 FROM canonical_property_values WHERE write_cursor = _fathomdb_projection_terminal.write_cursor);
 ";
 
 /// Three-tier schema change classification for declarative upgrade steps.
@@ -538,7 +556,7 @@ pub const UPGRADE_STEPS: &[StepMetadata] = &[
         tier: MigrationTier::TierA,
         sql: STEP_40_SQL,
         rust_apply_version_tag: "engine-s40-v1",
-        step_checksum_sha256: "fcc61944620dbf64f61227af0f751db1dbf9b279bcde357c2a7309fe90ba8e1e",
+        step_checksum_sha256: "ba65acf72b052bdeefccd29df958c8e2805ea76b5b464e6f27d50f6e160064fb",
         needs_projection_rebuild: false,
     },
 ];

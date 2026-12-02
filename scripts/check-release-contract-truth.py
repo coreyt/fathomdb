@@ -530,6 +530,12 @@ def main() -> None:
             f"build-python-cli runner/target coverage is {sorted(actual_cli)}, "
             f"expected {sorted(expected_build)}"
         )
+    for fragment in (
+        "scripts/release/smoke/smoke-cli-wheel-migrate.sh",
+        "scripts/release/smoke/smoke-cli-wheel-migrate.ps1",
+    ):
+        if fragment not in cli_block:
+            fail(f"build-python-cli is missing required CLI wheel smoke fragment {fragment!r}")
     all_builds = jobs.get("all-builds-passed")
     if all_builds is None or "build-python-cli" not in needs("all-builds-passed", all_builds):
         fail("all-builds-passed must depend on build-python-cli")

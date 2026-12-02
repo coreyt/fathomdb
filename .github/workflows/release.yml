@@ -578,6 +578,14 @@ jobs:
               target.write_bytes(archive.read(bins[0]))
           PY
           bash scripts/check-glibc-floor.sh --floor "$GLIBC_FLOOR" "$tmp/fathomdb"
+      - name: Smoke packaged CLI wheel migration matrix (Unix)
+        if: ${{ runner.os != 'Windows' }}
+        shell: bash
+        run: bash scripts/release/smoke/smoke-cli-wheel-migrate.sh src/python-cli/dist
+      - name: Smoke packaged CLI wheel migration matrix (Windows)
+        if: ${{ runner.os == 'Windows' }}
+        shell: pwsh
+        run: ./scripts/release/smoke/smoke-cli-wheel-migrate.ps1 -WheelDirectory "$PWD/src/python-cli/dist"
       - uses: ./.github/actions/upload-artifact-retry
         with:
           name: python-cli-dist-${{ matrix.target }}

@@ -15,7 +15,7 @@ import {
 } from "../src/index.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const FIXTURES_DIR = resolve(__dirname, "../../../dev/fixtures");
+const FIXTURES_DIR = resolve(__dirname, "../../../../dev/fixtures");
 const GOLDEN_V37 = join(FIXTURES_DIR, "golden-0.8.30-schema37.sqlite");
 const GOLDEN_V39 = join(FIXTURES_DIR, "golden-0.8.32-schema39.sqlite");
 

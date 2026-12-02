@@ -264,11 +264,17 @@ jobs:
               - 'scripts/release/slice50-candidate-manifest.py'
               - 'scripts/release/smoke/smoke-local-native-artifacts.sh'
               - 'scripts/release/smoke/smoke-local-native-artifacts.ps1'
+              - 'scripts/release/smoke/smoke-cli-wheel-migrate.sh'
+              - 'scripts/release/smoke/smoke-cli-wheel-migrate.ps1'
+              - 'scripts/release/smoke/cli_wheel_migrate_smoke.py'
               - 'scripts/release/smoke/check-installed-types.mjs'
               - 'scripts/release/smoke/installed-graph-evidence.mts'
               - 'scripts/release/smoke/slice73-windows-napi-modules.json'
+              - 'src/python-cli/**'
+              - 'src/python-mcp/**'
               - 'src/conformance/provenance-v1.json'
               - 'src/conformance/governed-surface-allowlist.json'
+              - 'dev/fixtures/golden-*.sqlite'
               - 'dev/fixtures/slice20-dependency-conformance-v1.json'
               - 'dev/fixtures/slice25-actuation-conformance-v1.json'
               - 'dev/fixtures/slice60-graph-expand-conformance-v1.json'
@@ -1491,6 +1497,22 @@ jobs:
         env:
           FATHOMDB_NATIVE_ARTIFACT_DIR: ${{ runner.temp }}/candidate-artifacts
         run: ./scripts/release/smoke/smoke-local-native-artifacts.ps1 -WheelDirectory "$PWD/src/python/dist" -TsDirectory "$PWD/src/ts" -PlatformPackageDirectory "$PWD/src/ts/npm/${{ matrix.label }}" -NapiLabel "${{ matrix.label }}" -RetainedTestManifest "$PWD/scripts/release/smoke/slice73-windows-napi-modules.json"
+      - name: Build local Python CLI wheel
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          target: ${{ matrix.target }}
+          command: build
+          args: --release --out dist --locked
+          manylinux: ${{ matrix.manylinux }}
+          working-directory: src/python-cli
+      - name: Smoke packaged CLI wheel migration matrix (Unix)
+        if: matrix.label != 'win32-x64-msvc'
+        shell: bash
+        run: bash scripts/release/smoke/smoke-cli-wheel-migrate.sh "$PWD/src/python-cli/dist"
+      - name: Smoke packaged CLI wheel migration matrix (Windows)
+        if: matrix.label == 'win32-x64-msvc'
+        shell: pwsh
+        run: ./scripts/release/smoke/smoke-cli-wheel-migrate.ps1 -WheelDirectory "$PWD/src/python-cli/dist"
       - name: Write exact-candidate native artifact receipt
         shell: bash
         run: |

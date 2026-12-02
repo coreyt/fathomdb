@@ -228,7 +228,10 @@ pub(crate) fn open_runtime_connection(
     Ok(connection)
 }
 
-pub(crate) fn register_sqlite_vec_extension() {
+/// Registers the bundled `sqlite-vec` extension as a SQLite auto-extension
+/// once per process so raw `rusqlite::Connection` handles opened by operator
+/// harnesses can inspect `vec0` virtual tables before `Engine::open`.
+pub fn register_sqlite_vec_extension() {
     static REGISTER: Once = Once::new();
     REGISTER.call_once(|| unsafe {
         let entrypoint: unsafe extern "C" fn(

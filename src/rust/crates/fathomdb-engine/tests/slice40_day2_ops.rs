@@ -314,3 +314,233 @@ fn slice40_compact_legacy_auto_vacuum_none_reports_zero_reclaimed() {
     assert_eq!(report.pages_reclaimed, 0);
     engine.close().unwrap();
 }
+
+#[test]
+fn slice50_probe_5b_50k_compact_concurrent_readers_and_gdpr() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("probe5b-50k.sqlite");
+    let engine = Arc::new(Engine::open(&db_path).unwrap().engine);
+
+    let canary = "GDPR_PROBE_5B_CANARY_50K_77441122";
+    // Populate 50,000 rows in 1,000-row batches: half erasable across 25 source buckets
+    // (1,000 rows per source bucket, within the physical erasure resource envelope), half retained.
+    const TOTAL_ROWS: usize = 50_000;
+    const BATCH_SIZE: usize = 1_000;
+    const ERASE_BUCKETS: usize = 25;
+    for batch_start in (0..TOTAL_ROWS).step_by(BATCH_SIZE) {
+        let batch: Vec<PreparedWrite> = (batch_start..(batch_start + BATCH_SIZE))
+            .map(|i| {
+                if i % 2 == 0 {
+                    let bucket = (i / 2) % ERASE_BUCKETS;
+                    node_write(
+                        &format!("p5b-{i}"),
+                        &format!("{canary} erasable row {i} payload padding"),
+                        &format!("src-erase-5b-{bucket}"),
+                    )
+                } else {
+                    node_write(
+                        &format!("p5b-{i}"),
+                        &format!("retained probe5b row {i} alpha"),
+                        "src-keep-5b",
+                    )
+                }
+            })
+            .collect();
+        engine.write(&batch).unwrap();
+    }
+    engine.drain(60_000).unwrap();
+
+    // Erase all 25,000 erasable rows across the 25 source buckets to create substantial freelist pages.
+    for bucket in 0..ERASE_BUCKETS {
+        engine.erase_source(&format!("src-erase-5b-{bucket}")).unwrap();
+    }
+    let pre = engine.compact(0).unwrap();
+    assert_eq!(pre.auto_vacuum_mode, "incremental");
+    assert!(
+        pre.freelist_before > 0,
+        "precondition: 25k erased rows must produce non-zero freelist pages: {pre:?}"
+    );
+    let bytes_before = fs::metadata(&db_path).unwrap().len();
+
+    // Spawn 2 concurrent reader threads while `compact` reclaims pages.
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut readers = Vec::new();
+    for _ in 0..2 {
+        let r_engine = Arc::clone(&engine);
+        let r_stop = Arc::clone(&stop);
+        readers.push(thread::spawn(move || {
+            let mut reads = 0u64;
+            while !r_stop.load(Ordering::Relaxed) || reads < 3 {
+                let hits = r_engine
+                    .search_text_only("probe5b")
+                    .expect("concurrent reader must not be blocked during 50k compact");
+                assert!(!hits.results.is_empty(), "retained rows must remain searchable");
+                reads += 1;
+            }
+            reads
+        }));
+    }
+
+    let report: CompactReport = engine.compact(65_536).expect("50k compact should succeed");
+    stop.store(true, Ordering::Relaxed);
+    for handle in readers {
+        assert!(handle.join().unwrap() >= 3);
+    }
+
+    assert_eq!(report.auto_vacuum_mode, "incremental");
+    assert!(report.pages_reclaimed > 0, "expected pages_reclaimed > 0: {report:?}");
+    assert!(report.page_count_after < report.page_count_before);
+
+    // Flush truncated page count to .sqlite now that concurrent readers have exited.
+    let _ = engine.compact(0).unwrap();
+    let bytes_after = fs::metadata(&db_path).unwrap().len();
+    assert!(
+        bytes_after < bytes_before,
+        "expected measurable .sqlite byte shrinkage on 50k churn DB (before={bytes_before}, after={bytes_after})"
+    );
+    engine.close().unwrap();
+
+    // Confirm 0 raw-byte occurrences of GDPR canary remain in .sqlite (PRAGMA secure_delete = ON).
+    let raw_bytes = fs::read(&db_path).unwrap();
+    assert!(
+        !raw_bytes.windows(canary.len()).any(|w| w == canary.as_bytes()),
+        "GDPR canary must be completely zeroed from raw .sqlite bytes after 50k erasure + compact"
+    );
+}
+
+#[test]
+fn slice50_probe_6a_hot_backup_concurrent_writes_vectors_erasure_and_verify() {
+    use fathomdb_embedder_api::{Embedder, EmbedderError, EmbedderIdentity};
+
+    struct DeterministicOfflineEmbedder;
+    impl Embedder for DeterministicOfflineEmbedder {
+        fn identity(&self) -> EmbedderIdentity {
+            EmbedderIdentity::new("bge-small-en-v1.5-offline-test", "rev-probe6a", 384)
+        }
+        fn embed(&self, text: &str) -> Result<Vec<f32>, EmbedderError> {
+            let mut v = vec![0.0_f32; 384];
+            for (i, b) in text.bytes().enumerate() {
+                v[i % 384] += (b as f32 + 1.0) * 0.01;
+            }
+            let norm = v.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-6);
+            for x in &mut v {
+                *x /= norm;
+            }
+            Ok(v)
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("probe6a-vec.sqlite");
+    let engine = Arc::new(
+        Engine::open_with_test_choice_and_config_for_test(
+            &db_path,
+            fathomdb_engine::TestEmbedderChoice::Caller(Arc::new(DeterministicOfflineEmbedder)),
+            fathomdb_engine::EngineConfig::default(),
+        )
+        .unwrap()
+        .engine,
+    );
+    engine.configure_vector_kind_for_test("note").unwrap();
+
+    let seed_batch: Vec<PreparedWrite> = (0..64)
+        .map(|i| {
+            node_write(
+                &format!("vec-seed-{i}"),
+                &format!("probe 6a deterministic vector seed document {i}"),
+                "src-vec-seed",
+            )
+        })
+        .collect();
+    engine.write(&seed_batch).unwrap();
+    engine.drain(30_000).unwrap();
+
+    // Real-data precondition: vector_default must have > 0 indexed rows before hot backup.
+    {
+        #[cfg(feature = "operator")]
+        fathomdb_engine::register_sqlite_vec_extension();
+        let conn = rusqlite::Connection::open_with_flags(
+            &db_path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        #[cfg(feature = "operator")]
+        let vec_rows: i64 =
+            conn.query_row("SELECT count(*) FROM vector_default", [], |r| r.get(0)).unwrap();
+        #[cfg(not(feature = "operator"))]
+        let vec_rows: i64 =
+            conn.query_row("SELECT count(*) FROM vector_default_rowids", [], |r| r.get(0)).unwrap();
+        assert!(vec_rows >= 64, "precondition: expected >= 64 vector_default rows, got {vec_rows}");
+    }
+
+    // Spawn concurrent writer performing active writes, projection drains, and erase_source.
+    let stop = Arc::new(AtomicBool::new(false));
+    let w_engine = Arc::clone(&engine);
+    let w_stop = Arc::clone(&stop);
+    let writer = thread::spawn(move || {
+        let mut idx = 0u64;
+        while !w_stop.load(Ordering::Relaxed) || idx < 6 {
+            w_engine
+                .write(&[node_write(
+                    &format!("vec-conc-{idx}"),
+                    &format!("concurrent vector write {idx}"),
+                    "src-vec-conc",
+                )])
+                .expect("concurrent vector write during hot backup");
+            if idx == 2 {
+                w_engine.drain(5_000).expect("concurrent drain during hot backup");
+                w_engine
+                    .erase_source("src-vec-conc")
+                    .expect("concurrent erase_source during hot backup");
+            }
+            idx += 1;
+        }
+        idx
+    });
+
+    let snapshot_path = dir.path().join("probe6a-snapshot.sqlite");
+    let report = engine.backup(&snapshot_path).expect("hot backup under concurrent vector load");
+
+    stop.store(true, Ordering::Relaxed);
+    assert!(writer.join().unwrap() >= 6);
+    engine.drain(30_000).unwrap();
+
+    assert!(report.bytes > 0);
+    assert_eq!(report.schema_version, fathomdb_schema::SCHEMA_VERSION);
+    let sha_sidecar = PathBuf::from(format!("{}.sha256", snapshot_path.display()));
+    assert!(sha_sidecar.is_file(), "backup must emit .sha256 sidecar");
+    let sha_text = fs::read_to_string(&sha_sidecar).unwrap();
+    assert!(sha_text.starts_with(&report.sha256), ".sha256 sidecar must match report.sha256");
+
+    #[cfg(feature = "operator")]
+    {
+        let verified = fathomdb_engine::verify_export_file(&snapshot_path)
+            .expect("verify_export_file must pass on Probe 6A hot backup snapshot");
+        assert_eq!(verified.sha256, report.sha256);
+    }
+
+    // Open restored snapshot and verify full integrity + unbounded data-plane-integrity.
+    let restore_dir = tempfile::tempdir().unwrap();
+    let restored_db = restore_dir.path().join("restored-6a.sqlite");
+    fs::copy(&snapshot_path, &restored_db).unwrap();
+    let restored = Engine::open(&restored_db).unwrap().engine;
+    let integrity =
+        restored.check_integrity(fathomdb_engine::CheckIntegrityOpts { full: true }).unwrap();
+    assert!(
+        matches!(integrity.physical, fathomdb_engine::Section::Clean)
+            && matches!(integrity.logical, fathomdb_engine::Section::Clean)
+            && matches!(integrity.semantic, fathomdb_engine::Section::Clean),
+        "restored Probe 6A snapshot must pass check_integrity(--full): {integrity:?}"
+    );
+    restored.close().unwrap();
+
+    let dpi = fathomdb_engine::inspect_data_plane_integrity(
+        &restored_db,
+        fathomdb_engine::DataPlaneIntegrityRequestV1::all(10_000, 100)
+            .unwrap()
+            .with_unbounded(true),
+    )
+    .expect("unbounded data-plane-integrity on restored Probe 6A snapshot");
+    assert!(dpi.findings.is_empty(), "Probe 6A snapshot had DPI findings: {dpi:?}");
+    engine.close().unwrap();
+}

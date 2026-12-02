@@ -353,6 +353,17 @@ if [ "$host_machine" = "Linux x86_64" ] && node -e 'process.exit(process.report.
   fi
 fi
 
+CLI_WHEEL_SH="$SMOKE_DIR/smoke-cli-wheel-migrate.sh"
+CLI_WHEEL_PS1="$SMOKE_DIR/smoke-cli-wheel-migrate.ps1"
+[ -x "$CLI_WHEEL_SH" ] && pass "smoke-cli-wheel-migrate.sh: executable" || fail "smoke-cli-wheel-migrate.sh: not executable"
+assert_contains "smoke-cli-wheel-migrate.sh: set -euo pipefail" "$CLI_WHEEL_SH" 'set -euo pipefail'
+assert_contains "smoke-cli-wheel-migrate.sh: mktemp -d" "$CLI_WHEEL_SH" 'mktemp -d'
+assert_contains "smoke-cli-wheel-migrate.sh: smoke_complete sentinel" "$CLI_WHEEL_SH" 'smoke_complete=1'
+assert_contains "smoke-cli-wheel-migrate.sh: offline wheel install" "$CLI_WHEEL_SH" '--no-deps --no-index'
+assert_contains "smoke-cli-wheel-migrate.sh: unset PYTHONPATH" "$CLI_WHEEL_SH" 'unset PYTHONPATH'
+assert_contains "smoke-cli-wheel-migrate.ps1: offline wheel install" "$CLI_WHEEL_PS1" '--no-deps --no-index'
+assert_contains "smoke-cli-wheel-migrate.ps1: LASTEXITCODE guard" "$CLI_WHEEL_PS1" 'if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }'
+
 if [ "$FAILED" -gt 0 ]; then
   printf '\n%d test(s) failed\n' "$FAILED" >&2
   exit 1

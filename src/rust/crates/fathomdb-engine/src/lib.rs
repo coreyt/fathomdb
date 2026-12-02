@@ -64,6 +64,8 @@ mod data_plane_integrity;
 mod data_plane_integrity_cursor;
 mod day2_ops;
 #[cfg(feature = "operator")]
+pub use connection_runtime::register_sqlite_vec_extension;
+#[cfg(feature = "operator")]
 pub use day2_ops::{compact_offline, verify_export_file, VerifyExportError, VerifyExportReport};
 pub use day2_ops::{BackupReport, CompactReport};
 mod dependency;
@@ -510,13 +512,14 @@ pub(crate) use write_validation::{
     prior_node_cursors_by_logical_id, validate_batch, validate_write, WritePlan,
 };
 
+#[cfg(not(feature = "operator"))]
+use connection_runtime::register_sqlite_vec_extension;
 #[cfg(test)]
 use connection_runtime::ProfileReleaseObserver;
 use connection_runtime::{
     apply_perf_experiment_reader_pragmas, apply_perf_experiment_writer_pragmas,
     configure_reader_lookaside, install_profile_callback, open_managed_connection,
-    open_runtime_connection, register_sqlite_vec_extension, uninstall_profile_callback,
-    ProfileContext, ProfileContexts,
+    open_runtime_connection, uninstall_profile_callback, ProfileContext, ProfileContexts,
 };
 
 #[cfg(any(test, feature = "operator"))]

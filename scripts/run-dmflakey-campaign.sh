@@ -36,6 +36,8 @@ ALL_CASES=(
   "full_reopen_replay_double_cut"
   "full_erasure_lock_fault"
   "full_error_writes_eio"
+  "full_migrate_v39_poweroff"
+  "full_migrate_v37_drop_writes"
 )
 
 usage() {
@@ -180,7 +182,7 @@ select_cases() {
 run_self_test() {
   require_host_tools
   select_cases
-  [ "${#SELECTED_CASES[@]}" -eq 11 ] || die "self-test expected 11 campaign cases, got ${#SELECTED_CASES[@]}"
+  [ "${#SELECTED_CASES[@]}" -eq 13 ] || die "self-test expected 13 campaign cases, got ${#SELECTED_CASES[@]}"
   python3 -c '
 import json
 cap = json.dumps({"execute": "qmp_capabilities"})
@@ -406,8 +408,13 @@ prepare_guest_template() {
   local base_img="$VM_DIR/noble-server-cloudimg-amd64.img"
   local prepared_root="$VM_DIR/root-prepared.qcow2"
   local stamp="$VM_DIR/root-prepared.sha256"
+  local fixture_v37="$REPO_ROOT/dev/fixtures/golden-0.8.30-schema37.sqlite"
+  local fixture_v39="$REPO_ROOT/dev/fixtures/golden-0.8.32-schema39.sqlite"
+  [ -f "$fixture_v37" ] || die "missing golden fixture: $fixture_v37"
+  [ -f "$fixture_v39" ] || die "missing golden fixture: $fixture_v39"
+
   local raw_sums hash_line bin_hash
-  raw_sums="$(sha256sum "$HARNESS_BIN" "$CLI_BIN")" || die "sha256sum failed for campaign binaries"
+  raw_sums="$(sha256sum "$HARNESS_BIN" "$CLI_BIN" "$fixture_v37" "$fixture_v39")" || die "sha256sum failed for campaign binaries/fixtures"
   hash_line="$(sha256sum <<<"$raw_sums")" || die "sha256sum digest failed for campaign binaries"
   read -r bin_hash _ <<<"$hash_line"
 
@@ -431,12 +438,17 @@ prepare_guest_template() {
 
   guest_scp_to "$HARNESS_BIN" "/tmp/fathomdb-dmflakey-harness"
   guest_scp_to "$CLI_BIN" "/tmp/fathomdb"
+  guest_scp_to "$fixture_v37" "/tmp/golden-0.8.30-schema37.sqlite"
+  guest_scp_to "$fixture_v39" "/tmp/golden-0.8.32-schema39.sqlite"
 
   guest_ssh 'bash -s' <<'REMOTE'
 set -euo pipefail
 sudo install -m 0755 /tmp/fathomdb-dmflakey-harness /usr/local/bin/fathomdb-dmflakey-harness
 sudo install -m 0755 /tmp/fathomdb /usr/local/bin/fathomdb
-rm -f /tmp/fathomdb-dmflakey-harness /tmp/fathomdb
+sudo mkdir -p /usr/local/share/fathomdb-dmflakey
+sudo install -m 0644 /tmp/golden-0.8.30-schema37.sqlite /usr/local/share/fathomdb-dmflakey/golden-0.8.30-schema37.sqlite
+sudo install -m 0644 /tmp/golden-0.8.32-schema39.sqlite /usr/local/share/fathomdb-dmflakey/golden-0.8.32-schema39.sqlite
+rm -f /tmp/fathomdb-dmflakey-harness /tmp/fathomdb /tmp/golden-0.8.30-schema37.sqlite /tmp/golden-0.8.32-schema39.sqlite
 /usr/local/bin/fathomdb-dmflakey-harness --help >/dev/null
 /usr/local/bin/fathomdb --version >/dev/null
 
@@ -563,6 +575,9 @@ verify_after_reboot() {
   if [ "$allow_drop_rollback" = "1" ]; then
     extra_flags="$extra_flags --allow-drop-writes-rollback"
   fi
+  if [ "$scenario" = "migrate_cut" ]; then
+    extra_flags="$extra_flags --backup-dir /mnt/flakey/backups"
+  fi
 
   local guest_out
   guest_out="$(guest_ssh "bash -s -- '$sync_mode' '$scenario' '$extra_flags'" <<'REMOTE'
@@ -595,7 +610,11 @@ printf '%s\n' "$verify_out"
 check_out="$(/usr/local/bin/fathomdb doctor check-integrity --full --json /mnt/flakey/fathom.db)"
 printf 'DOCTOR_CHECK_INTEGRITY %s\n' "$check_out"
 
-dpi_out="$(/usr/local/bin/fathomdb doctor data-plane-integrity --json /mnt/flakey/fathom.db)"
+if [ "$scenario" = "migrate_cut" ]; then
+  dpi_out="$(/usr/local/bin/fathomdb doctor data-plane-integrity --unbounded --json /mnt/flakey/fathom.db)"
+else
+  dpi_out="$(/usr/local/bin/fathomdb doctor data-plane-integrity --json /mnt/flakey/fathom.db)"
+fi
 printf 'DOCTOR_DATA_PLANE %s\n' "$dpi_out"
 
 printf 'FSCK_RC %s\n' "$fsck_rc"
@@ -812,6 +831,63 @@ run_reopen_replay_case() {
   verify_after_reboot "$case_id" "$sync_mode" "reopen_replay" "$data_disk" "$oracle2" "$oracle1" "$allow_drop_rollback" "$run_dir"
 }
 
+run_migrate_cut_case() {
+  local case_id="$1"
+  local guest_fixture="$2"
+  local fault_mode="$3"
+  local allow_drop_rollback="$4"
+
+  log "START $case_id (sync_mode=full scenario=migrate_cut fixture=$guest_fixture fault_mode=$fault_mode)"
+  local run_dir="$VM_DIR/work/$case_id"
+  rm -rf "$run_dir"
+  mkdir -p "$run_dir"
+  ACTIVE_RUN_DIR="$run_dir"
+
+  local data_disk="$run_dir/data.raw"
+  local fault_root="$run_dir/fault-root.qcow2"
+  local oracle_log="$run_dir/oracle.log"
+  local qmp_sock="$run_dir/fault-qmp.sock"
+
+  create_fresh_data_disk "$data_disk"
+  create_ephemeral_root "$fault_root"
+  start_vm "$fault_root" "$data_disk" "$oracle_log" "$qmp_sock" "$run_dir/fault-console.log"
+  wait_for_ssh 120
+  guest_setup_flakey_mount "format"
+
+  local extra_run_flags=""
+  if [ "$fault_mode" = "drop_writes" ]; then
+    extra_run_flags="--wait-signal-file /tmp/flakey-signal --step-delay-ms 0"
+  else
+    extra_run_flags="--step-delay-ms 0 --hold-after-ms 0"
+  fi
+
+  guest_ssh "nohup /usr/local/bin/fathomdb-dmflakey-harness run \
+    --db /mnt/flakey/fathom.db \
+    --sync-mode full \
+    --scenario migrate_cut \
+    --source-fixture '$guest_fixture' \
+    --backup-dir /mnt/flakey/backups \
+    --oracle-device /dev/virtio-ports/oracle.0 \
+    $extra_run_flags >/tmp/harness.out 2>/tmp/harness.err </dev/null &"
+
+  wait_for_oracle_marker "$oracle_log" "READY_FOR_CUT migrate_start" 90 || die "$case_id: timed out waiting for READY_FOR_CUT migrate_start in $oracle_log"
+
+  if [ "$fault_mode" = "drop_writes" ]; then
+    guest_switch_flakey_mode "drop_writes"
+    guest_ssh "touch /tmp/flakey-signal"
+    wait_for_oracle_marker "$oracle_log" "SCENARIO_COMPLETE" 10 || true
+    sleep 0.15
+  else
+    # Hard power-off immediately after migrate_start begins.
+    sleep 0.05
+  fi
+
+  log "CUT_POWER $case_id via QMP quit"
+  qmp_hard_poweroff "$qmp_sock"
+
+  verify_after_reboot "$case_id" "full" "migrate_cut" "$data_disk" "$oracle_log" "" "$allow_drop_rollback" "$run_dir"
+}
+
 run_case() {
   local case_id="$1"
   case "$case_id" in
@@ -847,6 +923,12 @@ run_case() {
       ;;
     full_error_writes_eio)
       run_single_cut_case "$case_id" "full" "error_writes_full" "error_writes" "0"
+      ;;
+    full_migrate_v39_poweroff)
+      run_migrate_cut_case "$case_id" "/usr/local/share/fathomdb-dmflakey/golden-0.8.32-schema39.sqlite" "poweroff" "0"
+      ;;
+    full_migrate_v37_drop_writes)
+      run_migrate_cut_case "$case_id" "/usr/local/share/fathomdb-dmflakey/golden-0.8.30-schema37.sqlite" "drop_writes" "1"
       ;;
     *)
       die "unhandled case_id: $case_id"

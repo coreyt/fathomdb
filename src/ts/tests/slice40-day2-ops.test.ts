@@ -11,7 +11,7 @@ import { Engine, read, type BackupReport, type CompactReport } from "../src/inde
 import { freshDbPath } from "./helpers.js";
 
 test("Engine.backup creates verified hot snapshot and sha256 sidecar", async () => {
-  const dbPath = freshDbPath("slice40-backup");
+  const dbPath = freshDbPath();
   const outPath = join(dirname(dbPath), "snapshot.sqlite");
 
   const engine = await Engine.open(dbPath);
@@ -54,7 +54,7 @@ test("Engine.backup creates verified hot snapshot and sha256 sidecar", async () 
 });
 
 test("Engine.backup refuses existing target, .part, symlink, NUL byte, and closed engine", async () => {
-  const dbPath = freshDbPath("slice40-backup-neg");
+  const dbPath = freshDbPath();
   const dir = dirname(dbPath);
   const engine = await Engine.open(dbPath);
   try {
@@ -93,7 +93,7 @@ test("Engine.backup refuses existing target, .part, symlink, NUL byte, and close
 });
 
 test("Engine.compact reclaims freelist pages incrementally and validates maxPages", async () => {
-  const dbPath = freshDbPath("slice40-compact");
+  const dbPath = freshDbPath();
   const engine = await Engine.open(dbPath);
   try {
     await engine.write(

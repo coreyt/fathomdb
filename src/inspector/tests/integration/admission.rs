@@ -291,3 +291,129 @@ fn slice40_probe_6a_hot_backup_snapshot_passes_inspector_preflight() {
         "restored hot backup snapshot must pass fathomdb-inspector admission::preflight"
     );
 }
+
+#[test]
+fn slice50_probe_6a_hot_backup_with_vectors_and_concurrent_erasure_passes_inspector_preflight() {
+    use fathomdb_embedder_api::{Embedder, EmbedderError, EmbedderIdentity};
+    use fathomdb_engine::{
+        configure_runtime, Engine, EngineConfig, InitialState, PreparedWrite, RuntimeSqliteMode,
+        SourceId, TestEmbedderChoice,
+    };
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    use std::thread;
+    use tempfile::tempdir;
+
+    struct DeterministicBge6a;
+    impl Embedder for DeterministicBge6a {
+        fn identity(&self) -> EmbedderIdentity {
+            EmbedderIdentity::new(
+                env!("INSPECTOR_DEFAULT_NAME"),
+                env!("INSPECTOR_DEFAULT_REVISION"),
+                env!("INSPECTOR_DEFAULT_DIMENSION").parse().unwrap(),
+            )
+        }
+        fn embed(&self, text: &str) -> Result<Vec<f32>, EmbedderError> {
+            let mut v = vec![0.0_f32; 384];
+            for (i, b) in text.bytes().enumerate() {
+                v[i % 384] += (b as f32 + 1.0) * 0.01;
+            }
+            let norm = v.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-6);
+            for x in &mut v {
+                *x /= norm;
+            }
+            Ok(v)
+        }
+    }
+
+    configure_runtime(RuntimeSqliteMode::Diagnostics).unwrap();
+    let dir = tempdir().unwrap();
+    let live_db = dir.path().join("live-vec-6a.sqlite");
+    let snapshot = dir.path().join("snapshot-vec-6a.sqlite");
+    {
+        let engine = Arc::new(
+            Engine::open_with_test_choice_and_config_for_test(
+                &live_db,
+                TestEmbedderChoice::Caller(Arc::new(DeterministicBge6a)),
+                EngineConfig::default(),
+            )
+            .unwrap()
+            .engine,
+        );
+        engine.configure_vector_kind_for_test("note").unwrap();
+        let batch: Vec<PreparedWrite> = (0..16)
+            .map(|i| PreparedWrite::Node {
+                kind: "note".into(),
+                body: format!("probe 6a inspector vector doc {i}"),
+                source_id: SourceId::new("src-6a-vec").unwrap(),
+                logical_id: Some(format!("p6a-vec-{i}")),
+                state: InitialState::Active,
+                reason: None,
+                valid_from: None,
+                valid_until: None,
+                properties: None,
+            })
+            .collect();
+        engine.write(&batch).unwrap();
+        engine.drain(30_000).unwrap();
+
+        // Real-data precondition: verify vector_default has >= 16 indexed rows before backup.
+        {
+            fathomdb_engine::register_sqlite_vec_extension();
+            let conn = rusqlite::Connection::open_with_flags(
+                &live_db,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            )
+            .unwrap();
+            let vec_count: i64 =
+                conn.query_row("SELECT count(*) FROM vector_default", [], |r| r.get(0)).unwrap();
+            assert!(
+                vec_count >= 16,
+                "precondition: expected >= 16 vector_default rows, got {vec_count}"
+            );
+        }
+
+        let stop = Arc::new(AtomicBool::new(false));
+        let w_engine = Arc::clone(&engine);
+        let w_stop = Arc::clone(&stop);
+        let writer = thread::spawn(move || {
+            let mut idx = 0u64;
+            while !w_stop.load(Ordering::Relaxed) || idx < 3 {
+                w_engine
+                    .write(&[PreparedWrite::Node {
+                        kind: "note".into(),
+                        body: format!("concurrent 6a vec {idx}"),
+                        source_id: SourceId::new("src-6a-conc").unwrap(),
+                        logical_id: Some(format!("p6a-conc-{idx}")),
+                        state: InitialState::Active,
+                        reason: None,
+                        valid_from: None,
+                        valid_until: None,
+                        properties: None,
+                    }])
+                    .unwrap();
+                if idx == 1 {
+                    let _ = w_engine.erase_source("src-6a-conc");
+                }
+                idx += 1;
+            }
+        });
+
+        let report = engine.backup(&snapshot).unwrap();
+        stop.store(true, Ordering::Relaxed);
+        writer.join().unwrap();
+        engine.drain(30_000).unwrap();
+        assert_eq!(report.schema_version, fathomdb_schema::SCHEMA_VERSION);
+        engine.close().unwrap();
+    }
+
+    let restore_dir = tempdir().unwrap();
+    let restored = restore_dir.path().join("restored-vec-6a.sqlite");
+    fs::copy(&snapshot, &restored).unwrap();
+    fs::write(format!("{}.lock", restored.display()), b"").unwrap();
+    assert_eq!(
+        preflight(&restored).unwrap().path,
+        restored.canonicalize().unwrap(),
+        "vector-populated hot backup snapshot must pass fathomdb-inspector admission::preflight"
+    );
+}

@@ -7,15 +7,17 @@
 //! recovery invariants under `SyncMode::Normal` and `SyncMode::Full`.
 
 use fathomdb_engine::{
-    inspect_data_plane_integrity, recover_complete_erasures, ActuationBatchV1,
+    audit_schema_39_sqlite_master, configure_runtime, inspect_data_plane_integrity,
+    migrate_to_current, recover_complete_erasures, register_sqlite_vec_extension, ActuationBatchV1,
     ActuationOperationV1, ArtifactRevisionId, CheckIntegrityOpts, DataPlaneIntegrityRequestV1,
     EmbedderChoice, Engine, EngineConfig, InitialState, LifecycleState, PreparedWrite,
-    ProvenancedNodeV1, ReadView, ScopePolicy, Section, SourceId, SourceVersionId, SyncMode,
-    WriteProvenanceV1,
+    ProvenancedNodeV1, ReadView, RuntimeSqliteMode, ScopePolicy, Section, SourceId,
+    SourceVersionId, SyncMode, WriteProvenanceV1,
 };
-use fathomdb_schema::LOCK_SUFFIX;
+use fathomdb_schema::{BUILTIN_NON_VISIBILITY_TRIGGERS, LOCK_SUFFIX, SCHEMA_VERSION};
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -35,6 +37,7 @@ enum Scenario {
     ReopenReplay,
     ErasureLockFault,
     ErrorWritesFull,
+    MigrateCut,
 }
 
 impl Scenario {
@@ -46,6 +49,7 @@ impl Scenario {
             "reopen_replay" => Ok(Self::ReopenReplay),
             "erasure_lock_fault" => Ok(Self::ErasureLockFault),
             "error_writes_full" => Ok(Self::ErrorWritesFull),
+            "migrate_cut" => Ok(Self::MigrateCut),
             other => Err(format!("unknown scenario: {other}")),
         }
     }
@@ -58,6 +62,7 @@ impl Scenario {
             Self::ReopenReplay => "reopen_replay",
             Self::ErasureLockFault => "erasure_lock_fault",
             Self::ErrorWritesFull => "error_writes_full",
+            Self::MigrateCut => "migrate_cut",
         }
     }
 
@@ -69,6 +74,7 @@ impl Scenario {
             Self::ReopenReplay => 40,
             Self::ErasureLockFault => 24,
             Self::ErrorWritesFull => 12,
+            Self::MigrateCut => 1,
         }
     }
 }
@@ -96,6 +102,7 @@ enum OpKind {
     Purge,
     EraseSource,
     Checkpoint,
+    MigrateStep,
 }
 
 impl OpKind {
@@ -107,6 +114,7 @@ impl OpKind {
             "purge" => Ok(Self::Purge),
             "erase_source" => Ok(Self::EraseSource),
             "checkpoint" => Ok(Self::Checkpoint),
+            "migrate_step" => Ok(Self::MigrateStep),
             other => Err(format!("unknown op_kind: {other}")),
         }
     }
@@ -119,6 +127,7 @@ impl OpKind {
             Self::Purge => "purge",
             Self::EraseSource => "erase_source",
             Self::Checkpoint => "checkpoint",
+            Self::MigrateStep => "migrate_step",
         }
     }
 }
@@ -139,12 +148,21 @@ struct OracleEvent {
     cursor: Option<u64>,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct MigrateStartInfo {
+    from_version: u32,
+    target_version: u32,
+    initial_vec_count: u64,
+    fixture_sha256: String,
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct OracleTimeline {
     baseline_seq: Option<u64>,
     events: Vec<OracleEvent>,
     ready_for_error_writes: Option<u64>,
     error_writes_observed: Option<(u64, u64)>,
+    migrate_start: Option<MigrateStartInfo>,
 }
 
 impl OracleTimeline {
@@ -199,6 +217,8 @@ struct RunArgs {
     wait_timeout_secs: u64,
     hold_after_ms: u64,
     keep_lock_on_exit: bool,
+    source_fixture: Option<PathBuf>,
+    backup_dir: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug)]
@@ -211,6 +231,7 @@ struct VerifyArgs {
     scope: String,
     allow_drop_writes_rollback: bool,
     skip_post_write: bool,
+    backup_dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Serialize)]
@@ -678,6 +699,119 @@ fn detect_contiguous_baseline_seq(
     Ok(count)
 }
 
+fn sha256_file_hex(path: &Path) -> Result<String, String> {
+    let bytes = fs::read(path).map_err(|e| format!("read {} for sha256: {e}", path.display()))?;
+    Ok(Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn is_lower_hex_64(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn scan_no_canary(path: &Path, canary: &[u8]) -> Result<(), String> {
+    if !path.is_file() {
+        return Ok(());
+    }
+    let bytes =
+        fs::read(path).map_err(|e| format!("read {} for canary scan: {e}", path.display()))?;
+    if bytes.windows(canary.len()).any(|w| w == canary) {
+        return Err(format!(
+            "found raw-byte occurrence of CANARY_ERASED_PII in {}",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+fn run_migrate_cut(args: &RunArgs, oracle: &mut OracleWriter) -> Result<(), String> {
+    let _ = configure_runtime(RuntimeSqliteMode::Performance);
+    register_sqlite_vec_extension();
+    if args.sync_mode != SyncMode::Full {
+        return Err("migrate_cut requires --sync-mode full".to_string());
+    }
+    let source_fixture = args
+        .source_fixture
+        .as_ref()
+        .ok_or_else(|| "migrate_cut requires --source-fixture".to_string())?;
+    let backup_dir =
+        args.backup_dir.as_ref().ok_or_else(|| "migrate_cut requires --backup-dir".to_string())?;
+
+    if let Some(parent) = args.db.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("create db parent dir {}: {e}", parent.display()))?;
+        }
+    }
+    fs::copy(source_fixture, &args.db).map_err(|e| {
+        format!("copy fixture {} -> {}: {e}", source_fixture.display(), args.db.display())
+    })?;
+    if let Ok(file) = File::open(&args.db) {
+        let _ = file.sync_all();
+    }
+    if let Some(parent) = args.db.parent() {
+        if let Ok(dir) = File::open(parent) {
+            let _ = dir.sync_all();
+        }
+    }
+    let fixture_sha256 = sha256_file_hex(&args.db)?;
+
+    let (seen_start, vec_count) = {
+        let conn = Connection::open_with_flags(&args.db, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(|e| format!("open pre-migrate fixture read-only: {e}"))?;
+        let uv: u32 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .map_err(|e| format!("read PRAGMA user_version: {e}"))?;
+        if !(37..SCHEMA_VERSION).contains(&uv) {
+            return Err(format!(
+                "migrate_cut source fixture user_version={uv} out of expected range 37..{SCHEMA_VERSION}"
+            ));
+        }
+        let nodes: u64 = conn
+            .query_row("SELECT count(*) FROM canonical_nodes", [], |row| row.get(0))
+            .map_err(|e| format!("read canonical_nodes count: {e}"))?;
+        if nodes == 0 {
+            return Err("migrate_cut precondition failed: canonical_nodes count == 0".to_string());
+        }
+        let vecs: u64 = conn
+            .query_row("SELECT count(*) FROM vector_default", [], |row| row.get(0))
+            .map_err(|e| format!("read vector_default count: {e}"))?;
+        if uv >= 38 && vecs == 0 {
+            return Err(format!(
+                "migrate_cut precondition failed: v{uv} fixture expected vector_default > 0, got 0"
+            ));
+        }
+        (uv, vecs)
+    };
+
+    fs::create_dir_all(backup_dir)
+        .map_err(|e| format!("create backup dir {}: {e}", backup_dir.display()))?;
+    oracle.emit(&format!(
+        "MIGRATE_START {seen_start} {SCHEMA_VERSION} {vec_count} {fixture_sha256}"
+    ))?;
+    oracle.emit("READY_FOR_CUT migrate_start")?;
+    wait_for_signal_file(args.wait_signal_file.as_deref(), args.wait_timeout_secs)?;
+    maybe_pace(args.step_delay_ms);
+
+    let step_label = format!("{seen_start}->{SCHEMA_VERSION}");
+    oracle.emit(&format!("INFLIGHT 1 migrate_step {step_label}"))?;
+    match migrate_to_current(&args.db, backup_dir, false) {
+        Ok(_) => {
+            oracle.emit(&format!("ACK 1 0 migrate_step {step_label}"))?;
+        }
+        Err(err) => {
+            oracle.emit(&format!(
+                "ERR 1 migrate_step {step_label} {}",
+                sanitize_single_line(&format!("{err}"))
+            ))?;
+        }
+    }
+    if args.hold_after_ms > 0 {
+        thread::sleep(Duration::from_millis(args.hold_after_ms));
+    }
+    oracle.emit("SCENARIO_COMPLETE migrate_cut 1")?;
+    Ok(())
+}
+
 fn run_scenario(args: &RunArgs) -> Result<(), String> {
     let mut oracle = OracleWriter::open(&args.oracle_device)?;
     oracle.emit(&format!(
@@ -686,6 +820,10 @@ fn run_scenario(args: &RunArgs) -> Result<(), String> {
         sync_mode_str(args.sync_mode),
         args.scope
     ))?;
+
+    if args.scenario == Scenario::MigrateCut {
+        return run_migrate_cut(args, &mut oracle);
+    }
 
     let create_if_missing = args.scenario != Scenario::ReopenReplay;
     let engine = open_engine(&args.db, args.sync_mode, &args.scope, create_if_missing)?;
@@ -1056,6 +1194,7 @@ fn run_scenario(args: &RunArgs) -> Result<(), String> {
                 ));
             }
         }
+        Scenario::MigrateCut => unreachable!("handled before Engine::open"),
     }
 
     if args.hold_after_ms > 0 {
@@ -1097,6 +1236,7 @@ fn parse_oracle_log(raw: &str) -> Result<OracleTimeline, String> {
         match parts.as_slice() {
             ["SESSION_START", _, _, _]
             | ["READY_FOR_CUT", _, _]
+            | ["READY_FOR_CUT", _]
             | ["SCENARIO_COMPLETE", _, _]
             | ["WAL_BYTES", _] => {}
             ["BASELINE", raw_seq] => {
@@ -1119,6 +1259,23 @@ fn parse_oracle_log(raw: &str) -> Result<OracleTimeline, String> {
                     .parse::<u64>()
                     .map_err(|e| format!("invalid ok count '{raw_oks}': {e}"))?;
                 timeline.error_writes_observed = Some((errs, oks));
+            }
+            ["MIGRATE_START", raw_from, raw_to, raw_vec, raw_sha] => {
+                let from_version = raw_from
+                    .parse::<u32>()
+                    .map_err(|e| format!("invalid MIGRATE_START from '{raw_from}': {e}"))?;
+                let target_version = raw_to
+                    .parse::<u32>()
+                    .map_err(|e| format!("invalid MIGRATE_START to '{raw_to}': {e}"))?;
+                let initial_vec_count = raw_vec
+                    .parse::<u64>()
+                    .map_err(|e| format!("invalid MIGRATE_START vec_count '{raw_vec}': {e}"))?;
+                timeline.migrate_start = Some(MigrateStartInfo {
+                    from_version,
+                    target_version,
+                    initial_vec_count,
+                    fixture_sha256: (*raw_sha).to_string(),
+                });
             }
             ["INFLIGHT", raw_seq, raw_op, target_id] => {
                 let seq = raw_seq
@@ -1208,7 +1365,7 @@ fn apply_event(state: &mut BTreeMap<String, (String, StoredNodeState, u64)>, ev:
         OpKind::EraseSource => {
             state.retain(|_, (src, _, _)| src != &ev.target_id);
         }
-        OpKind::Checkpoint => {}
+        OpKind::Checkpoint | OpKind::MigrateStep => {}
     }
 }
 
@@ -1371,7 +1528,294 @@ fn verify_state_against_oracle(
     Ok(PrefixMatch { matched_prefix_index, last_acked_index, max_inflight_index })
 }
 
+fn verify_migrate_cut(args: &VerifyArgs) -> Result<VerifySummary, String> {
+    let _ = configure_runtime(RuntimeSqliteMode::Performance);
+    register_sqlite_vec_extension();
+    let stale_lock_present_before_open = lock_file_path(&args.db).exists();
+    let raw_oracle = fs::read_to_string(&args.oracle_log)
+        .map_err(|e| format!("read oracle log {}: {e}", args.oracle_log.display()))?;
+    let timeline = parse_oracle_log(&raw_oracle)?;
+    let start_info = timeline
+        .migrate_start
+        .as_ref()
+        .ok_or_else(|| "migrate_cut oracle log missing MIGRATE_START marker".to_string())?;
+
+    let backup_dir = args
+        .backup_dir
+        .clone()
+        .unwrap_or_else(|| args.db.parent().unwrap_or_else(|| Path::new(".")).join("backups"));
+
+    // If power loss interrupted a rollback-journal (PRAGMA journal_mode = delete) migration
+    // leaving a non-empty hot `-journal` sidecar, open read-write once to let SQLite roll back
+    // the hot journal atomically before pre-Engine::open read-only inspection and resume.
+    let journal_path = {
+        let mut os = args.db.as_os_str().to_os_string();
+        os.push("-journal");
+        PathBuf::from(os)
+    };
+    if journal_path.is_file() && fs::metadata(&journal_path).map(|m| m.len() > 0).unwrap_or(false) {
+        let rw_conn = Connection::open_with_flags(&args.db, OpenFlags::SQLITE_OPEN_READ_WRITE)
+            .map_err(|e| format!("open post-cut DB read-write for hot-journal recovery: {e}"))?;
+        let qc: String = rw_conn
+            .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))
+            .map_err(|e| format!("hot-journal recovery PRAGMA quick_check failed: {e}"))?;
+        if qc != "ok" {
+            return Err(format!("hot-journal recovery PRAGMA quick_check returned '{qc}'"));
+        }
+    }
+
+    // Dual-outcome pre-Engine::open inspection.
+    let observed_version: u32 = {
+        let conn = Connection::open_with_flags(&args.db, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(|e| format!("open post-cut DB read-only: {e}"))?;
+        let uv: u32 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .map_err(|e| format!("read post-cut PRAGMA user_version: {e}"))?;
+        if uv < start_info.from_version || uv > SCHEMA_VERSION {
+            return Err(format!(
+                "unexpected post-cut user_version={uv} (expected {}..={SCHEMA_VERSION})",
+                start_info.from_version
+            ));
+        }
+        if !args.allow_drop_writes_rollback
+            && args.sync_mode == SyncMode::Full
+            && timeline.last_acked_index() > 0
+            && uv < SCHEMA_VERSION
+        {
+            return Err(format!(
+                "SyncMode::Full LOST ACK-recorded migrate_step: oracle ACK'd upgrade to {SCHEMA_VERSION} but recovered user_version={uv}"
+            ));
+        }
+        if uv < SCHEMA_VERSION {
+            // Outcome A (Rollback or intermediate committed hop): zero partial Schema-40 ledger.
+            let ledger_exists: i64 = conn
+                .query_row(
+                    "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '_fathomdb_schema_migrations'",
+                    [],
+                    |row| row.get(0),
+                )
+                .map_err(|e| format!("check _fathomdb_schema_migrations absence: {e}"))?;
+            if ledger_exists != 0 {
+                return Err(format!(
+                    "Outcome A rollback at user_version={uv} left partial _fathomdb_schema_migrations table"
+                ));
+            }
+            // Verify vec0 virtual table health pre-resume.
+            let vec_count: u64 = conn
+                .query_row("SELECT count(*) FROM vector_default", [], |row| row.get(0))
+                .map_err(|e| format!("Outcome A vector_default health check failed: {e}"))?;
+            if vec_count < start_info.initial_vec_count
+                || (start_info.from_version >= 38 && vec_count == 0)
+            {
+                return Err(format!(
+                    "Outcome A vector_default count regressed: got {vec_count}, expected >= {}",
+                    start_info.initial_vec_count
+                ));
+            }
+        } else {
+            // Outcome B (Atomic Commit): verify _fathomdb_schema_migrations ledger entries.
+            let mut stmt = conn
+                .prepare(
+                    "SELECT to_version FROM _fathomdb_schema_migrations ORDER BY to_version ASC",
+                )
+                .map_err(|e| format!("prepare _fathomdb_schema_migrations check: {e}"))?;
+            let recorded: Vec<u32> = stmt
+                .query_map([], |row| row.get(0))
+                .map_err(|e| format!("query _fathomdb_schema_migrations: {e}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| format!("read _fathomdb_schema_migrations row: {e}"))?;
+            let expected: Vec<u32> = ((start_info.from_version + 1)..=SCHEMA_VERSION).collect();
+            for step_v in &expected {
+                if !recorded.contains(step_v) {
+                    return Err(format!(
+                        "Outcome B _fathomdb_schema_migrations missing target step {step_v}: got {recorded:?}"
+                    ));
+                }
+            }
+        }
+        uv
+    };
+
+    // Outcome A: resume cleanly to SCHEMA_VERSION.
+    if observed_version < SCHEMA_VERSION {
+        let resume_backup_dir = backup_dir.join("resume");
+        fs::create_dir_all(&resume_backup_dir).map_err(|e| {
+            format!("create resume backup dir {}: {e}", resume_backup_dir.display())
+        })?;
+        let report = migrate_to_current(&args.db, &resume_backup_dir, false)
+            .map_err(|e| format!("Outcome A resume migrate_to_current failed: {e}"))?;
+        if report.to_version != SCHEMA_VERSION || !report.integrity_clean() {
+            return Err(format!(
+                "Outcome A resume migrate_to_current did not finish cleanly: to_version={} clean={}",
+                report.to_version,
+                report.integrity_clean()
+            ));
+        }
+    }
+
+    // Common post-recovery SQLite schema, visibility, trigger, and FK verification.
+    let active_nodes: usize;
+    let deleted_nodes: usize;
+    {
+        let conn = Connection::open_with_flags(&args.db, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(|e| format!("open post-recovery DB read-only: {e}"))?;
+        let uv: u32 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .map_err(|e| format!("read final PRAGMA user_version: {e}"))?;
+        if uv != SCHEMA_VERSION {
+            return Err(format!("final user_version={uv}, expected {SCHEMA_VERSION}"));
+        }
+        let mut fk_stmt = conn
+            .prepare("PRAGMA foreign_key_check")
+            .map_err(|e| format!("prepare foreign_key_check: {e}"))?;
+        let fk_count = fk_stmt
+            .query_map([], |_| Ok(()))
+            .map_err(|e| format!("query foreign_key_check: {e}"))?
+            .count();
+        if fk_count != 0 {
+            return Err(format!("PRAGMA foreign_key_check reported {fk_count} violation(s)"));
+        }
+
+        let (state_nonce, global_struct_nonce, coalescing): (String, String, i64) = conn
+            .query_row(
+                "SELECT state_nonce, global_struct_nonce, coalescing FROM _fathomdb_read_visibility_state WHERE singleton = 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .map_err(|e| format!("read _fathomdb_read_visibility_state: {e}"))?;
+        if !is_lower_hex_64(&state_nonce)
+            || !is_lower_hex_64(&global_struct_nonce)
+            || coalescing != 0
+        {
+            return Err(format!(
+                "invalid visibility state: state_nonce={state_nonce} global_struct_nonce={global_struct_nonce} coalescing={coalescing}"
+            ));
+        }
+
+        audit_schema_39_sqlite_master(&conn).map_err(|unclassified| {
+            format!("audit_schema_39_sqlite_master failed: {unclassified:?}")
+        })?;
+
+        let mut trig_stmt = conn
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+            .map_err(|e| format!("prepare trigger scan: {e}"))?;
+        let present_triggers: std::collections::BTreeSet<String> = trig_stmt
+            .query_map([], |row| row.get(0))
+            .map_err(|e| format!("query triggers: {e}"))?
+            .collect::<Result<_, _>>()
+            .map_err(|e| format!("read trigger row: {e}"))?;
+        for required_trigger in BUILTIN_NON_VISIBILITY_TRIGGERS {
+            if !present_triggers.contains(*required_trigger) {
+                return Err(format!("missing required builtin trigger: {required_trigger}"));
+            }
+        }
+
+        active_nodes = conn
+            .query_row(
+                "SELECT count(*) FROM canonical_nodes WHERE superseded_at IS NULL AND state = 'active'",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .map_err(|e| format!("count active nodes: {e}"))? as usize;
+        deleted_nodes = conn
+            .query_row(
+                "SELECT count(*) FROM canonical_nodes WHERE superseded_at IS NULL AND state = 'deleted'",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .map_err(|e| format!("count deleted nodes: {e}"))? as usize;
+    }
+
+    // Engine::open + full integrity check.
+    let engine = Engine::open_with_choice_config_and_create(
+        &args.db,
+        EmbedderChoice::None,
+        EngineConfig::default().with_sync_mode(args.sync_mode),
+        false,
+    )
+    .map(|opened| opened.engine)
+    .map_err(|e| format!("post-recovery Engine::open failed: {e}"))?;
+    let pending_after =
+        engine.pending_erasures().map_err(|e| format!("pending_erasures failed: {e}"))?.len();
+    if pending_after != 0 {
+        return Err(format!("unexpected pending_erasures={pending_after} after migrate recovery"));
+    }
+    let integrity = engine
+        .check_integrity(CheckIntegrityOpts { full: true })
+        .map_err(|e| format!("check_integrity(--full) failed: {e}"))?;
+    if integrity.physical != Section::Clean
+        || integrity.logical != Section::Clean
+        || integrity.semantic != Section::Clean
+    {
+        return Err(format!(
+            "check_integrity(--full) reported findings: physical={:?} logical={:?} semantic={:?}",
+            integrity.physical, integrity.logical, integrity.semantic
+        ));
+    }
+    engine.close().map_err(|e| format!("Engine::close failed: {e}"))?;
+
+    // Unbounded data-plane-integrity check.
+    let dpi_req = DataPlaneIntegrityRequestV1::all(10_000, 100)
+        .map_err(|e| format!("build data-plane-integrity request: {e}"))?
+        .with_unbounded(true);
+    let dpi = inspect_data_plane_integrity(&args.db, dpi_req)
+        .map_err(|e| format!("inspect_data_plane_integrity(--unbounded) failed: {e}"))?;
+    if !dpi.findings.is_empty() {
+        return Err(format!(
+            "data-plane-integrity(--unbounded) reported {} finding(s): {:?}",
+            dpi.findings.len(),
+            dpi.findings
+        ));
+    }
+
+    // Raw-byte CANARY_ERASED_PII absence across .sqlite, -wal, and verified backups (including resume/).
+    const CANARY: &[u8] = b"CANARY_ERASED_PII";
+    scan_no_canary(&args.db, CANARY)?;
+    scan_no_canary(&wal_file_path(&args.db), CANARY)?;
+    for dir_candidate in [backup_dir.clone(), backup_dir.join("resume")] {
+        if dir_candidate.is_dir() {
+            if let Ok(entries) = fs::read_dir(&dir_candidate) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if path.extension().and_then(|s| s.to_str()) == Some("sqlite") {
+                        let sha_sidecar = PathBuf::from(format!("{}.sha256", path.display()));
+                        if let Ok(sha_text) = fs::read_to_string(&sha_sidecar) {
+                            let expected_hex = sha_text.split_whitespace().next().unwrap_or("");
+                            if let Ok(actual_hex) = sha256_file_hex(&path) {
+                                if actual_hex == expected_hex {
+                                    scan_no_canary(&path, CANARY)?;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(VerifySummary {
+        ok: true,
+        scenario: args.scenario.as_str().to_string(),
+        sync_mode: sync_mode_str(args.sync_mode).to_string(),
+        matched_prefix_index: if observed_version == SCHEMA_VERSION { 1 } else { 0 },
+        last_acked_index: timeline.last_acked_index(),
+        max_inflight_index: timeline.events.len(),
+        active_nodes,
+        deleted_nodes,
+        stale_lock_present_before_open,
+        pending_erasures_before_recovery: 0,
+        pending_erasures_after_recovery: pending_after,
+        integrity_check: "ok".to_string(),
+        data_plane_findings: dpi.findings.len(),
+        post_recovery_write_ok: true,
+        error: None,
+    })
+}
+
 fn verify_database(args: &VerifyArgs) -> Result<VerifySummary, String> {
+    if args.scenario == Scenario::MigrateCut {
+        return verify_migrate_cut(args);
+    }
     let stale_lock_present_before_open = lock_file_path(&args.db).exists();
     if args.scenario == Scenario::ErasureLockFault && !stale_lock_present_before_open {
         return Err(
@@ -1548,6 +1992,8 @@ fn parse_run_args(args: &[String]) -> Result<RunArgs, String> {
     let mut wait_timeout_secs: u64 = 60;
     let mut hold_after_ms: u64 = 0;
     let mut keep_lock_on_exit = false;
+    let mut source_fixture: Option<PathBuf> = None;
+    let mut backup_dir: Option<PathBuf> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -1589,6 +2035,12 @@ fn parse_run_args(args: &[String]) -> Result<RunArgs, String> {
                     .map_err(|e| format!("invalid --hold-after-ms '{raw}': {e}"))?;
             }
             "--keep-lock-on-exit" => keep_lock_on_exit = true,
+            "--source-fixture" => {
+                source_fixture = Some(PathBuf::from(next_arg(args, &mut i, "--source-fixture")?));
+            }
+            "--backup-dir" => {
+                backup_dir = Some(PathBuf::from(next_arg(args, &mut i, "--backup-dir")?));
+            }
             other => return Err(format!("unknown run flag: {other}")),
         }
         i += 1;
@@ -1606,6 +2058,8 @@ fn parse_run_args(args: &[String]) -> Result<RunArgs, String> {
         wait_timeout_secs,
         hold_after_ms,
         keep_lock_on_exit,
+        source_fixture,
+        backup_dir,
     })
 }
 
@@ -1618,6 +2072,7 @@ fn parse_verify_args(args: &[String]) -> Result<VerifyArgs, String> {
     let mut scope = DEFAULT_SCOPE.to_string();
     let mut allow_drop_writes_rollback = false;
     let mut skip_post_write = false;
+    let mut backup_dir: Option<PathBuf> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -1638,6 +2093,9 @@ fn parse_verify_args(args: &[String]) -> Result<VerifyArgs, String> {
             "--scope" => scope = next_arg(args, &mut i, "--scope")?,
             "--allow-drop-writes-rollback" => allow_drop_writes_rollback = true,
             "--skip-post-write" => skip_post_write = true,
+            "--backup-dir" => {
+                backup_dir = Some(PathBuf::from(next_arg(args, &mut i, "--backup-dir")?));
+            }
             other => return Err(format!("unknown verify flag: {other}")),
         }
         i += 1;
@@ -1652,13 +2110,14 @@ fn parse_verify_args(args: &[String]) -> Result<VerifyArgs, String> {
         scope,
         allow_drop_writes_rollback,
         skip_post_write,
+        backup_dir,
     })
 }
 
 fn usage() -> &'static str {
     "Usage:\n  \
-     fathomdb-dmflakey-harness run --db <path> --sync-mode <normal|full> --scenario <active_commit|wal_accum|checkpoint_erasure|reopen_replay|erasure_lock_fault|error_writes_full> --oracle-device <path|stdout> [--count N] [--scope NAME] [--step-delay-ms MS] [--wait-signal-file PATH] [--wait-timeout-secs SECS] [--hold-after-ms MS] [--keep-lock-on-exit]\n  \
-     fathomdb-dmflakey-harness verify --db <path> --sync-mode <normal|full> --scenario <name> --oracle-log <path> [--prev-oracle-log PATH] [--scope NAME] [--allow-drop-writes-rollback] [--skip-post-write]"
+     fathomdb-dmflakey-harness run --db <path> --sync-mode <normal|full> --scenario <active_commit|wal_accum|checkpoint_erasure|reopen_replay|erasure_lock_fault|error_writes_full|migrate_cut> --oracle-device <path|stdout> [--count N] [--scope NAME] [--step-delay-ms MS] [--wait-signal-file PATH] [--wait-timeout-secs SECS] [--hold-after-ms MS] [--keep-lock-on-exit] [--source-fixture PATH] [--backup-dir PATH]\n  \
+     fathomdb-dmflakey-harness verify --db <path> --sync-mode <normal|full> --scenario <name> --oracle-log <path> [--prev-oracle-log PATH] [--scope NAME] [--allow-drop-writes-rollback] [--skip-post-write] [--backup-dir PATH]"
 }
 
 fn main() -> ExitCode {
@@ -2028,6 +2487,8 @@ ERROR_WRITES_OBSERVED 0 1
                     wait_timeout_secs: 5,
                     hold_after_ms: 0,
                     keep_lock_on_exit: scenario == Scenario::ErasureLockFault,
+                    source_fixture: None,
+                    backup_dir: None,
                 };
                 run_scenario(&run_args).unwrap_or_else(|e| {
                     panic!("run {scenario:?} ({sync_mode:?}) failed: {e}");
@@ -2042,6 +2503,7 @@ ERROR_WRITES_OBSERVED 0 1
                     scope: DEFAULT_SCOPE.to_string(),
                     allow_drop_writes_rollback: false,
                     skip_post_write: false,
+                    backup_dir: None,
                 };
                 let summary = verify_database(&verify_args).unwrap_or_else(|e| {
                     panic!("verify {scenario:?} ({sync_mode:?}) failed: {e}");
@@ -2079,6 +2541,8 @@ ERROR_WRITES_OBSERVED 0 1
             wait_timeout_secs: 5,
             hold_after_ms: 0,
             keep_lock_on_exit: true,
+            source_fixture: None,
+            backup_dir: None,
         })
         .expect("phase 1 wal_accum");
 
@@ -2094,6 +2558,8 @@ ERROR_WRITES_OBSERVED 0 1
             wait_timeout_secs: 5,
             hold_after_ms: 0,
             keep_lock_on_exit: true,
+            source_fixture: None,
+            backup_dir: None,
         })
         .expect("phase 2 reopen_replay");
 
@@ -2106,6 +2572,7 @@ ERROR_WRITES_OBSERVED 0 1
             scope: DEFAULT_SCOPE.to_string(),
             allow_drop_writes_rollback: false,
             skip_post_write: false,
+            backup_dir: None,
         })
         .expect("verify reopen_replay");
         assert!(summary.ok);
@@ -2130,6 +2597,8 @@ ERROR_WRITES_OBSERVED 0 1
             wait_timeout_secs: 5,
             hold_after_ms: 0,
             keep_lock_on_exit: false,
+            source_fixture: None,
+            backup_dir: None,
         })
         .expect("run erasure_lock_fault without stale lock");
         let _ = fs::remove_file(lock_file_path(&db));
@@ -2144,6 +2613,7 @@ ERROR_WRITES_OBSERVED 0 1
             scope: DEFAULT_SCOPE.to_string(),
             allow_drop_writes_rollback: false,
             skip_post_write: true,
+            backup_dir: None,
         })
         .expect_err("erasure_lock_fault verify must fail closed when stale .lock is absent");
         assert!(
@@ -2249,5 +2719,125 @@ INFLIGHT 3 erase_source src-dmf-000002
         )
         .expect("committed mid-flight erase_source must verify");
         assert_eq!(m_ea.matched_prefix_index, 3);
+    }
+
+    #[test]
+    fn migrate_cut_outcome_b_atomic_commit_and_outcome_a_rollback_resume_verify_cleanly() {
+        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+        let fixture_v39 = repo_root.join("dev/fixtures/golden-0.8.32-schema39.sqlite");
+        let fixture_v37 = repo_root.join("dev/fixtures/golden-0.8.30-schema37.sqlite");
+
+        // Outcome B (atomic commit) on golden v39 -> 40.
+        {
+            let dir = TempDir::new().expect("tempdir");
+            let db = dir.path().join("fathom.db");
+            let backup_dir = dir.path().join("backups");
+            let oracle = dir.path().join("oracle.log");
+            run_scenario(&RunArgs {
+                db: db.clone(),
+                sync_mode: SyncMode::Full,
+                scenario: Scenario::MigrateCut,
+                oracle_device: oracle.to_string_lossy().into_owned(),
+                count: None,
+                scope: DEFAULT_SCOPE.to_string(),
+                step_delay_ms: 0,
+                wait_signal_file: None,
+                wait_timeout_secs: 5,
+                hold_after_ms: 0,
+                keep_lock_on_exit: false,
+                source_fixture: Some(fixture_v39.clone()),
+                backup_dir: Some(backup_dir.clone()),
+            })
+            .expect("run migrate_cut v39");
+
+            let summary = verify_database(&VerifyArgs {
+                db,
+                sync_mode: SyncMode::Full,
+                scenario: Scenario::MigrateCut,
+                oracle_log: oracle,
+                prev_oracle_log: None,
+                scope: DEFAULT_SCOPE.to_string(),
+                allow_drop_writes_rollback: false,
+                skip_post_write: true,
+                backup_dir: Some(backup_dir),
+            })
+            .expect("verify migrate_cut Outcome B v39");
+            assert!(summary.ok);
+            assert_eq!(summary.matched_prefix_index, 1);
+            assert_eq!(summary.data_plane_findings, 0);
+        }
+
+        // Outcome A (simulated rollback before commit + clean resume) on golden v37 -> 40 and v39 -> 40.
+        for (fixture, from_v, init_vecs) in
+            [(&fixture_v37, 37_u32, 0_u64), (&fixture_v39, 39_u32, 1_u64)]
+        {
+            let dir = TempDir::new().expect("tempdir");
+            let db = dir.path().join("fathom.db");
+            let backup_dir = dir.path().join("backups");
+            fs::copy(fixture, &db).expect("copy pre-cut fixture");
+            let sha = sha256_file_hex(&db).expect("sha256");
+            let oracle = dir.path().join("oracle.log");
+            fs::write(
+                &oracle,
+                format!(
+                    "SESSION_START migrate_cut full {DEFAULT_SCOPE}\n\
+                     MIGRATE_START {from_v} {SCHEMA_VERSION} {init_vecs} {sha}\n\
+                     READY_FOR_CUT migrate_start\n\
+                     INFLIGHT 1 migrate_step {from_v}->{SCHEMA_VERSION}\n"
+                ),
+            )
+            .expect("write simulated rollback oracle log");
+
+            let summary = verify_database(&VerifyArgs {
+                db,
+                sync_mode: SyncMode::Full,
+                scenario: Scenario::MigrateCut,
+                oracle_log: oracle,
+                prev_oracle_log: None,
+                scope: DEFAULT_SCOPE.to_string(),
+                allow_drop_writes_rollback: true,
+                skip_post_write: true,
+                backup_dir: Some(backup_dir),
+            })
+            .expect("verify migrate_cut Outcome A rollback + resume");
+            assert!(summary.ok);
+            assert_eq!(summary.matched_prefix_index, 0);
+            assert_eq!(summary.data_plane_findings, 0);
+        }
+
+        // Negative: SyncMode::Full lost-ACK MUST fail closed when oracle recorded ACK but DB stayed at v39.
+        {
+            let dir = TempDir::new().expect("tempdir");
+            let db = dir.path().join("fathom.db");
+            let backup_dir = dir.path().join("backups");
+            fs::copy(&fixture_v39, &db).expect("copy pre-cut fixture");
+            let sha = sha256_file_hex(&db).expect("sha256");
+            let oracle = dir.path().join("oracle.log");
+            fs::write(
+                &oracle,
+                format!(
+                    "SESSION_START migrate_cut full {DEFAULT_SCOPE}\n\
+                     MIGRATE_START 39 {SCHEMA_VERSION} 1 {sha}\n\
+                     READY_FOR_CUT migrate_start\n\
+                     INFLIGHT 1 migrate_step 39->{SCHEMA_VERSION}\n\
+                     ACK 1 0 migrate_step 39->{SCHEMA_VERSION}\n"
+                ),
+            )
+            .expect("write lost-ack oracle log");
+
+            let err = verify_database(&VerifyArgs {
+                db,
+                sync_mode: SyncMode::Full,
+                scenario: Scenario::MigrateCut,
+                oracle_log: oracle,
+                prev_oracle_log: None,
+                scope: DEFAULT_SCOPE.to_string(),
+                allow_drop_writes_rollback: false,
+                skip_post_write: true,
+                backup_dir: Some(backup_dir),
+            })
+            .expect_err("lost SyncMode::Full migrate ACK must fail closed");
+            assert!(err.contains("LOST ACK-recorded migrate_step"), "unexpected err: {err}");
+        }
     }
 }

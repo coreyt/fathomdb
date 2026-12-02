@@ -22,6 +22,10 @@ configuring `ScopePolicy`.
 - [Immutable integrity inspection](integrity-inspection.md) — exact-version
   installation, quiescence, bounded invocation, and exit/reason handling for
   `doctor data-plane-integrity`.
+- [Postgres + `pgvector` exit and multi-database combine](postgres-exit-and-combine.md)
+  — streaming `logical-export/v2` exit to PostgreSQL/`pgvector` and safe
+  multi-database combine with conflict policies and erasure-resurrection
+  blocking.
 
 ## Concurrency and durability limits
 

@@ -35,6 +35,7 @@ nav:
   - Operations:
       - Overview: operations/index.md
       - Immutable Integrity Inspection: operations/integrity-inspection.md
+      - Postgres Exit & Multi-DB Combine: operations/postgres-exit-and-combine.md
       - Tegra Pages Publication: operations/tegra-pages-publication.md
       - Erasure: operations/erasure.md
   - Guides:
