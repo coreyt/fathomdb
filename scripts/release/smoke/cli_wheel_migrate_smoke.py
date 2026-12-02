@@ -247,10 +247,18 @@ def main() -> int:
         data = bytearray(safe_snap.read_bytes())
         data[-1] ^= 0xFF
         tampered_snap.write_bytes(bytes(data))
-        for ext in (".sha256", ".manifest.json"):
-            src_sidecar = Path(f"{safe_snap}{ext}")
-            if src_sidecar.is_file():
-                shutil.copy2(src_sidecar, Path(f"{tampered_snap}{ext}"))
+        src_sha = Path(f"{safe_snap}.sha256")
+        src_manifest = Path(f"{safe_snap}.manifest.json")
+        assert src_sha.is_file() or src_manifest.is_file(), (
+            "safe-export must emit a .sha256 or .manifest.json sidecar"
+        )
+        if src_sha.is_file():
+            sha_digest = src_sha.read_text(encoding="utf-8").split()[0]
+            Path(f"{tampered_snap}.sha256").write_text(
+                f"{sha_digest}  {tampered_snap.name}\n", encoding="utf-8"
+            )
+        if src_manifest.is_file():
+            shutil.copy2(src_manifest, Path(f"{tampered_snap}.manifest.json"))
         run_cli(
             cli,
             ["doctor", "verify-export", "--json", str(tampered_snap)],
@@ -259,6 +267,20 @@ def main() -> int:
 
         # 8. Upgraded v38 -> 40: export/import v2 (dir + .tar + pre-existing <out>.part preservation).
         v38_db, _, _ = upgraded[38]
+        def _table_counts(db_file: Path) -> tuple[int, int, int]:
+            conn = sqlite3.connect(f"{db_file.as_uri()}?mode=ro", uri=True)
+            try:
+                return (
+                    conn.execute("SELECT count(*) FROM canonical_nodes").fetchone()[0],
+                    conn.execute("SELECT count(*) FROM canonical_edges").fetchone()[0],
+                    conn.execute("SELECT count(*) FROM operational_mutations").fetchone()[0],
+                )
+            finally:
+                conn.close()
+
+        expected_v38_counts = _table_counts(v38_db)
+        assert expected_v38_counts[0] > 0, "v38 precondition: canonical_nodes > 0"
+
         part_target = work / "export-with-part.tar"
         part_sidecar = Path(f"{part_target}.part")
         part_sidecar.write_bytes(b"PRESERVE_PREEXISTING_PART_BYTES")
@@ -285,6 +307,17 @@ def main() -> int:
             )
             run_cli_json(
                 cli, ["doctor", "check-integrity", "--full", "--json", str(imported_db)], expect_code=0
+            )
+            _, imp_dpi = run_cli_json(
+                cli,
+                ["doctor", "data-plane-integrity", "--unbounded", "--json", str(imported_db)],
+                expect_code=0,
+            )
+            assert imp_dpi.get("status") == "clean" and imp_dpi.get("report", {}).get("findings") == [], (
+                f"imported {mode_label} DPI not clean: {imp_dpi}"
+            )
+            assert _table_counts(imported_db) == expected_v38_counts, (
+                f"imported {mode_label} row-count mismatch: {_table_counts(imported_db)} != {expected_v38_counts}"
             )
 
         # 9. Synthetic SCHEMA_VERSION + 1 (41) refusal: exit 70, byte-identical, zero .lock leaked (PR-06).

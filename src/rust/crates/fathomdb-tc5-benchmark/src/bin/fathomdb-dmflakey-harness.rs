@@ -7,12 +7,12 @@
 //! recovery invariants under `SyncMode::Normal` and `SyncMode::Full`.
 
 use fathomdb_engine::{
-    audit_schema_39_sqlite_master, configure_runtime, inspect_data_plane_integrity,
-    migrate_to_current, recover_complete_erasures, register_sqlite_vec_extension, ActuationBatchV1,
-    ActuationOperationV1, ArtifactRevisionId, CheckIntegrityOpts, DataPlaneIntegrityRequestV1,
-    EmbedderChoice, Engine, EngineConfig, InitialState, LifecycleState, PreparedWrite,
-    ProvenancedNodeV1, ReadView, RuntimeSqliteMode, ScopePolicy, Section, SourceId,
-    SourceVersionId, SyncMode, WriteProvenanceV1,
+    arm_migrate_before_version_stamp_hook_for_test, audit_schema_39_sqlite_master,
+    configure_runtime, inspect_data_plane_integrity, migrate_to_current, recover_complete_erasures,
+    register_sqlite_vec_extension, ActuationBatchV1, ActuationOperationV1, ArtifactRevisionId,
+    CheckIntegrityOpts, DataPlaneIntegrityRequestV1, EmbedderChoice, Engine, EngineConfig,
+    InitialState, LifecycleState, PreparedWrite, ProvenancedNodeV1, ReadView, RuntimeSqliteMode,
+    ScopePolicy, Section, SourceId, SourceVersionId, SyncMode, WriteProvenanceV1,
 };
 use fathomdb_schema::{BUILTIN_NON_VISIBILITY_TRIGGERS, LOCK_SUFFIX, SCHEMA_VERSION};
 use rusqlite::{Connection, OpenFlags};
@@ -296,6 +296,18 @@ impl OracleWriter {
                 .map_err(|e| format!("open oracle file {}: {e}", path.display()))?
         };
         Ok(Self { sink: OracleSink::File { file, sync_data: !is_non_regular } })
+    }
+
+    fn try_clone(&self) -> Result<Self, String> {
+        match &self.sink {
+            OracleSink::Stdout => Ok(Self { sink: OracleSink::Stdout }),
+            OracleSink::File { file, sync_data } => Ok(Self {
+                sink: OracleSink::File {
+                    file: file.try_clone().map_err(|e| format!("clone oracle fd: {e}"))?,
+                    sync_data: *sync_data,
+                },
+            }),
+        }
     }
 
     fn emit(&mut self, line: &str) -> Result<(), String> {
@@ -788,12 +800,33 @@ fn run_migrate_cut(args: &RunArgs, oracle: &mut OracleWriter) -> Result<(), Stri
     oracle.emit(&format!(
         "MIGRATE_START {seen_start} {SCHEMA_VERSION} {vec_count} {fixture_sha256}"
     ))?;
-    oracle.emit("READY_FOR_CUT migrate_start")?;
-    wait_for_signal_file(args.wait_signal_file.as_deref(), args.wait_timeout_secs)?;
-    maybe_pace(args.step_delay_ms);
 
     let step_label = format!("{seen_start}->{SCHEMA_VERSION}");
-    oracle.emit(&format!("INFLIGHT 1 migrate_step {step_label}"))?;
+    if args.wait_signal_file.is_some() {
+        // drop_writes mode: emit READY_FOR_CUT before migration starts, wait for host to
+        // switch dm-flakey to drop_writes and touch signal file, then execute migration.
+        oracle.emit("READY_FOR_CUT migrate_start")?;
+        wait_for_signal_file(args.wait_signal_file.as_deref(), args.wait_timeout_secs)?;
+        maybe_pace(args.step_delay_ms);
+        oracle.emit(&format!("INFLIGHT 1 migrate_step {step_label}"))?;
+    } else {
+        // poweroff mode: arm a pre-version-stamp hook INSIDE the BEGIN IMMEDIATE migration
+        // transaction so QMP quit deterministically cuts power mid-transaction (with a live
+        // hot -journal on disk) BEFORE PRAGMA user_version = 40, ACK, or SCENARIO_COMPLETE.
+        oracle.emit(&format!("INFLIGHT 1 migrate_step {step_label}"))?;
+        if args.hold_after_ms > 0 {
+            let mut hook_oracle = oracle.try_clone()?;
+            let hold_ms = args.hold_after_ms;
+            arm_migrate_before_version_stamp_hook_for_test(&args.db, SCHEMA_VERSION, move || {
+                hook_oracle.emit("READY_FOR_CUT migrate_before_version_stamp")?;
+                thread::sleep(Duration::from_millis(hold_ms));
+                Ok(())
+            });
+        } else {
+            oracle.emit("READY_FOR_CUT migrate_start")?;
+        }
+    }
+
     match migrate_to_current(&args.db, backup_dir, false) {
         Ok(_) => {
             oracle.emit(&format!("ACK 1 0 migrate_step {step_label}"))?;
@@ -804,9 +837,6 @@ fn run_migrate_cut(args: &RunArgs, oracle: &mut OracleWriter) -> Result<(), Stri
                 sanitize_single_line(&format!("{err}"))
             ))?;
         }
-    }
-    if args.hold_after_ms > 0 {
-        thread::sleep(Duration::from_millis(args.hold_after_ms));
     }
     oracle.emit("SCENARIO_COMPLETE migrate_cut 1")?;
     Ok(())
@@ -1545,27 +1575,32 @@ fn verify_migrate_cut(args: &VerifyArgs) -> Result<VerifySummary, String> {
         .clone()
         .unwrap_or_else(|| args.db.parent().unwrap_or_else(|| Path::new(".")).join("backups"));
 
-    // If power loss interrupted a rollback-journal (PRAGMA journal_mode = delete) migration
-    // leaving a non-empty hot `-journal` sidecar, open read-write once to let SQLite roll back
-    // the hot journal atomically before pre-Engine::open read-only inspection and resume.
+    // If power loss interrupted a rollback-journal or WAL migration leaving a non-empty hot
+    // `-journal` or `-wal` sidecar, open read-write once to let SQLite roll back / replay
+    // cleanly before pre-Engine::open read-only inspection and resume.
     let journal_path = {
         let mut os = args.db.as_os_str().to_os_string();
         os.push("-journal");
         PathBuf::from(os)
     };
-    if journal_path.is_file() && fs::metadata(&journal_path).map(|m| m.len() > 0).unwrap_or(false) {
+    let wal_path = wal_file_path(&args.db);
+    let has_hot_journal =
+        journal_path.is_file() && fs::metadata(&journal_path).map(|m| m.len() > 0).unwrap_or(false);
+    let has_wal =
+        wal_path.is_file() && fs::metadata(&wal_path).map(|m| m.len() > 0).unwrap_or(false);
+    if has_hot_journal || has_wal {
         let rw_conn = Connection::open_with_flags(&args.db, OpenFlags::SQLITE_OPEN_READ_WRITE)
-            .map_err(|e| format!("open post-cut DB read-write for hot-journal recovery: {e}"))?;
+            .map_err(|e| format!("open post-cut DB read-write for journal/WAL recovery: {e}"))?;
         let qc: String = rw_conn
             .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))
-            .map_err(|e| format!("hot-journal recovery PRAGMA quick_check failed: {e}"))?;
+            .map_err(|e| format!("journal/WAL recovery PRAGMA quick_check failed: {e}"))?;
         if qc != "ok" {
-            return Err(format!("hot-journal recovery PRAGMA quick_check returned '{qc}'"));
+            return Err(format!("journal/WAL recovery PRAGMA quick_check returned '{qc}'"));
         }
     }
 
     // Dual-outcome pre-Engine::open inspection.
-    let observed_version: u32 = {
+    let (observed_version, pending_before): (u32, usize) = {
         let conn = Connection::open_with_flags(&args.db, OpenFlags::SQLITE_OPEN_READ_ONLY)
             .map_err(|e| format!("open post-cut DB read-only: {e}"))?;
         let uv: u32 = conn
@@ -1586,6 +1621,23 @@ fn verify_migrate_cut(args: &VerifyArgs) -> Result<VerifySummary, String> {
                 "SyncMode::Full LOST ACK-recorded migrate_step: oracle ACK'd upgrade to {SCHEMA_VERSION} but recovered user_version={uv}"
             ));
         }
+        let active_pending: usize = conn
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '_fathomdb_erasure_requests'",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .ok()
+            .filter(|&exists| exists > 0)
+            .and_then(|_| {
+                conn.query_row(
+                    "SELECT count(*) FROM _fathomdb_erasure_requests WHERE phase NOT IN ('complete', 'withdrawn_before_removal', 'queued')",
+                    [],
+                    |row| row.get::<_, i64>(0),
+                )
+                .ok()
+            })
+            .unwrap_or(0) as usize;
         if uv < SCHEMA_VERSION {
             // Outcome A (Rollback or intermediate committed hop): zero partial Schema-40 ledger.
             let ledger_exists: i64 = conn
@@ -1633,8 +1685,31 @@ fn verify_migrate_cut(args: &VerifyArgs) -> Result<VerifySummary, String> {
                 }
             }
         }
-        uv
+        (uv, active_pending)
     };
+
+    // Validate any verified pre-upgrade backup in backup_dir matches start_info.fixture_sha256.
+    if backup_dir.is_dir() {
+        if let Ok(entries) = fs::read_dir(&backup_dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|s| s.to_str()) == Some("sqlite") {
+                    let sha_sidecar = PathBuf::from(format!("{}.sha256", path.display()));
+                    if let Ok(sha_text) = fs::read_to_string(&sha_sidecar) {
+                        let expected_hex = sha_text.split_whitespace().next().unwrap_or("");
+                        let actual_hex = sha256_file_hex(&path)?;
+                        if actual_hex == expected_hex && actual_hex != start_info.fixture_sha256 {
+                            return Err(format!(
+                                "verified pre-upgrade backup {} SHA-256 ({actual_hex}) does not match fixture_sha256 ({})",
+                                path.display(),
+                                start_info.fixture_sha256
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     // Outcome A: resume cleanly to SCHEMA_VERSION.
     if observed_version < SCHEMA_VERSION {
@@ -1803,7 +1878,7 @@ fn verify_migrate_cut(args: &VerifyArgs) -> Result<VerifySummary, String> {
         active_nodes,
         deleted_nodes,
         stale_lock_present_before_open,
-        pending_erasures_before_recovery: 0,
+        pending_erasures_before_recovery: pending_before,
         pending_erasures_after_recovery: pending_after,
         integrity_check: "ok".to_string(),
         data_plane_findings: dpi.findings.len(),

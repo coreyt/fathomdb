@@ -855,10 +855,14 @@ run_migrate_cut_case() {
   guest_setup_flakey_mount "format"
 
   local extra_run_flags=""
+  local cut_marker="READY_FOR_CUT migrate_start"
   if [ "$fault_mode" = "drop_writes" ]; then
     extra_run_flags="--wait-signal-file /tmp/flakey-signal --step-delay-ms 0"
   else
-    extra_run_flags="--step-delay-ms 0 --hold-after-ms 0"
+    # Hold inside the BEGIN IMMEDIATE migration transaction immediately before PRAGMA user_version = 40
+    # so QMP quit deterministically cuts power mid-transaction before ACK or SCENARIO_COMPLETE.
+    extra_run_flags="--step-delay-ms 0 --hold-after-ms 10000"
+    cut_marker="READY_FOR_CUT migrate_before_version_stamp"
   fi
 
   guest_ssh "nohup /usr/local/bin/fathomdb-dmflakey-harness run \
@@ -870,7 +874,7 @@ run_migrate_cut_case() {
     --oracle-device /dev/virtio-ports/oracle.0 \
     $extra_run_flags >/tmp/harness.out 2>/tmp/harness.err </dev/null &"
 
-  wait_for_oracle_marker "$oracle_log" "READY_FOR_CUT migrate_start" 90 || die "$case_id: timed out waiting for READY_FOR_CUT migrate_start in $oracle_log"
+  wait_for_oracle_marker "$oracle_log" "$cut_marker" 90 || die "$case_id: timed out waiting for $cut_marker in $oracle_log"
 
   if [ "$fault_mode" = "drop_writes" ]; then
     guest_switch_flakey_mode "drop_writes"
@@ -878,8 +882,10 @@ run_migrate_cut_case() {
     wait_for_oracle_marker "$oracle_log" "SCENARIO_COMPLETE" 10 || true
     sleep 0.15
   else
-    # Hard power-off immediately after migrate_start begins.
-    sleep 0.05
+    # Confirm poweroff is cutting genuinely mid-transaction (before SCENARIO_COMPLETE).
+    if grep -F "SCENARIO_COMPLETE" "$oracle_log" >/dev/null 2>&1; then
+      die "$case_id: migration reached SCENARIO_COMPLETE before QMP poweroff cut"
+    fi
   fi
 
   log "CUT_POWER $case_id via QMP quit"

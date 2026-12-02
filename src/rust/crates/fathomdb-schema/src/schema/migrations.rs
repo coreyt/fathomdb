@@ -461,9 +461,7 @@ CREATE TABLE _fathomdb_schema_migrations (
 UPDATE _fathomdb_projection_terminal
    SET owner_kind = 'non_canonical'
  WHERE owner_kind = 'canonical'
-   AND NOT EXISTS (SELECT 1 FROM _fathomdb_commit_timestamps)
-   AND write_cursor BETWEEN 1 AND (SELECT COUNT(*) FROM operational_collections WHERE name != 'projection_failures')
-   AND write_cursor < COALESCE((SELECT MIN(write_cursor) FROM canonical_nodes), 0)
+   AND write_cursor < COALESCE((SELECT MIN(write_cursor) FROM _fathomdb_commit_timestamps), 9223372036854775807)
    AND NOT EXISTS (SELECT 1 FROM _fathomdb_artifact_revisions WHERE write_cursor = _fathomdb_projection_terminal.write_cursor)
    AND NOT EXISTS (SELECT 1 FROM canonical_nodes WHERE write_cursor = _fathomdb_projection_terminal.write_cursor)
    AND NOT EXISTS (SELECT 1 FROM canonical_edges WHERE write_cursor = _fathomdb_projection_terminal.write_cursor)
@@ -474,7 +472,28 @@ UPDATE _fathomdb_projection_terminal
    AND NOT EXISTS (SELECT 1 FROM search_index_edges WHERE write_cursor = _fathomdb_projection_terminal.write_cursor)
    AND NOT EXISTS (SELECT 1 FROM canonical_attributes WHERE write_cursor = _fathomdb_projection_terminal.write_cursor)
    AND NOT EXISTS (SELECT 1 FROM property_search_index WHERE write_cursor = _fathomdb_projection_terminal.write_cursor)
-   AND NOT EXISTS (SELECT 1 FROM canonical_property_values WHERE write_cursor = _fathomdb_projection_terminal.write_cursor);
+   AND NOT EXISTS (SELECT 1 FROM canonical_property_values WHERE write_cursor = _fathomdb_projection_terminal.write_cursor)
+   AND NOT EXISTS (SELECT 1 FROM operational_mutations WHERE write_cursor = _fathomdb_projection_terminal.write_cursor)
+   AND NOT EXISTS (SELECT 1 FROM operational_state WHERE write_cursor = _fathomdb_projection_terminal.write_cursor)
+   AND (
+       SELECT COUNT(*)
+         FROM _fathomdb_projection_terminal cand
+        WHERE cand.owner_kind = 'canonical'
+          AND cand.write_cursor < COALESCE((SELECT MIN(write_cursor) FROM _fathomdb_commit_timestamps), 9223372036854775807)
+          AND NOT EXISTS (SELECT 1 FROM _fathomdb_artifact_revisions WHERE write_cursor = cand.write_cursor)
+          AND NOT EXISTS (SELECT 1 FROM canonical_nodes WHERE write_cursor = cand.write_cursor)
+          AND NOT EXISTS (SELECT 1 FROM canonical_edges WHERE write_cursor = cand.write_cursor)
+          AND NOT EXISTS (SELECT 1 FROM _fathomdb_vector_rows WHERE write_cursor = cand.write_cursor)
+          AND NOT EXISTS (SELECT 1 FROM _fathomdb_vector_spans WHERE write_cursor = cand.write_cursor)
+          AND NOT EXISTS (SELECT 1 FROM search_index WHERE rowid = cand.write_cursor)
+          AND NOT EXISTS (SELECT 1 FROM search_index_v2 WHERE write_cursor = cand.write_cursor)
+          AND NOT EXISTS (SELECT 1 FROM search_index_edges WHERE write_cursor = cand.write_cursor)
+          AND NOT EXISTS (SELECT 1 FROM canonical_attributes WHERE write_cursor = cand.write_cursor)
+          AND NOT EXISTS (SELECT 1 FROM property_search_index WHERE write_cursor = cand.write_cursor)
+          AND NOT EXISTS (SELECT 1 FROM canonical_property_values WHERE write_cursor = cand.write_cursor)
+          AND NOT EXISTS (SELECT 1 FROM operational_mutations WHERE write_cursor = cand.write_cursor)
+          AND NOT EXISTS (SELECT 1 FROM operational_state WHERE write_cursor = cand.write_cursor)
+   ) <= (SELECT COUNT(*) FROM operational_collections WHERE name != 'projection_failures');
 ";
 
 /// Three-tier schema change classification for declarative upgrade steps.
@@ -556,7 +575,7 @@ pub const UPGRADE_STEPS: &[StepMetadata] = &[
         tier: MigrationTier::TierA,
         sql: STEP_40_SQL,
         rust_apply_version_tag: "engine-s40-v1",
-        step_checksum_sha256: "ba65acf72b052bdeefccd29df958c8e2805ea76b5b464e6f27d50f6e160064fb",
+        step_checksum_sha256: "9a7c53ae797b03c7a1ac7c3fa90402bfa60ee1cf44c08a31bbf2d911f1c2bce5",
         needs_projection_rebuild: false,
     },
 ];

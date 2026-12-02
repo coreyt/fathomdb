@@ -21,7 +21,7 @@ tc5-benchmark-cuda = [
 ]
 
 [dependencies]
-fathomdb-engine = { workspace = true, features = ["operator"] }
+fathomdb-engine = { workspace = true, features = ["operator", "migration-test-hooks"] }
 fathomdb-schema = { workspace = true }
 fathomdb-embedder = { workspace = true, optional = true }
 fathomdb-embedder-api = { workspace = true, optional = true }

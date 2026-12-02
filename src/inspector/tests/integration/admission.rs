@@ -374,9 +374,12 @@ fn slice50_probe_6a_hot_backup_with_vectors_and_concurrent_erasure_passes_inspec
         }
 
         let stop = Arc::new(AtomicBool::new(false));
+        let start_barrier = Arc::new(std::sync::Barrier::new(2));
         let w_engine = Arc::clone(&engine);
         let w_stop = Arc::clone(&stop);
+        let w_barrier = Arc::clone(&start_barrier);
         let writer = thread::spawn(move || {
+            w_barrier.wait();
             let mut idx = 0u64;
             while !w_stop.load(Ordering::Relaxed) || idx < 3 {
                 w_engine
@@ -393,12 +396,15 @@ fn slice50_probe_6a_hot_backup_with_vectors_and_concurrent_erasure_passes_inspec
                     }])
                     .unwrap();
                 if idx == 1 {
-                    let _ = w_engine.erase_source("src-6a-conc");
+                    w_engine
+                        .erase_source("src-6a-conc")
+                        .expect("concurrent erase_source during Probe 6A backup");
                 }
                 idx += 1;
             }
         });
 
+        start_barrier.wait();
         let report = engine.backup(&snapshot).unwrap();
         stop.store(true, Ordering::Relaxed);
         writer.join().unwrap();
@@ -410,6 +416,19 @@ fn slice50_probe_6a_hot_backup_with_vectors_and_concurrent_erasure_passes_inspec
     let restore_dir = tempdir().unwrap();
     let restored = restore_dir.path().join("restored-vec-6a.sqlite");
     fs::copy(&snapshot, &restored).unwrap();
+    {
+        let conn = rusqlite::Connection::open_with_flags(
+            &restored,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        let restored_vecs: i64 =
+            conn.query_row("SELECT count(*) FROM vector_default", [], |r| r.get(0)).unwrap();
+        assert!(
+            restored_vecs >= 16,
+            "restored Probe 6A snapshot must retain vector_default rows (got {restored_vecs})"
+        );
+    }
     fs::write(format!("{}.lock", restored.display()), b"").unwrap();
     assert_eq!(
         preflight(&restored).unwrap().path,

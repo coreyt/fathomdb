@@ -296,6 +296,10 @@ name = "slice60_store_format"
 required-features = ["operator", "test-hooks"]
 
 [[test]]
+name = "slice40_day2_ops"
+required-features = ["operator", "test-hooks"]
+
+[[test]]
 name = "slice30_g_observer"
 required-features = ["slice30-observer", "test-hooks"]
 

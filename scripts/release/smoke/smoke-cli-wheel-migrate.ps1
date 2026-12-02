@@ -39,15 +39,25 @@ try {
   }
 
   $prevPath = $env:PATH
+  $prevPythonPath = $env:PYTHONPATH
   try {
-    # Strip cargo/rustc from PATH while keeping System32 for Windows runtime DLLs.
+    # Strip cargo/rustc from PATH while keeping System32 for Windows runtime DLLs,
+    # and clear PYTHONPATH so the isolated venv cannot import outside packages.
+    Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
     $sys32 = Join-Path $env:SystemRoot 'System32'
     $env:PATH = "$venvScripts;$sys32"
     & $venvPy (Join-Path $PSScriptRoot 'cli_wheel_migrate_smoke.py') $FixturesDirectory
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   } finally {
     $env:PATH = $prevPath
+    if ($null -ne $prevPythonPath) {
+      $env:PYTHONPATH = $prevPythonPath
+    } else {
+      Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
+    }
   }
 } finally {
-  Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+  if (Test-Path $work) {
+    Remove-Item -Recurse -Force $work
+  }
 }

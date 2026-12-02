@@ -25,11 +25,8 @@ date: 2026-12-02
   5. Emits to `/dev/virtio-ports/oracle.0`:
      - `SESSION_START migrate_cut full <scope>`
      - `MIGRATE_START <seen_start> 40 <vec_count> <fixture_sha256>`
-     - `READY_FOR_CUT migrate_start`
-  6. If `--wait-signal-file` is supplied (`drop_writes` mode), waits for the signal file after the host switches `dm-flakey` to `drop_writes`; in `poweroff` mode proceeds immediately (`--step-delay-ms 0`) so `QMP quit` cuts power cleanly while `migrate_to_current` is running (or right around commit).
-  7. Emits `INFLIGHT 1 migrate_step <seen_start>->40`.
-  8. Invokes `fathomdb_engine::migrate_to_current(&args.db, &backup_dir, false)`.
-  9. Emits `ACK 1 0 migrate_step <seen_start>->40` on success (or `ERR 1 migrate_step <seen_start>->40 <err>` on failure) followed by `SCENARIO_COMPLETE migrate_cut 1`.
+  6. In `drop_writes` mode (`--wait-signal-file`), emits `READY_FOR_CUT migrate_start`, waits for the host to switch `dm-flakey` to `drop_writes` and touch the signal file, emits `INFLIGHT 1 migrate_step <seen_start>->40`, and runs `migrate_to_current`. In `poweroff` mode (`--hold-after-ms > 0`), emits `INFLIGHT 1 migrate_step <seen_start>->40`, arms `arm_migrate_before_version_stamp_hook_for_test` inside the `BEGIN IMMEDIATE` migration transaction immediately before `PRAGMA user_version = 40` to emit `READY_FOR_CUT migrate_before_version_stamp` (via a cloned oracle fd) and sleep while holding the uncommitted transaction + hot `-journal`, so `QMP quit` deterministically cuts power mid-transaction before `ACK` or `SCENARIO_COMPLETE`.
+  7. On completion (when not cut), emits `ACK 1 0 migrate_step <seen_start>->40` (or `ERR ...`) followed by `SCENARIO_COMPLETE migrate_cut 1`.
 - **Dual-outcome post-reboot `verify` flow (`verify_migrate_cut`):**
   1. Parses `MIGRATE_START <seen_start> <target_version> <initial_vec_count> <fixture_sha256>` from `--oracle-log`.
   2. Opens `--db` read-only **before** any `Engine::open` or write, reads `PRAGMA user_version`:

@@ -5,11 +5,15 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import shutil
+import socket
 import sqlite3
 import struct
 import subprocess
+import sys
+import tempfile
 from typing import Iterator
 
 import pytest
@@ -37,6 +41,117 @@ def _find_cli() -> str:
     if found:
         return found
     pytest.skip("fathomdb CLI binary not built (target/{debug,release}/fathomdb)")
+
+
+def _find_inspector() -> str | None:
+    if sys.platform != "linux":
+        return None
+    for candidate in (
+        REPO_ROOT / "target" / "debug" / "fathomdb-inspector",
+        REPO_ROOT / "target" / "release" / "fathomdb-inspector",
+    ):
+        if candidate.is_file():
+            return str(candidate)
+    return shutil.which("fathomdb-inspector")
+
+
+def _assert_inspector_admits(db_path: Path) -> None:
+    """Verify fathomdb-inspector preflight/session-worker admits the combined store on Linux."""
+    inspector = _find_inspector()
+    if inspector is None:
+        if sys.platform == "linux":
+            raise AssertionError(
+                "fathomdb-inspector binary not found; build with `cargo build -p fathomdb-inspector`"
+            )
+        return
+    # Read build identity from `fathomdb-inspector --build-description`.
+    desc = json.loads(
+        subprocess.check_output([inspector, "--build-description"], text=True)
+    )
+    build_id = desc["build"]
+
+    # Ensure the .lock sidecar exists as Engine::open leaves it.
+    lock_path = Path(f"{db_path}.lock")
+    if not lock_path.exists():
+        lock_path.write_bytes(b"")
+
+    with tempfile.TemporaryDirectory(prefix="fathomdb-inspector-admit-") as scratch_str:
+        scratch = Path(scratch_str)
+        work = scratch / "work"
+        view = scratch / "view"
+        work.mkdir()
+        view.mkdir()
+        parent_sock, child_sock = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+        parent_sock.settimeout(15.0)
+        child_fd = child_sock.fileno()
+
+        def _dup_to_fd3() -> None:
+            if child_fd != 3:
+                os.dup2(child_fd, 3)
+            os.set_inheritable(3, True)
+            os.closerange(4, 1024)
+
+        env = {
+            "TMPDIR": str(work),
+            "XDG_CACHE_HOME": str(view),
+            "LANG": "C.UTF-8",
+            "LC_ALL": "C.UTF-8",
+            "FATHOMDB_EMBED_DEVICE": "cpu",
+            "RAYON_NUM_THREADS": "1",
+        }
+        proc = subprocess.Popen(
+            [inspector, "--session-worker"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            env=env,
+            close_fds=False,
+            preexec_fn=_dup_to_fd3,
+        )
+        child_sock.close()
+        try:
+            req_bytes = json.dumps(
+                {
+                    "build": build_id,
+                    "protocol": 1,
+                    "path": str(db_path.resolve()),
+                    "policy": {
+                        "no_show_inactive": False,
+                        "show_erased": False,
+                        "show_payloads": False,
+                    },
+                    "model_cache": None,
+                    "model_view": str(view),
+                }
+            ).encode("utf-8")
+            parent_sock.sendall(struct.pack(">I", len(req_bytes)) + req_bytes)
+            hdr = b""
+            while len(hdr) < 4:
+                chunk = parent_sock.recv(4 - len(hdr))
+                if not chunk:
+                    raise AssertionError(
+                        f"fathomdb-inspector worker closed before header; stderr={proc.stderr.read().decode() if proc.stderr else ''}"
+                    )
+                hdr += chunk
+            size = struct.unpack(">I", hdr)[0]
+            body = b""
+            while len(body) < size:
+                chunk = parent_sock.recv(size - len(body))
+                if not chunk:
+                    raise AssertionError("fathomdb-inspector worker truncated response frame")
+                body += chunk
+            payload = json.loads(body.decode("utf-8"))
+            assert payload.get("status") == "complete", (
+                f"fathomdb-inspector rejected {db_path}: {payload}"
+            )
+        finally:
+            parent_sock.close()
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
 
 
 def _run_cli(cli: str, args: list[str]) -> dict:
@@ -75,31 +190,73 @@ def stream_ndjson(path: Path) -> Iterator[dict]:
                 yield json.loads(line)
 
 
-def stream_pgvector_exit(export_dir: Path) -> tuple[list[str], int, int, int]:
-    """Stream a verified logical-export/v2 directory into Postgres + pgvector DDL + counts."""
+def stream_pgvector_exit(export_dir: Path) -> tuple[list[str], list[tuple], list[tuple], list[tuple]]:
+    """Stream a verified logical-export/v2 directory into Postgres + pgvector DDL and row tuples."""
     manifest = verify_v2_manifest(export_dir)
     if not manifest.get("include_vectors"):
         raise CombineError("Postgres pgvector exit requires --include-vectors export")
     dim = int(manifest["vector_dimension"])
     ddl = [
         "CREATE EXTENSION IF NOT EXISTS vector;",
-        f"CREATE TABLE IF NOT EXISTS fathom_vectors (vector_rowid BIGINT PRIMARY KEY, write_cursor BIGINT NOT NULL, kind TEXT NOT NULL, embedding vector({dim}) NOT NULL);",
+        (
+            "CREATE TABLE IF NOT EXISTS fathom_nodes ("
+            "write_cursor BIGINT PRIMARY KEY, scope TEXT NOT NULL, logical_id TEXT, "
+            "source_id TEXT NOT NULL, kind TEXT NOT NULL, state TEXT NOT NULL, "
+            "body TEXT NOT NULL, properties JSONB, superseded_at BIGINT);"
+        ),
+        (
+            "CREATE TABLE IF NOT EXISTS fathom_edges ("
+            "write_cursor BIGINT PRIMARY KEY, scope TEXT NOT NULL, logical_id TEXT, "
+            "source_id TEXT NOT NULL, kind TEXT NOT NULL, from_id TEXT NOT NULL, "
+            "to_id TEXT NOT NULL, body TEXT, properties JSONB, superseded_at BIGINT);"
+        ),
+        (
+            f"CREATE TABLE IF NOT EXISTS fathom_vectors ("
+            f"vector_rowid BIGINT PRIMARY KEY, write_cursor BIGINT NOT NULL, "
+            f"kind TEXT NOT NULL, embedding vector({dim}) NOT NULL);"
+        ),
     ]
 
-    nodes = 0
+    node_rows: list[tuple] = []
     for row in stream_ndjson(export_dir / "canonical_nodes.ndjson"):
         assert isinstance(row["write_cursor"], int)
-        assert isinstance(row["logical_id"], str)
-        if row.get("properties") is not None:
-            json.dumps(row["properties"])  # valid JSONB payload
-        nodes += 1
+        assert row["logical_id"] is None or isinstance(row["logical_id"], str)
+        props_json = json.dumps(row["properties"]) if row.get("properties") is not None else None
+        node_rows.append(
+            (
+                row["write_cursor"],
+                row["scope"],
+                row["logical_id"],
+                row["source_id"],
+                row["kind"],
+                row["state"],
+                row["body"],
+                props_json,
+                row.get("superseded_at"),
+            )
+        )
 
-    edges = 0
+    edge_rows: list[tuple] = []
     for row in stream_ndjson(export_dir / "canonical_edges.ndjson"):
         assert isinstance(row["from_id"], str) and isinstance(row["to_id"], str)
-        edges += 1
+        assert row.get("logical_id") is None or isinstance(row["logical_id"], str)
+        props_json = json.dumps(row["properties"]) if row.get("properties") is not None else None
+        edge_rows.append(
+            (
+                row["write_cursor"],
+                row["scope"],
+                row.get("logical_id"),
+                row["source_id"],
+                row["kind"],
+                row["from_id"],
+                row["to_id"],
+                row.get("body"),
+                props_json,
+                row.get("superseded_at"),
+            )
+        )
 
-    vectors = 0
+    vector_rows: list[tuple] = []
     frame_bytes = dim * 4
     fmt = f"<{dim}f"
     with (
@@ -116,12 +273,16 @@ def stream_pgvector_exit(export_dir: Path) -> tuple[list[str], int, int, int]:
             vec = struct.unpack(fmt, raw)
             assert len(vec) == dim
             assert all(math.isfinite(x) for x in vec)
-            pg_literal = "[" + ",".join(f"{x:.8g}" for x in vec) + "]"
-            assert pg_literal.startswith("[") and pg_literal.endswith("]")
+            # Lossless IEEE-754 float32 formatting (:.9g) verified via float32 round-trip.
+            formatted = [f"{x:.9g}" for x in vec]
+            for orig, s in zip(vec, formatted):
+                rt = struct.unpack("<f", struct.pack("<f", float(s)))[0]
+                assert rt == orig, f"float32 round-trip precision loss: {orig} -> {s} -> {rt}"
+            pg_literal = "[" + ",".join(formatted) + "]"
             assert isinstance(meta["write_cursor"], int)
-            vectors += 1
+            vector_rows.append((meta["rowid"], meta["write_cursor"], meta["kind"], pg_literal))
 
-    return ddl, nodes, edges, vectors
+    return ddl, node_rows, edge_rows, vector_rows
 
 
 def combine_v2_archives(
@@ -131,7 +292,7 @@ def combine_v2_archives(
     *,
     conflict_policy: str = "fail",
     rename_prefix: str = "b_",
-    extra_erased_sources: set[str] | None = None,
+    extra_erased_sources: set[tuple[str, str]] | set[str] | None = None,
 ) -> dict:
     """Stream two verified logical-export/v2 (include_vectors=false) directories into one."""
     if conflict_policy not in {"fail", "rename"}:
@@ -144,35 +305,61 @@ def combine_v2_archives(
         raise CombineError("multi-DB combine requires include_vectors == false exports")
     if man_a.get("include_audit") or man_b.get("include_audit"):
         raise CombineError("multi-DB combine recipe expects include_audit == false exports")
+    if man_a["source_schema_version"] != man_b["source_schema_version"]:
+        raise CombineError(
+            f"source_schema_version mismatch: {man_a['source_schema_version']} vs {man_b['source_schema_version']}"
+        )
     if man_a["physical_erasure_policy"] != man_b["physical_erasure_policy"]:
         raise CombineError(
             f"physical_erasure_policy mismatch: {man_a['physical_erasure_policy']} vs {man_b['physical_erasure_policy']}"
         )
+    emb_a = man_a.get("embedder_identity")
+    emb_b = man_b.get("embedder_identity")
+    if emb_a is not None and emb_b is not None and emb_a != emb_b:
+        raise CombineError(f"embedder_identity mismatch: {emb_a} vs {emb_b}")
 
-    # Pass 1 (streaming): collect erased targets from completed dependency_closures,
-    # max write_cursor in A, and active (scope, logical_id) / (scope, source_id) in A.
-    erased_sources: set[str] = set(extra_erased_sources or ())
-    erased_revisions: set[str] = set()
+    # Pass 1 (streaming): collect scoped erased targets from completed dependency_closures
+    # plus operator-supplied denylist (supports (scope, source_id) or global source_id).
+    erased_scoped_sources: set[tuple[str, str]] = set()
+    erased_global_sources: set[str] = set()
+    for item in extra_erased_sources or ():
+        if isinstance(item, tuple):
+            erased_scoped_sources.add(item)
+        else:
+            erased_global_sources.add(item)
+    erased_scoped_revisions: set[tuple[str, str]] = set()
     for d in (dir_a, dir_b):
         for row in stream_ndjson(d / "dependency_closures.ndjson"):
             if row.get("phase") == "complete":
+                scope = row.get("scope", "")
                 if row.get("cause") == "source_erased" and row.get("root_kind") == "source_bucket":
-                    erased_sources.add(row["root_value"])
+                    erased_scoped_sources.add((scope, row["root_value"]))
                 elif row.get("cause") == "purged" and row.get("root_kind") == "source_revision":
-                    erased_revisions.add(row["root_value"])
+                    erased_scoped_revisions.add((scope, row["root_value"]))
 
-    # Block erasure resurrection across both inputs (including source_versions).
+    def _is_erased_source(scope: str, source_id: str | None) -> bool:
+        if source_id is None:
+            return False
+        return (scope, source_id) in erased_scoped_sources or source_id in erased_global_sources
+
+    # Block erasure resurrection across both inputs (scoped to (scope, value)).
     for label, d in (("A", dir_a), ("B", dir_b)):
         for table in ("canonical_nodes.ndjson", "canonical_edges.ndjson", "source_versions.ndjson"):
             for row in stream_ndjson(d / table):
-                if row.get("source_id") in erased_sources or row.get("source_revision_id") in erased_revisions:
+                scope = row.get("scope", "")
+                if _is_erased_source(scope, row.get("source_id")) or (
+                    (scope, row.get("source_revision_id")) in erased_scoped_revisions
+                ):
                     raise CombineError(
-                        f"erasure resurrection blocked: archive {label} {table} contains erased target"
+                        f"erasure resurrection blocked: archive {label} {table} contains erased target in scope={scope!r}"
                     )
         for row in stream_ndjson(d / "source_links.ndjson"):
-            if row.get("source_id") in erased_sources or row.get("source_revision_id") in erased_revisions:
+            scope = row.get("scope", "")
+            if _is_erased_source(scope, row.get("source_id")) or (
+                (scope, row.get("source_revision_id")) in erased_scoped_revisions
+            ):
                 raise CombineError(
-                    f"erasure resurrection blocked: archive {label} source_links references erased target"
+                    f"erasure resurrection blocked: archive {label} source_links references erased target in scope={scope!r}"
                 )
 
     max_cursor_a = 0
@@ -198,43 +385,88 @@ def combine_v2_archives(
             if isinstance(val, int) and val > max_cursor_a:
                 max_cursor_a = val
 
-    a_node_logical_ids: set[tuple[str, str]] = set()
-    a_edge_logical_ids: set[tuple[str, str]] = set()
+    # Collect active-only (superseded_at is None) IDs in A and all existing IDs in A & B
+    # so secondary rename collisions are caught fail-closed.
+    a_active_node_lids: set[tuple[str, str]] = set()
+    a_active_edge_lids: set[tuple[str, str]] = set()
     a_source_ids: set[tuple[str, str]] = set()
-    for row in stream_ndjson(dir_a / "canonical_nodes.ndjson"):
-        a_node_logical_ids.add((row["scope"], row["logical_id"]))
-        a_source_ids.add((row["scope"], row["source_id"]))
-    for row in stream_ndjson(dir_a / "canonical_edges.ndjson"):
-        if row.get("logical_id"):
-            a_edge_logical_ids.add((row["scope"], row["logical_id"]))
-        a_source_ids.add((row["scope"], row["source_id"]))
+    all_node_lids: set[tuple[str, str]] = set()
+    all_edge_lids: set[tuple[str, str]] = set()
+    all_source_ids: set[tuple[str, str]] = set()
+
+    for d, is_a in ((dir_a, True), (dir_b, False)):
+        for row in stream_ndjson(d / "canonical_nodes.ndjson"):
+            scope = row["scope"]
+            lid = row.get("logical_id")
+            sid = row["source_id"]
+            if lid is not None:
+                all_node_lids.add((scope, lid))
+                if is_a and row.get("superseded_at") is None:
+                    a_active_node_lids.add((scope, lid))
+            all_source_ids.add((scope, sid))
+            if is_a and row.get("superseded_at") is None:
+                a_source_ids.add((scope, sid))
+        for row in stream_ndjson(d / "canonical_edges.ndjson"):
+            scope = row["scope"]
+            lid = row.get("logical_id")
+            sid = row["source_id"]
+            if lid is not None:
+                all_edge_lids.add((scope, lid))
+                if is_a and row.get("superseded_at") is None:
+                    a_active_edge_lids.add((scope, lid))
+            all_source_ids.add((scope, sid))
+            if is_a and row.get("superseded_at") is None:
+                a_source_ids.add((scope, sid))
 
     renamed_nodes_b: dict[tuple[str, str], str] = {}
     renamed_edges_b: dict[tuple[str, str], str] = {}
     renamed_sources_b: dict[tuple[str, str], str] = {}
+
+    def _assign_rename(
+        mapping: dict[tuple[str, str], str],
+        existing_all: set[tuple[str, str]],
+        key: tuple[str, str],
+        kind_label: str,
+    ) -> None:
+        if key in mapping:
+            return
+        candidate = f"{rename_prefix}{key[1]}"
+        if (key[0], candidate) in existing_all:
+            raise CombineError(
+                f"secondary rename collision for {kind_label}: {(key[0], candidate)!r} already exists"
+            )
+        mapping[key] = candidate
+        existing_all.add((key[0], candidate))
+
     for row in stream_ndjson(dir_b / "canonical_nodes.ndjson"):
-        lid_key = (row["scope"], row["logical_id"])
-        sid_key = (row["scope"], row["source_id"])
-        if lid_key in a_node_logical_ids:
+        if row.get("superseded_at") is not None:
+            continue
+        scope = row["scope"]
+        lid = row.get("logical_id")
+        if lid is not None and (scope, lid) in a_active_node_lids:
             if conflict_policy == "fail":
-                raise CombineError(f"logical_id collision on {lid_key}")
-            renamed_nodes_b[lid_key] = f"{rename_prefix}{row['logical_id']}"
+                raise CombineError(f"logical_id collision on {(scope, lid)}")
+            _assign_rename(renamed_nodes_b, all_node_lids, (scope, lid), "node logical_id")
+        sid_key = (scope, row["source_id"])
         if sid_key in a_source_ids:
             if conflict_policy == "fail":
                 raise CombineError(f"source_id collision on {sid_key}")
-            renamed_sources_b[sid_key] = f"{rename_prefix}{row['source_id']}"
+            _assign_rename(renamed_sources_b, all_source_ids, sid_key, "source_id")
+
     for row in stream_ndjson(dir_b / "canonical_edges.ndjson"):
-        if row.get("logical_id"):
-            elid_key = (row["scope"], row["logical_id"])
-            if elid_key in a_edge_logical_ids:
-                if conflict_policy == "fail":
-                    raise CombineError(f"edge logical_id collision on {elid_key}")
-                renamed_edges_b[elid_key] = f"{rename_prefix}{row['logical_id']}"
-        sid_key = (row["scope"], row["source_id"])
-        if sid_key in a_source_ids and sid_key not in renamed_sources_b:
+        if row.get("superseded_at") is not None:
+            continue
+        scope = row["scope"]
+        lid = row.get("logical_id")
+        if lid is not None and (scope, lid) in a_active_edge_lids:
+            if conflict_policy == "fail":
+                raise CombineError(f"edge logical_id collision on {(scope, lid)}")
+            _assign_rename(renamed_edges_b, all_edge_lids, (scope, lid), "edge logical_id")
+        sid_key = (scope, row["source_id"])
+        if sid_key in a_source_ids:
             if conflict_policy == "fail":
                 raise CombineError(f"edge source_id collision on {sid_key}")
-            renamed_sources_b[sid_key] = f"{rename_prefix}{row['source_id']}"
+            _assign_rename(renamed_sources_b, all_source_ids, sid_key, "source_id")
 
     out_dir.mkdir(parents=True, exist_ok=False)
 
@@ -260,10 +492,11 @@ def combine_v2_archives(
         for row in stream_ndjson(dir_b / "canonical_nodes.ndjson"):
             row["write_cursor"] = shift_cursor(row["write_cursor"])
             row["superseded_at"] = shift_cursor(row.get("superseded_at"))
-            lid_key = (row["scope"], row["logical_id"])
-            sid_key = (row["scope"], row["source_id"])
-            if lid_key in renamed_nodes_b:
-                row["logical_id"] = renamed_nodes_b[lid_key]
+            scope = row["scope"]
+            lid = row.get("logical_id")
+            if lid is not None and (scope, lid) in renamed_nodes_b:
+                row["logical_id"] = renamed_nodes_b[(scope, lid)]
+            sid_key = (scope, row["source_id"])
             if sid_key in renamed_sources_b:
                 row["source_id"] = renamed_sources_b[sid_key]
             yield row
@@ -280,8 +513,9 @@ def combine_v2_archives(
                 row["to_id"] = renamed_nodes_b[(scope, row["to_id"])]
             if (scope, row["source_id"]) in renamed_sources_b:
                 row["source_id"] = renamed_sources_b[(scope, row["source_id"])]
-            if row.get("logical_id") and (scope, row["logical_id"]) in renamed_edges_b:
-                row["logical_id"] = renamed_edges_b[(scope, row["logical_id"])]
+            lid = row.get("logical_id")
+            if lid is not None and (scope, lid) in renamed_edges_b:
+                row["logical_id"] = renamed_edges_b[(scope, lid)]
             yield row
 
     def gen_dedup(filename: str, key_fn, *, ignore_fields: tuple[str, ...] = ()) -> Iterator[dict]:
@@ -322,6 +556,10 @@ def combine_v2_archives(
             yield row
 
     renamed_revs_b: dict[tuple[str, str], str] = {}
+    all_revs: set[tuple[str, str]] = set()
+    for d in (dir_a, dir_b):
+        for row in stream_ndjson(d / "artifact_revisions.ndjson"):
+            all_revs.add((row["scope"], row["revision_id"]))
 
     def gen_artifact_revisions() -> Iterator[dict]:
         seen_revs: set[tuple[str, str]] = set()
@@ -334,9 +572,8 @@ def combine_v2_archives(
             if key in seen_revs:
                 if conflict_policy == "fail":
                     raise CombineError(f"artifact_revisions PK collision on {key!r}")
-                new_rev = f"{rename_prefix}{row['revision_id']}"
-                renamed_revs_b[key] = new_rev
-                row["revision_id"] = new_rev
+                _assign_rename(renamed_revs_b, all_revs, key, "artifact revision_id")
+                row["revision_id"] = renamed_revs_b[key]
             yield row
 
     def gen_source_versions() -> Iterator[dict]:
@@ -411,11 +648,16 @@ def combine_v2_archives(
     def gen_closures() -> Iterator[dict]:
         yield from stream_ndjson(dir_a / "dependency_closures.ndjson")
         for row in stream_ndjson(dir_b / "dependency_closures.ndjson"):
+            scope = row.get("scope", "")
             row["closure_sequence"] = int(row["closure_sequence"]) + max_closure_a
             row["admitted_write_boundary"] = shift_cursor(row["admitted_write_boundary"])
             row["structural_proof_write_boundary"] = shift_cursor(
                 row.get("structural_proof_write_boundary")
             )
+            if row.get("root_kind") == "source_bucket" and (scope, row["root_value"]) in renamed_sources_b:
+                row["root_value"] = renamed_sources_b[(scope, row["root_value"])]
+            elif row.get("root_kind") == "source_revision" and (scope, row["root_value"]) in renamed_revs_b:
+                row["root_value"] = renamed_revs_b[(scope, row["root_value"])]
             yield row
 
     files = [
@@ -462,14 +704,43 @@ def test_postgres_pgvector_exit_streaming_from_real_v2_export(tmp_path: Path) ->
     shutil.copy2(FIXTURES_DIR / "golden-0.8.31-schema38.sqlite", db)
     _run_cli(cli, ["migrate", "--backup-dir", str(tmp_path / "backups"), "--json", str(db)])
 
+    # Add an anonymous node (logical_id = None) and anonymous edge to prove NULL logical_id handling.
+    eng = Engine.open(str(db), use_default_embedder=False)
+    try:
+        eng.write(
+            [
+                {
+                    "kind": "anon_note",
+                    "body": "anonymous node without logical_id",
+                    "source_id": "src-anon",
+                },
+                {
+                    "edge": {
+                        "kind": "links",
+                        "from": "req:1",
+                        "to": "ver:1",
+                        "source_id": "src-anon",
+                    }
+                },
+            ]
+        )
+        eng.drain(timeout_s=5)
+    finally:
+        eng.close()
+
     export_dir = tmp_path / "pg-export-v2"
     _run_cli(cli, ["export", "--include-vectors", "--out", str(export_dir), "--json", str(db)])
 
-    ddl, nodes, edges, vectors = stream_pgvector_exit(export_dir)
+    ddl, node_rows, edge_rows, vector_rows = stream_pgvector_exit(export_dir)
+    assert len(ddl) == 4
+    assert any("CREATE TABLE IF NOT EXISTS fathom_nodes" in stmt and "logical_id TEXT," in stmt for stmt in ddl)
+    assert any("CREATE TABLE IF NOT EXISTS fathom_edges" in stmt and "logical_id TEXT," in stmt for stmt in ddl)
     assert any("vector(384)" in stmt for stmt in ddl)
-    assert nodes >= 6, f"real-data precondition failed: nodes={nodes}"
-    assert edges >= 1, f"real-data precondition failed: edges={edges}"
-    assert vectors == 7, f"real-data precondition failed: vectors={vectors}"
+    assert len(node_rows) >= 7, f"real-data precondition failed: nodes={len(node_rows)}"
+    assert any(r[2] is None for r in node_rows), "expected anonymous node (logical_id=None)"
+    assert len(edge_rows) >= 2, f"real-data precondition failed: edges={len(edge_rows)}"
+    assert any(r[2] is None for r in edge_rows), "expected anonymous edge (logical_id=None)"
+    assert len(vector_rows) == 7, f"real-data precondition failed: vectors={len(vector_rows)}"
 
     # Negative: 1-byte tamper in canonical_nodes.ndjson must fail manifest SHA-256 verification.
     nodes_file = export_dir / "canonical_nodes.ndjson"
@@ -493,6 +764,14 @@ def test_multi_db_combine_disjoint_scopes_and_global_reindexing(tmp_path: Path) 
                         "admin_schema": {
                             "name": "audit_log",
                             "kind": "append_only_log",
+                            "schema_json": '{"type":"object"}',
+                            "retention_json": "{}",
+                        }
+                    },
+                    {
+                        "admin_schema": {
+                            "name": "checkpoints",
+                            "kind": "latest_state",
                             "schema_json": '{"type":"object"}',
                             "retention_json": "{}",
                         }
@@ -542,6 +821,17 @@ def test_multi_db_combine_disjoint_scopes_and_global_reindexing(tmp_path: Path) 
                     }
                 ]
             )
+            eng.write(
+                [
+                    {
+                        "op_store": {
+                            "collection": "checkpoints",
+                            "record_key": f"ckpt-{prefix}",
+                            "body": json.dumps({"step": 1}),
+                        }
+                    }
+                ]
+            )
             eng.drain(timeout_s=5)
         finally:
             eng.close()
@@ -564,18 +854,29 @@ def test_multi_db_combine_disjoint_scopes_and_global_reindexing(tmp_path: Path) 
     assert dpi["status"] == "clean"
     assert dpi["report"]["findings"] == []
 
-    # Verify both scopes and globally unique monotonic operational_mutations.id.
+    # Verify both scopes, global monotonic operational_mutations.id, operational_state, and commit_timestamps.
     conn = sqlite3.connect(f"{combined_db.as_uri()}?mode=ro", uri=True)
     try:
         scopes = {r[0] for r in conn.execute("SELECT DISTINCT scope FROM canonical_nodes").fetchall()}
         assert scopes == {"tenant-a", "tenant-b"}
         mut_ids = [r[0] for r in conn.execute("SELECT id FROM operational_mutations ORDER BY id ASC").fetchall()]
         assert mut_ids == [1, 2, 3, 4], f"expected global monotonic IDs [1,2,3,4], got {mut_ids}"
+        op_state_keys = {
+            (r[0], r[1], r[2])
+            for r in conn.execute("SELECT scope, collection_name, record_key FROM operational_state").fetchall()
+        }
+        assert ("tenant-a", "checkpoints", "ckpt-a") in op_state_keys
+        assert ("tenant-b", "checkpoints", "ckpt-b") in op_state_keys
+        ct_count = conn.execute("SELECT count(*) FROM _fathomdb_commit_timestamps").fetchone()[0]
+        assert ct_count > 0, "expected merged _fathomdb_commit_timestamps rows"
     finally:
         conn.close()
 
+    # Verify fathomdb-inspector preflight/session-worker admits the combined store.
+    _assert_inspector_admits(combined_db)
 
-def test_multi_db_combine_conflict_fail_and_rename_updates_edges(tmp_path: Path) -> None:
+
+def test_multi_db_combine_conflict_fail_rename_secondary_collision_and_anonymous(tmp_path: Path) -> None:
     cli = _find_cli()
     db_a = tmp_path / "same-a.sqlite"
     db_b = tmp_path / "same-b.sqlite"
@@ -598,12 +899,25 @@ def test_multi_db_combine_conflict_fail_and_rename_updates_edges(tmp_path: Path)
                         "logical_id": "shared-n2",
                     },
                     {
+                        "kind": "note",
+                        "body": f"anonymous note {label}",
+                        "source_id": "src-shared",
+                    },
+                    {
                         "edge": {
                             "kind": "links",
                             "from": "shared-n1",
                             "to": "shared-n2",
                             "source_id": "src-shared",
                             "logical_id": "shared-e1",
+                        }
+                    },
+                    {
+                        "edge": {
+                            "kind": "links",
+                            "from": "shared-n2",
+                            "to": "shared-n1",
+                            "source_id": "src-shared",
                         }
                     },
                 ]
@@ -617,11 +931,17 @@ def test_multi_db_combine_conflict_fail_and_rename_updates_edges(tmp_path: Path)
     _run_cli(cli, ["export", "--out", str(exp_a), "--json", str(db_a)])
     _run_cli(cli, ["export", "--out", str(exp_b), "--json", str(db_b)])
 
-    # Negative: conflict_policy="fail" must refuse.
+    # Negative 1: conflict_policy="fail" must refuse colliding named IDs.
     with pytest.raises(CombineError, match="collision"):
         combine_v2_archives(exp_a, exp_b, tmp_path / "combined-fail", conflict_policy="fail")
 
-    # Positive: conflict_policy="rename" rewrites colliding nodes AND referencing edges.
+    # Negative 2: secondary rename collision (empty rename_prefix collides with existing ID).
+    with pytest.raises(CombineError, match="secondary rename collision"):
+        combine_v2_archives(
+            exp_a, exp_b, tmp_path / "combined-sec-fail", conflict_policy="rename", rename_prefix=""
+        )
+
+    # Positive: conflict_policy="rename" rewrites colliding nodes/edges while preserving anonymous rows.
     combined_dir = tmp_path / "combined-rename"
     combine_v2_archives(exp_a, exp_b, combined_dir, conflict_policy="rename", rename_prefix="b_")
     combined_db = tmp_path / "combined-rename.sqlite"
@@ -640,8 +960,12 @@ def test_multi_db_combine_conflict_fail_and_rename_updates_edges(tmp_path: Path)
         )
         assert ("shared-n1", "shared-n2") in edge_pairs
         assert ("b_shared-n1", "b_shared-n2") in edge_pairs
+        anon_nodes = conn.execute("SELECT count(*) FROM canonical_nodes WHERE logical_id IS NULL").fetchone()[0]
+        assert anon_nodes == 2, f"expected 2 anonymous nodes preserved, got {anon_nodes}"
     finally:
         conn.close()
+
+    _assert_inspector_admits(combined_db)
 
 
 def test_multi_db_combine_refuses_physical_erasure_policy_mismatch(tmp_path: Path) -> None:
@@ -661,7 +985,6 @@ def test_multi_db_combine_refuses_physical_erasure_policy_mismatch(tmp_path: Pat
     _run_cli(cli, ["export", "--out", str(exp_a), "--json", str(db_a)])
     _run_cli(cli, ["export", "--out", str(exp_b), "--json", str(db_b)])
 
-    # Flip physical_erasure_policy in archive B's manifest to simulate explicit_maintenance.
     man_b_path = exp_b / "manifest.json"
     man_b = json.loads(man_b_path.read_text(encoding="utf-8"))
     man_b["physical_erasure_policy"] = "explicit_maintenance"
@@ -671,15 +994,20 @@ def test_multi_db_combine_refuses_physical_erasure_policy_mismatch(tmp_path: Pat
         combine_v2_archives(exp_a, exp_b, tmp_path / "combined-pol")
 
 
-def test_multi_db_combine_blocks_completed_closure_erasure_resurrection(tmp_path: Path) -> None:
+def test_multi_db_combine_blocks_completed_closure_erasure_resurrection_and_scopes_isolation(
+    tmp_path: Path,
+) -> None:
     cli = _find_cli()
     db_a = tmp_path / "erasure-a.sqlite"
-    db_b = tmp_path / "erasure-b.sqlite"
+    db_b_same_scope = tmp_path / "erasure-b-same.sqlite"
+    db_b_other_scope = tmp_path / "erasure-b-other.sqlite"
 
-    # Archive A: create a source + derived dependent (so affected_count > 0), then erase_source.
+    # Archive A (scope "tenant-a"): create source + derived dependent (affected_count > 0), then erase_source.
     root_body = "erased source root"
     root_hash = hashlib.sha256(root_body.encode("utf-8")).hexdigest()
-    eng_a = Engine.open(str(db_a), use_default_embedder=False)
+    eng_a = Engine.open(
+        str(db_a), use_default_embedder=False, config=EngineConfig(scope_policy=ScopePolicy.single("tenant-a"))
+    )
     try:
         eng_a.write(
             [
@@ -729,10 +1057,14 @@ def test_multi_db_combine_blocks_completed_closure_erasure_resurrection(tmp_path
     finally:
         eng_a.close()
 
-    # Archive B: still holds an active node for the erased source_id.
-    eng_b = Engine.open(str(db_b), use_default_embedder=False)
+    # Archive B1 (same scope "tenant-a"): stale copy of erased source_id -> MUST be blocked.
+    eng_b1 = Engine.open(
+        str(db_b_same_scope),
+        use_default_embedder=False,
+        config=EngineConfig(scope_policy=ScopePolicy.single("tenant-a")),
+    )
     try:
-        eng_b.write(
+        eng_b1.write(
             [
                 {
                     "kind": "note",
@@ -742,24 +1074,162 @@ def test_multi_db_combine_blocks_completed_closure_erasure_resurrection(tmp_path
                 }
             ]
         )
-        eng_b.drain(timeout_s=5)
+        eng_b1.drain(timeout_s=5)
     finally:
-        eng_b.close()
+        eng_b1.close()
+
+    # Archive B2 (unrelated scope "tenant-b"): same source_id string in a different tenant -> MUST NOT be falsely blocked.
+    eng_b2 = Engine.open(
+        str(db_b_other_scope),
+        use_default_embedder=False,
+        config=EngineConfig(scope_policy=ScopePolicy.single("tenant-b")),
+    )
+    try:
+        eng_b2.write(
+            [
+                {
+                    "kind": "note",
+                    "body": "unrelated tenant-b row",
+                    "source_id": "src-gdpr-victim",
+                    "logical_id": "tenant-b-node",
+                }
+            ]
+        )
+        eng_b2.drain(timeout_s=5)
+    finally:
+        eng_b2.close()
 
     exp_a = tmp_path / "exp-erasure-a"
-    exp_b = tmp_path / "exp-erasure-b"
+    exp_b1 = tmp_path / "exp-erasure-b1"
+    exp_b2 = tmp_path / "exp-erasure-b2"
     _run_cli(cli, ["export", "--out", str(exp_a), "--json", str(db_a)])
-    _run_cli(cli, ["export", "--out", str(exp_b), "--json", str(db_b)])
+    _run_cli(cli, ["export", "--out", str(exp_b1), "--json", str(db_b_same_scope)])
+    _run_cli(cli, ["export", "--out", str(exp_b2), "--json", str(db_b_other_scope)])
 
-    # Precondition: export-a MUST contain a real completed dependency closure for src-gdpr-victim.
+    # Precondition: export-a MUST contain a real completed dependency closure for ("tenant-a", "src-gdpr-victim").
     closures = list(stream_ndjson(exp_a / "dependency_closures.ndjson"))
     assert any(
         c.get("phase") == "complete"
         and c.get("cause") == "source_erased"
         and c.get("root_kind") == "source_bucket"
         and c.get("root_value") == "src-gdpr-victim"
+        and c.get("scope") == "tenant-a"
         for c in closures
     ), f"precondition failed: expected completed source_erased closure in {closures}"
 
+    # 1. Same-scope resurrection blocked.
     with pytest.raises(CombineError, match="erasure resurrection blocked"):
-        combine_v2_archives(exp_a, exp_b, tmp_path / "combined-resurrect")
+        combine_v2_archives(exp_a, exp_b1, tmp_path / "combined-resurrect-same")
+
+    # 2. Cross-scope ("tenant-b") is NOT falsely blocked by tenant-a's erasure.
+    combined_other = tmp_path / "combined-other-scope"
+    combine_v2_archives(exp_a, exp_b2, combined_other, conflict_policy="fail")
+    combined_other_db = tmp_path / "combined-other-scope.sqlite"
+    _run_cli(cli, ["import", "--in", str(combined_other), "--json", str(combined_other_db)])
+
+    # 3. Operator denylist blocks 0-dependent / explicit sources across scopes when supplied.
+    with pytest.raises(CombineError, match="erasure resurrection blocked"):
+        combine_v2_archives(
+            exp_a,
+            exp_b2,
+            tmp_path / "combined-denylist",
+            extra_erased_sources={"src-gdpr-victim"},
+        )
+
+
+def test_multi_db_combine_blocks_purged_closure_resurrection(tmp_path: Path) -> None:
+    cli = _find_cli()
+    db_a = tmp_path / "purge-a.sqlite"
+    db_b = tmp_path / "purge-b.sqlite"
+    root_body = "purged root body"
+    root_hash = hashlib.sha256(root_body.encode("utf-8")).hexdigest()
+
+    eng_a = Engine.open(str(db_a), use_default_embedder=False)
+    try:
+        eng_a.write(
+            [
+                {
+                    "kind": "note",
+                    "body": root_body,
+                    "source_id": "src-purge-1",
+                    "logical_id": "purge-root",
+                    "provenance": {
+                        "schema_version": 1,
+                        "role": "canonical",
+                        "artifact_revision_id": "rev-purge-root",
+                        "source_version_id": "ver-purge-1",
+                    },
+                }
+            ]
+        )
+        eng_a.write(
+            [
+                {
+                    "kind": "summary",
+                    "body": "derived from purged root",
+                    "source_id": "src-purge-1",
+                    "logical_id": "purge-derived",
+                    "provenance": {
+                        "schema_version": 1,
+                        "role": "derived",
+                        "artifact_revision_id": "rev-purge-derived",
+                        "source_version_id": "ver-purge-1",
+                        "source_revision_id": "rev-purge-root",
+                        "source_locator": {"kind": "whole_body"},
+                        "canonical_source_hash": {"algorithm": "sha256", "digest_hex": root_hash},
+                    },
+                }
+            ]
+        )
+        eng_a.register_source_dependency(
+            {
+                "schema_version": 1,
+                "dependency_id": "dep-purge-1",
+                "source_revision_id": "rev-purge-root",
+                "derived_revision_id": "rev-purge-derived",
+            }
+        )
+        eng_a.transition("purge-root", "deleted", reason="gdpr_purge_test")
+        eng_a.purge("purge-root")
+        eng_a.drain(timeout_s=5)
+    finally:
+        eng_a.close()
+
+    eng_b = Engine.open(str(db_b), use_default_embedder=False)
+    try:
+        eng_b.write(
+            [
+                {
+                    "kind": "note",
+                    "body": root_body,
+                    "source_id": "src-purge-2",
+                    "logical_id": "stale-purged-copy",
+                    "provenance": {
+                        "schema_version": 1,
+                        "role": "canonical",
+                        "artifact_revision_id": "rev-purge-root",
+                        "source_version_id": "ver-purge-stale",
+                    },
+                }
+            ]
+        )
+        eng_b.drain(timeout_s=5)
+    finally:
+        eng_b.close()
+
+    exp_a = tmp_path / "exp-purge-a"
+    exp_b = tmp_path / "exp-purge-b"
+    _run_cli(cli, ["export", "--out", str(exp_a), "--json", str(db_a)])
+    _run_cli(cli, ["export", "--out", str(exp_b), "--json", str(db_b)])
+
+    closures = list(stream_ndjson(exp_a / "dependency_closures.ndjson"))
+    assert any(
+        c.get("phase") == "complete"
+        and c.get("cause") == "purged"
+        and c.get("root_kind") == "source_revision"
+        and c.get("root_value") == "rev-purge-root"
+        for c in closures
+    ), f"precondition failed: expected completed purged closure in {closures}"
+
+    with pytest.raises(CombineError, match="erasure resurrection blocked"):
+        combine_v2_archives(exp_a, exp_b, tmp_path / "combined-purge-resurrect")

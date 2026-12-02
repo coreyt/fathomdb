@@ -54,7 +54,7 @@ CREATE EXTENSION IF NOT EXISTS vector;
 CREATE TABLE IF NOT EXISTS fathom_nodes (
     write_cursor BIGINT PRIMARY KEY,
     scope        TEXT NOT NULL,
-    logical_id   TEXT NOT NULL,
+    logical_id   TEXT,
     source_id    TEXT NOT NULL,
     kind         TEXT NOT NULL,
     state        TEXT NOT NULL,
@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS fathom_nodes (
 CREATE TABLE IF NOT EXISTS fathom_edges (
     write_cursor  BIGINT PRIMARY KEY,
     scope         TEXT NOT NULL,
-    logical_id    TEXT NOT NULL,
+    logical_id    TEXT,
     source_id     TEXT NOT NULL,
     kind          TEXT NOT NULL,
     from_id       TEXT NOT NULL,
@@ -144,14 +144,17 @@ def stream_vectors(export_dir: Path, dim: int):
 
 Pass each yielded tuple to a parameterized `psycopg` / `COPY` batch into
 `fathom_nodes`, `fathom_edges`, and `fathom_vectors` (formatting `vec` as
-`"[" + ",".join(f"{x:.8g}" for x in vec) + "]"` for `pgvector`).
+`"[" + ",".join(f"{x:.9g}" for x in vec) + "]"` for lossless IEEE-754
+`float32` round-tripping into `pgvector`).
 
 ## 3. Multi-database combine recipe
 
 To merge two quiesced FathomDB stores (`store-a.sqlite` and `store-b.sqlite`)
-into one unified store, export both **without** vectors (`include_vectors: false`
-avoids 45-row `embed_probe.ndjson` collisions and binary vector alignment
-conflicts; `fathomdb import` rebuilds derived projections cleanly):
+into one unified store, export both **without** vectors or opt-in audit
+(`include_vectors: false` avoids 45-row `embed_probe.ndjson` collisions and
+binary vector alignment conflicts, and `include_audit: false` avoids
+cross-database actuation-receipt sequence conflicts; `fathomdb import` rebuilds
+derived projections cleanly):
 
 ```bash
 fathomdb export --out ./export-a ./store-a.sqlite
@@ -170,21 +173,24 @@ archive:
    disagree on `physical_erasure_policy` (`autonomous` vs.
    `explicit_maintenance`).
 3. **Erasure-resurrection blocking:** Scan `dependency_closures.ndjson` in both
-   archives for completed erasure closures (`cause == "source_erased"` with
-   `root_kind == "source_bucket"` -> erased `source_id`; `cause == "purged"`
-   with `root_kind == "source_revision"` -> erased `source_revision_id`) plus
-   any operator-supplied denylist for zero-dependent erasures (which do not
-   emit closure rows). Fail closed if the sibling archive contains any row
-   carrying a blocked `source_id` or `source_revision_id`.
-4. **Explicit conflict policy:**
+   archives for completed erasure closures, keyed by `(scope, value)` so an
+   erasure in one tenant scope does not falsely block an unrelated tenant
+   (`cause == "source_erased"` with `root_kind == "source_bucket"` ->
+   `(scope, source_id)`; `cause == "purged"` with
+   `root_kind == "source_revision"` -> `(scope, source_revision_id)`), plus any
+   operator-supplied denylist for zero-dependent erasures (which do not emit
+   closure rows). Fail closed if the sibling archive contains any row carrying
+   a blocked `(scope, source_id)` or `(scope, source_revision_id)`.
+4. **Explicit conflict policy (active rows `superseded_at IS NULL`, skipping anonymous `logical_id IS NULL`):**
    - **Disjoint scopes (recommended):** Each source database uses a distinct
      `scope`, so `(scope, logical_id)` and `(scope, source_id)` never collide.
    - **`fail`:** Refuse immediately if archive B contains any active
      `(scope, logical_id)` or `(scope, source_id)` already present in archive A.
    - **`rename`:** Deterministically prefix colliding `logical_id` and
-     `source_id` values in archive B and rewrite matching
-     `canonical_edges.from_id` / `canonical_edges.to_id` references within
-     archive B so graph edges stay consistent.
+     `source_id` values in archive B (refusing if `<prefix><id>` would cause a
+     secondary collision in A or B) and rewrite matching
+     `canonical_edges.from_id` / `canonical_edges.to_id` and provenance/closure
+     references within archive B so graph and provenance links stay consistent.
 5. **Cross-table monotonic remappings:**
    - **Global `write_cursor` offset:** Shift every `write_cursor`,
      `superseded_at`, `admitted_write_boundary`, and

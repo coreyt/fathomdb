@@ -361,14 +361,26 @@ fn slice50_probe_5b_50k_compact_concurrent_readers_and_gdpr() {
         "precondition: 25k erased rows must produce non-zero freelist pages: {pre:?}"
     );
     let bytes_before = fs::metadata(&db_path).unwrap().len();
+    assert!(
+        engine.secure_delete_enabled_for_test().unwrap(),
+        "PRAGMA secure_delete must be ON (1) on writer connection"
+    );
+    assert!(
+        engine.runtime_secure_delete_enabled_for_test().unwrap(),
+        "PRAGMA secure_delete must be ON (1) on runtime connection"
+    );
 
-    // Spawn 2 concurrent reader threads while `compact` reclaims pages.
+    // Spawn 2 concurrent reader threads synchronized via Barrier so both are actively
+    // inside their read loops before `compact` reclaims pages.
     let stop = Arc::new(AtomicBool::new(false));
+    let start_barrier = Arc::new(std::sync::Barrier::new(3));
     let mut readers = Vec::new();
     for _ in 0..2 {
         let r_engine = Arc::clone(&engine);
         let r_stop = Arc::clone(&stop);
+        let r_barrier = Arc::clone(&start_barrier);
         readers.push(thread::spawn(move || {
+            r_barrier.wait();
             let mut reads = 0u64;
             while !r_stop.load(Ordering::Relaxed) || reads < 3 {
                 let hits = r_engine
@@ -381,6 +393,7 @@ fn slice50_probe_5b_50k_compact_concurrent_readers_and_gdpr() {
         }));
     }
 
+    start_barrier.wait();
     let report: CompactReport = engine.compact(65_536).expect("50k compact should succeed");
     stop.store(true, Ordering::Relaxed);
     for handle in readers {
@@ -456,28 +469,26 @@ fn slice50_probe_6a_hot_backup_concurrent_writes_vectors_erasure_and_verify() {
     engine.drain(30_000).unwrap();
 
     // Real-data precondition: vector_default must have > 0 indexed rows before hot backup.
+    fathomdb_engine::register_sqlite_vec_extension();
     {
-        #[cfg(feature = "operator")]
-        fathomdb_engine::register_sqlite_vec_extension();
         let conn = rusqlite::Connection::open_with_flags(
             &db_path,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
         .unwrap();
-        #[cfg(feature = "operator")]
         let vec_rows: i64 =
             conn.query_row("SELECT count(*) FROM vector_default", [], |r| r.get(0)).unwrap();
-        #[cfg(not(feature = "operator"))]
-        let vec_rows: i64 =
-            conn.query_row("SELECT count(*) FROM vector_default_rowids", [], |r| r.get(0)).unwrap();
         assert!(vec_rows >= 64, "precondition: expected >= 64 vector_default rows, got {vec_rows}");
     }
 
-    // Spawn concurrent writer performing active writes, projection drains, and erase_source.
+    // Spawn concurrent writer synchronized via Barrier so writes/drain/erase_source overlap backup.
     let stop = Arc::new(AtomicBool::new(false));
+    let start_barrier = Arc::new(std::sync::Barrier::new(2));
     let w_engine = Arc::clone(&engine);
     let w_stop = Arc::clone(&stop);
+    let w_barrier = Arc::clone(&start_barrier);
     let writer = thread::spawn(move || {
+        w_barrier.wait();
         let mut idx = 0u64;
         while !w_stop.load(Ordering::Relaxed) || idx < 6 {
             w_engine
@@ -498,6 +509,7 @@ fn slice50_probe_6a_hot_backup_concurrent_writes_vectors_erasure_and_verify() {
         idx
     });
 
+    start_barrier.wait();
     let snapshot_path = dir.path().join("probe6a-snapshot.sqlite");
     let report = engine.backup(&snapshot_path).expect("hot backup under concurrent vector load");
 
@@ -512,17 +524,27 @@ fn slice50_probe_6a_hot_backup_concurrent_writes_vectors_erasure_and_verify() {
     let sha_text = fs::read_to_string(&sha_sidecar).unwrap();
     assert!(sha_text.starts_with(&report.sha256), ".sha256 sidecar must match report.sha256");
 
-    #[cfg(feature = "operator")]
-    {
-        let verified = fathomdb_engine::verify_export_file(&snapshot_path)
-            .expect("verify_export_file must pass on Probe 6A hot backup snapshot");
-        assert_eq!(verified.sha256, report.sha256);
-    }
+    let verified = fathomdb_engine::verify_export_file(&snapshot_path)
+        .expect("verify_export_file must pass on Probe 6A hot backup snapshot");
+    assert_eq!(verified.sha256, report.sha256);
 
-    // Open restored snapshot and verify full integrity + unbounded data-plane-integrity.
+    // Open restored snapshot and verify vector_default > 0, full integrity, and unbounded DPI.
     let restore_dir = tempfile::tempdir().unwrap();
     let restored_db = restore_dir.path().join("restored-6a.sqlite");
     fs::copy(&snapshot_path, &restored_db).unwrap();
+    {
+        let conn = rusqlite::Connection::open_with_flags(
+            &restored_db,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        let restored_vecs: i64 =
+            conn.query_row("SELECT count(*) FROM vector_default", [], |r| r.get(0)).unwrap();
+        assert!(
+            restored_vecs >= 64,
+            "restored Probe 6A snapshot must retain vector_default rows (got {restored_vecs})"
+        );
+    }
     let restored = Engine::open(&restored_db).unwrap().engine;
     let integrity =
         restored.check_integrity(fathomdb_engine::CheckIntegrityOpts { full: true }).unwrap();
@@ -543,4 +565,109 @@ fn slice50_probe_6a_hot_backup_concurrent_writes_vectors_erasure_and_verify() {
     .expect("unbounded data-plane-integrity on restored Probe 6A snapshot");
     assert!(dpi.findings.is_empty(), "Probe 6A snapshot had DPI findings: {dpi:?}");
     engine.close().unwrap();
+}
+
+#[test]
+fn slice50_step40_backfill_handles_all_schema37_shapes_and_preserves_corruption() {
+    let fixture_v37 = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../../dev/fixtures/golden-0.8.30-schema37.sqlite");
+
+    // Helper: copy v37, apply raw SQL mutation, migrate_to_current -> 40, run unbounded DPI.
+    let run_shape = |label: &str, pre_migrate_sql: &str, expect_clean: bool| {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join(format!("{label}.sqlite"));
+        let backup_dir = dir.path().join("backups");
+        fs::copy(&fixture_v37, &db).unwrap();
+        if !pre_migrate_sql.is_empty() {
+            fathomdb_engine::register_sqlite_vec_extension();
+            let conn = rusqlite::Connection::open(&db).unwrap();
+            conn.execute_batch(pre_migrate_sql).unwrap();
+        }
+        let report = fathomdb_engine::migrate_to_current(&db, &backup_dir, false)
+            .unwrap_or_else(|e| panic!("{label}: migrate_to_current failed: {e}"));
+        assert_eq!(report.to_version, fathomdb_schema::SCHEMA_VERSION);
+        let dpi = fathomdb_engine::inspect_data_plane_integrity(
+            &db,
+            fathomdb_engine::DataPlaneIntegrityRequestV1::all(10_000, 100)
+                .unwrap()
+                .with_unbounded(true),
+        )
+        .unwrap();
+        if expect_clean {
+            assert!(
+                dpi.findings.is_empty(),
+                "{label}: expected 0 DPI findings, got {:?}",
+                dpi.findings
+            );
+        } else {
+            assert!(
+                dpi.findings.iter().any(|f| {
+                    f.code == fathomdb_engine::DataPlaneIntegrityFindingCodeV1::DenseProjectionOwnerMissing
+                }),
+                "{label}: expected DenseProjectionOwnerMissing corruption finding, got {:?}",
+                dpi.findings
+            );
+        }
+    };
+
+    // 1. Empty canonical_nodes (only Schema-37 create_collection cursors 1 & 2).
+    run_shape(
+        "empty-nodes",
+        "DELETE FROM canonical_nodes; DELETE FROM canonical_edges; \
+         DELETE FROM _fathomdb_artifact_revisions; DELETE FROM canonical_attributes; \
+         DELETE FROM search_index; DELETE FROM search_index_v2; DELETE FROM search_index_edges; \
+         DELETE FROM _fathomdb_projection_terminal WHERE write_cursor NOT IN (1, 2);",
+        true,
+    );
+
+    // 2. Node-before-collection (collection cursor 5 > min canonical_nodes cursor 3).
+    run_shape(
+        "node-before-collection",
+        "DELETE FROM _fathomdb_projection_terminal WHERE write_cursor = 2; \
+         INSERT INTO _fathomdb_projection_terminal(write_cursor, state) VALUES (5, 'up_to_date');",
+        true,
+    );
+
+    // 3. 37 -> 38 (with writes adding _fathomdb_commit_timestamps at cursor >= 12) -> 39 -> 40.
+    {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("v37-v38-writes.sqlite");
+        fs::copy(&fixture_v37, &db).unwrap();
+        fathomdb_engine::migrate_37_to_38(&db, dir.path().join("b38")).unwrap();
+        {
+            fathomdb_engine::register_sqlite_vec_extension();
+            let conn = rusqlite::Connection::open(&db).unwrap();
+            conn.execute(
+                "INSERT INTO _fathomdb_commit_timestamps(write_cursor, committed_at_ms) VALUES (12, 1795354600000)",
+                [],
+            )
+            .unwrap();
+        }
+        let report =
+            fathomdb_engine::migrate_to_current(&db, dir.path().join("b40"), false).unwrap();
+        assert_eq!(report.to_version, fathomdb_schema::SCHEMA_VERSION);
+        let dpi = fathomdb_engine::inspect_data_plane_integrity(
+            &db,
+            fathomdb_engine::DataPlaneIntegrityRequestV1::all(10_000, 100)
+                .unwrap()
+                .with_unbounded(true),
+        )
+        .unwrap();
+        assert!(
+            dpi.findings.is_empty(),
+            "37->38(writes)->39->40 must pass DPI cleanly: {:?}",
+            dpi.findings
+        );
+    }
+
+    // 4a. Negative corruption preservation: illegally deleting canonical_nodes row must NOT be masked.
+    run_shape("corrupt-deleted-node", "DELETE FROM canonical_nodes WHERE write_cursor = 3;", false);
+
+    // 4b. Negative cardinality guard: injecting an extra shadowless orphan terminal row (> custom collections)
+    // must fail closed and NOT mask corruption.
+    run_shape(
+        "corrupt-extra-orphan",
+        "INSERT INTO _fathomdb_projection_terminal(write_cursor, state) VALUES (5, 'up_to_date');",
+        false,
+    );
 }
