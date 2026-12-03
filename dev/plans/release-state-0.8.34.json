@@ -103,7 +103,7 @@
       "depends_on": [
         50
       ],
-      "status": "NOT_STARTED",
+      "status": "PREP_COMPLETE_PUBLISH_HELD",
       "sha": null,
       "design_refs": [
         "dev/plans/0.8.34/slice-60/plan.md",
