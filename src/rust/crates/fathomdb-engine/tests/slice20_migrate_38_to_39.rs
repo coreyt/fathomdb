@@ -489,6 +489,7 @@ fn materialize_real_hot_journal_snapshot(
 
 #[test]
 fn h1_hot_journal_recovers_via_migrate_to_current_and_sdk_opt_in_open() {
+    configure_runtime(RuntimeSqliteMode::Performance).expect("configure runtime");
     let dir = tempfile::tempdir().unwrap();
     let golden_v39 = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../../../dev/fixtures/golden-0.8.32-schema39.sqlite");

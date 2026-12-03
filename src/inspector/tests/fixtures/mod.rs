@@ -499,7 +499,7 @@ pub(crate) fn add_lexical(path: &Path) {
 #[allow(dead_code)]
 pub(crate) fn add_lexical_envelope(path: &Path) -> serde_json::Value {
     let opened = Engine::open_with_choice(path, EmbedderChoice::None).unwrap();
-    let names = (0..8).map(|n| format!("{}-{n}", "a".repeat(4090))).collect::<Vec<_>>();
+    let names = (0..8).map(|n| format!("{}-{n}", "a".repeat(240))).collect::<Vec<_>>();
     let value = "v".repeat(4096);
     opened
         .engine

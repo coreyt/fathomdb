@@ -149,10 +149,10 @@ fn catalog_unicode_declarations_share_one_response_byte_budget() {
     let dir = tempfile::tempdir().unwrap();
     let path = database(dir.path());
     let opened = Engine::open_with_choice(&path, EmbedderChoice::None).unwrap();
-    let declarations = (0..200)
+    let declarations = (0..9000)
         .map(|n| {
             crate::fixtures::projection_spec(
-                &format!("{n}-{}", "🦀".repeat(4096)),
+                &format!("{n}-{}", "🦀".repeat(60)),
                 &[ProjectionRole::Searchable],
                 None,
                 None,

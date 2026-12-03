@@ -6,6 +6,8 @@ pub(crate) mod migrate;
 pub(crate) mod output;
 pub(crate) mod recover;
 
+#[cfg(test)]
+pub(crate) use args::parse_cuda_pool_max_size;
 pub use args::{
     effective_dump_limit, AutoVacuumArg, CheckIntegrityArgs, Cli, Command, CompactArgs,
     CudaPoolArg, DataPlaneIntegrityArgs, DeviceDoctorArgs, DoctorArgs, DoctorCommand,
