@@ -11,12 +11,12 @@ date: 2026-11-30
 > Tracked by [`dev/plans/release-state-0.8.34.json`](../release-state-0.8.34.json) and [`dev/plans/runs/STATUS-0.8.34.md`](../runs/STATUS-0.8.34.md). Separate publication authorization is required before any `v0.8.34` tag.
 
 <!-- BEGIN GENERATED release-state:0.8.34:plan-landed-roll-up -->
-**LANDED on `origin/main`, in full:** Slices 10 (`5b8e9d338`) · 20 (`e0b7a88e1`) · 30 (`4945e462a`) · 40 (`cd840f034`) · 50 (`f0547d5d2`). SCHEMA is 40; remaining ladder = 54 → 55 → 60.<!-- END GENERATED release-state:0.8.34:plan-landed-roll-up -->
+**LANDED on `origin/main`, in full:** Slices 10 (`5b8e9d338`) · 20 (`e0b7a88e1`) · 30 (`4945e462a`) · 40 (`cd840f034`) · 50 (`f0547d5d2`) · 54 (`da82e9e99`). SCHEMA is 40; remaining ladder = 55 → 60.<!-- END GENERATED release-state:0.8.34:plan-landed-roll-up -->
 
 <!-- BEGIN GENERATED release-state:0.8.34:plan-immediate-next -->
-**IMMEDIATE NEXT: Slice 54** (`INSPECTOR-BACKUP-EXPORT`) — Whole-database hot backup and streaming logical export v2 from FathomDB Inspector UI/worker/API
+**IMMEDIATE NEXT: Slice 55** (`PRETAG-HARNESS-AND-TESTPLAN`) — Installed-package SDK consumer smokes for 0.8.34 features, live Postgres+pgvector query-parity harness, repo test-plan update (incl. Inspector), and 0.8.35 HITL verification backlog
 
-**Remaining ladder:** 54 → 55 → 60.<!-- END GENERATED release-state:0.8.34:plan-immediate-next -->
+**Remaining ladder:** 55 → 60.<!-- END GENERATED release-state:0.8.34:plan-immediate-next -->
 
 ## 1. Goal & Theme
 

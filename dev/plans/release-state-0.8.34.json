@@ -105,8 +105,8 @@
         40,
         50
       ],
-      "status": "NOT_STARTED",
-      "sha": null,
+      "status": "LANDED",
+      "sha": "da82e9e99",
       "design_refs": [
         "dev/plans/0.8.34/slice-54/plan.md",
         "dev/plans/0.8.34/slice-54/design.md",
@@ -154,14 +154,14 @@
     20,
     30,
     40,
-    50
+    50,
+    54
   ],
   "remaining_ladder": [
-    54,
     55,
     60
   ],
-  "next_slice": 54,
+  "next_slice": 55,
   "decisions": {
     "ruled": [
       {
