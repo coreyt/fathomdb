@@ -550,6 +550,7 @@ pub(crate) fn has_diagnostics(c: &Connection) -> Result<bool, EngineError> {
 }
 
 #[cfg(any(test, feature = "test-hooks", feature = "operator", feature = "logical-export-v2"))]
+#[cfg_attr(not(any(test, feature = "test-hooks", feature = "operator")), allow(dead_code))]
 pub(crate) fn mark_clean_in_tx(c: &Connection) -> Result<(), EngineError> {
     store(
         c,

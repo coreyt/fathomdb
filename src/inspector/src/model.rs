@@ -229,12 +229,25 @@ fn protected(name: *const std::os::raw::c_char) -> bool {
         || name == b"_fathomdb_embedder_profiles"
         || name == b"_fathomdb_embed_probe"
 }
+fn is_vacuum_schema(db: *const std::os::raw::c_char) -> bool {
+    if db.is_null() {
+        return false;
+    }
+    let bytes = unsafe { std::ffi::CStr::from_ptr(db) }.to_bytes();
+    if bytes == b"vacuum_db" {
+        return true;
+    }
+    let Some(hex) = bytes.strip_prefix(b"vacuum_") else {
+        return false;
+    };
+    hex.len() == 16 && hex.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
 unsafe extern "C" fn authorize(
     _context: *mut std::ffi::c_void,
     action: i32,
     a: *const std::os::raw::c_char,
     b: *const std::os::raw::c_char,
-    _db: *const std::os::raw::c_char,
+    db: *const std::os::raw::c_char,
     _source: *const std::os::raw::c_char,
 ) -> i32 {
     use rusqlite::ffi::*;
@@ -244,6 +257,14 @@ unsafe extern "C" fn authorize(
         && !a.is_null()
         && unsafe { std::ffi::CStr::from_ptr(a) }.to_bytes() == b"_fathomdb_vector_kinds"
     {
+        return SQLITE_OK;
+    }
+    // `Engine::backup` (`VACUUM INTO ?1`) attaches the backup output file as
+    // SQLite's vacuum schema (`"vacuum_<16-hex>"` or `"vacuum_db"`) and copies
+    // rows via `INSERT INTO <vacuum>.<table>`. Permit inserts strictly into
+    // that vacuum output schema while keeping every write to `"main"` (and all
+    // UPDATE/DELETE/DROP/ALTER everywhere) denied.
+    if action == SQLITE_INSERT && is_vacuum_schema(db) {
         return SQLITE_OK;
     }
     let denied = match action {
@@ -332,7 +353,12 @@ mod boundary_tests {
             .env("INSPECTOR_BOUNDARY_WORK", &work)
             .output()
             .unwrap();
-        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stdout));
+        assert!(
+            result.status.success(),
+            "stdout:\n{}\nstderr:\n{}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr)
+        );
         assert_eq!(std::fs::read(cache.join("asset")).unwrap(), b"abc");
     }
     #[test]
@@ -356,12 +382,46 @@ mod boundary_tests {
                 "new sockets must be denied"
             );
         }
+        fathomdb_engine::configure_runtime(fathomdb_engine::RuntimeSqliteMode::Performance)
+            .unwrap();
         super::deny_dense_writes().unwrap();
+        // `Engine::backup` (`VACUUM INTO ?1`) writes only to SQLite's attached
+        // `"vacuum_db"` schema inside `work/` and must succeed under both
+        // Landlock confinement and `deny_dense_writes()`. Open `Engine` before
+        // any raw `rusqlite::Connection::open` so SQLite runtime config runs first.
+        let opened = fathomdb_engine::Engine::open(&path).unwrap();
+        let bak_path = work.join("confined-backup.sqlite");
+        let report = opened
+            .engine
+            .backup(&bak_path)
+            .expect("Engine::backup (VACUUM INTO) must succeed under deny_dense_writes()");
+        assert!(report.bytes > 0);
+        assert_eq!(report.sha256.len(), 64);
+        assert!(std::path::PathBuf::from(format!("{}.sha256", report.path.display())).is_file());
+        opened.engine.close().unwrap();
+        let bak_conn = rusqlite::Connection::open_with_flags(
+            &report.path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        let check: String = bak_conn.query_row("PRAGMA integrity_check", [], |r| r.get(0)).unwrap();
+        assert_eq!(check, "ok");
+        drop(bak_conn);
+
         let c = rusqlite::Connection::open(&path).unwrap();
         let result = c.execute("DELETE FROM _fathomdb_embed_probe", []);
         assert!(result.is_err(), "probe embedding mutations must be denied");
         assert!(c.execute("DELETE FROM _fathomdb_vector_rows", []).is_err());
         assert!(c.execute("DROP TABLE _fathomdb_vector_spans", []).is_err());
+        assert!(
+            c.execute(
+                "INSERT INTO _fathomdb_embedder_profiles (profile, name, revision, dimension) \
+                 VALUES ('bad', 'bad', 'bad', 1)",
+                [],
+            )
+            .is_err(),
+            "direct INSERT into main protected dense tables must remain denied"
+        );
         let _: i64 = c.query_row("SELECT count(*) FROM canonical_nodes", [], |r| r.get(0)).unwrap();
     }
 }

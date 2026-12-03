@@ -1016,6 +1016,7 @@ fn mint_id(connection: &Connection) -> Result<ProjectionGenerationId, EngineErro
 /// bootstrap generation, or mints the initial serving row directly when the
 /// target database was bootstrapped without opening an `Engine`.
 #[cfg(any(test, feature = "test-hooks", feature = "operator", feature = "logical-export-v2"))]
+#[cfg_attr(not(any(test, feature = "test-hooks", feature = "operator")), allow(dead_code))]
 pub(crate) fn install_restored_generation(
     connection: &Connection,
 ) -> Result<ProjectionGenerationId, EngineError> {

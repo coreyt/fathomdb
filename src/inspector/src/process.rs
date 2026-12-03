@@ -745,7 +745,7 @@ fn read_manifest_v2_bounded(
                 return Err("export_failed");
             }
             let name_end = header[0..100].iter().position(|&b| b == 0).unwrap_or(100);
-            if &header[0..name_end] != b"manifest.json" {
+            if &header[0..name_end] != b"manifest.json" || header[345] != 0 {
                 return Err("export_failed");
             }
             let typeflag = header[156];
