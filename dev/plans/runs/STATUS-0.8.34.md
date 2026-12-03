@@ -1,12 +1,12 @@
 # FathomDB 0.8.34 release status
 
-**ACTIVE — `dev/0.8.34` pre-publication qualification COMPLETE (Slices 10–50 `LANDED`; Slice 60 `PREP_COMPLETE_PUBLISH_HELD` awaiting HITL merge & `v0.8.34` publication authorization).**
+**ACTIVE — `dev/0.8.34` in progress (Slices 10–50 `LANDED`; owner added Slice 54 `INSPECTOR-BACKUP-EXPORT` and Slice 55 `PRETAG-HARNESS-AND-TESTPLAN` ahead of Slice 60 final refresh & HITL publication gate).**
 The [state](../release-state-0.8.34.json) owns structured status, decisions, and delivery receipts.
 The [master plan](../0.8.34/plan.md), [scope](../0.8.34/scope.md), and [Slice 9 triage](../0.8.34/prework/slice-9-triage.md) own settled HITL decisions, requirements, and execution contracts.
 
 ## Current state
 
-<!-- BEGIN GENERATED release-state:0.8.34:status-current-state -->**Next is Slice 60 (DOCS-AND-PUBLICATION), PREP_COMPLETE_PUBLISH_HELD.** Completed on local `dev/0.8.34` per release state: 10 (`5b8e9d338`) · 20 (`e0b7a88e1`) · 30 (`4945e462a`) · 40 (`cd840f034`) · 50 (`f0547d5d2`) — state-owned, not an `origin/main` claim.<!-- END GENERATED release-state:0.8.34:status-current-state -->
+<!-- BEGIN GENERATED release-state:0.8.34:status-current-state -->**Next is Slice 54 (INSPECTOR-BACKUP-EXPORT), NOT_STARTED.** Completed on local `dev/0.8.34` per release state: 10 (`5b8e9d338`) · 20 (`e0b7a88e1`) · 30 (`4945e462a`) · 40 (`cd840f034`) · 50 (`f0547d5d2`) — state-owned, not an `origin/main` claim.<!-- END GENERATED release-state:0.8.34:status-current-state -->
 
 - **Phase A Prework Audits (`Slices 0–9`) — COMPLETE (`f1aa7dec6`, HITL Gate 1 & Gate 2 approved `2026-11-30`):**
   - Cut `dev/0.8.34` worktree at `/mnt/data/worktrees/fathomdb-0.8.34` from `origin/main` (`b454b9534`).
@@ -34,8 +34,10 @@ The [master plan](../0.8.34/plan.md), [scope](../0.8.34/scope.md), and [Slice 9 
 | 30 | `LOGICAL-EXPORT-V2` | Streaming logical export & import `v2` container (`PR-01`, bounded RSS, mandatory closures, embed probe, `proptest`) | 20 | `LANDED` (`4945e462a`) |
 | 40 | `DAY2-OPS` | Governed SDK hot backup (`PR-03` Phase A), online compaction (`PR-05`), and resumable/unbounded data-plane integrity (`PR-04`) | 20 | `LANDED` (`cd840f034`) |
 | 50 | `QUALIFICATION-MATRIX` | QEMU/KVM `dm-flakey` mid-migrate cut, packaged CLI wheel smoke (`SM-AC-14`), and Postgres exit / multi-DB combine recipes | 30, 40 | `LANDED` (`f0547d5d2`, hardening `02f221d13`) |
-| 60 | `DOCS-AND-PUBLICATION` | Targeted `0.8.34` public docs lockstep, full-workspace qualification, and separately HITL-gated publication | 50 | `PREP_COMPLETE_PUBLISH_HELD` (`d68e30166`, awaiting HITL publish gate) |
+| 54 | `INSPECTOR-BACKUP-EXPORT` | Whole-database hot backup and streaming logical export `v2` from FathomDB Inspector UI/worker/API | 30, 40, 50 | `NOT_STARTED` |
+| 55 | `PRETAG-HARNESS-AND-TESTPLAN` | Installed-package SDK consumer smokes for `0.8.34` features, live Postgres+`pgvector` query-parity harness, repo test-plan update (incl. Inspector), and `0.8.35` HITL verification backlog | 50, 54 | `NOT_STARTED` |
+| 60 | `DOCS-AND-PUBLICATION` | Targeted `0.8.34` public docs lockstep, full-workspace qualification, and separately HITL-gated publication | 50, 54, 55 | `PREP_COMPLETE_PUBLISH_HELD` (`d68e30166`, refresh after 54–55) |
 
 ## Next action
 
-<!-- BEGIN GENERATED release-state:0.8.34:status-next-action -->**Await explicit publication authorization for Slice 60 (DOCS-AND-PUBLICATION)** — Targeted 0.8.34 public docs lockstep, full-workspace qualification, and separately HITL-gated publication. **Remaining ladder:** 60.<!-- END GENERATED release-state:0.8.34:status-next-action -->
+<!-- BEGIN GENERATED release-state:0.8.34:status-next-action -->**Commission Slice 54 (INSPECTOR-BACKUP-EXPORT)** — Whole-database hot backup and streaming logical export v2 from FathomDB Inspector UI/worker/API. **Remaining ladder:** 54 → 55 → 60.<!-- END GENERATED release-state:0.8.34:status-next-action -->

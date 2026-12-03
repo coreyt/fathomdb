@@ -97,11 +97,47 @@
       ]
     },
     {
+      "slice": 54,
+      "short": "INSPECTOR-BACKUP-EXPORT",
+      "title": "Whole-database hot backup and streaming logical export v2 from FathomDB Inspector UI/worker/API",
+      "depends_on": [
+        30,
+        40,
+        50
+      ],
+      "status": "NOT_STARTED",
+      "sha": null,
+      "design_refs": [
+        "dev/plans/0.8.34/slice-54/plan.md",
+        "dev/plans/0.8.34/slice-54/design.md",
+        "dev/plans/0.8.34/plan.md"
+      ]
+    },
+    {
+      "slice": 55,
+      "short": "PRETAG-HARNESS-AND-TESTPLAN",
+      "title": "Installed-package SDK consumer smokes for 0.8.34 features, live Postgres+pgvector query-parity harness, repo test-plan update (incl. Inspector), and 0.8.35 HITL verification backlog",
+      "depends_on": [
+        50,
+        54
+      ],
+      "status": "NOT_STARTED",
+      "sha": null,
+      "design_refs": [
+        "dev/plans/0.8.34/slice-55/plan.md",
+        "dev/plans/0.8.34/slice-55/design.md",
+        "dev/test-plan.md",
+        "dev/plans/0.8.35/plan.md"
+      ]
+    },
+    {
       "slice": 60,
       "short": "DOCS-AND-PUBLICATION",
       "title": "Targeted 0.8.34 public docs lockstep, full-workspace qualification, and separately HITL-gated publication",
       "depends_on": [
-        50
+        50,
+        54,
+        55
       ],
       "status": "PREP_COMPLETE_PUBLISH_HELD",
       "sha": null,
@@ -121,9 +157,11 @@
     50
   ],
   "remaining_ladder": [
+    54,
+    55,
     60
   ],
-  "next_slice": 60,
+  "next_slice": 54,
   "decisions": {
     "ruled": [
       {

@@ -11,12 +11,12 @@ date: 2026-11-30
 > Tracked by [`dev/plans/release-state-0.8.34.json`](../release-state-0.8.34.json) and [`dev/plans/runs/STATUS-0.8.34.md`](../runs/STATUS-0.8.34.md). Separate publication authorization is required before any `v0.8.34` tag.
 
 <!-- BEGIN GENERATED release-state:0.8.34:plan-landed-roll-up -->
-**LANDED on `origin/main`, in full:** Slices 10 (`5b8e9d338`) · 20 (`e0b7a88e1`) · 30 (`4945e462a`) · 40 (`cd840f034`) · 50 (`f0547d5d2`). SCHEMA is 40; remaining ladder = 60.<!-- END GENERATED release-state:0.8.34:plan-landed-roll-up -->
+**LANDED on `origin/main`, in full:** Slices 10 (`5b8e9d338`) · 20 (`e0b7a88e1`) · 30 (`4945e462a`) · 40 (`cd840f034`) · 50 (`f0547d5d2`). SCHEMA is 40; remaining ladder = 54 → 55 → 60.<!-- END GENERATED release-state:0.8.34:plan-landed-roll-up -->
 
 <!-- BEGIN GENERATED release-state:0.8.34:plan-immediate-next -->
-**IMMEDIATE NEXT: Slice 60** (`DOCS-AND-PUBLICATION`) — Targeted 0.8.34 public docs lockstep, full-workspace qualification, and separately HITL-gated publication
+**IMMEDIATE NEXT: Slice 54** (`INSPECTOR-BACKUP-EXPORT`) — Whole-database hot backup and streaming logical export v2 from FathomDB Inspector UI/worker/API
 
-**Remaining ladder:** 60.<!-- END GENERATED release-state:0.8.34:plan-immediate-next -->
+**Remaining ladder:** 54 → 55 → 60.<!-- END GENERATED release-state:0.8.34:plan-immediate-next -->
 
 ## 1. Goal & Theme
 
