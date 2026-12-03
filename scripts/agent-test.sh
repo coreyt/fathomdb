@@ -207,6 +207,7 @@ run_tier_suite fast test-cuda-cpu-nonuse python3 -m unittest discover -s scripts
 run_tier_suite fast test-python-wheel-contents bash scripts/lib/run-script-batch.sh --pytest scripts/tests/test_python_wheel_contents.py
 run_tier_suite fast test-slice100-checkpoint-operator python3 -m unittest discover \
   -s tests/slice100-checkpoint -p 'test_*.py'
+run_tier_suite fast test-postgres-pgvector-parity-offline python3 scripts/tests/test_postgres_pgvector_parity.py --offline-only
 
 agent_remeasure_platform_reason=""
 if [ "$slice30_measurement_host_os" != "Linux" ]; then

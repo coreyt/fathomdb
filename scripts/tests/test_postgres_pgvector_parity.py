@@ -28,6 +28,7 @@ Execution modes:
 
 from __future__ import annotations
 
+import argparse
 from contextlib import closing
 import hashlib
 import json
@@ -658,6 +659,86 @@ def run_postgres_pgvector_parity() -> dict:
             }
 
 
+def run_offline_self_test() -> dict[str, object]:
+    """Pure-stdlib offline self-test of the PostgreSQL + pgvector loader helpers.
+
+    Exercises manifest SHA-256 verification, NDJSON + binary ``vectors.f32.bin``
+    streaming, float32 ``:.9g`` round-trip formatting, SQL literal escaping, and
+    JSONB property normalization without requiring a container runtime or DSN.
+    """
+    assert _sql_literal(None) == "NULL"
+    assert _sql_literal(True) == "TRUE"
+    assert _sql_literal(False) == "FALSE"
+    assert _sql_literal(42) == "42"
+    assert _sql_literal("O'Hare") == "'O''Hare'"
+
+    assert _normalize_properties(None) is None
+    assert _normalize_properties('{"region":"north","priority":5}') == '{"region": "north", "priority": 5}'
+    assert _normalize_properties({"region": "north", "priority": 5}) == '{"region": "north", "priority": 5}'
+
+    sample_vec = list(struct.unpack("<4f", struct.pack("<4f", 0.12345679, -0.5, 1.0, 0.0)))
+    formatted = _format_pgvector(sample_vec)
+    assert formatted.startswith("[") and formatted.endswith("]")
+    for bad in (float("nan"), float("inf"), float("-inf")):
+        try:
+            _format_pgvector([bad])
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError(f"expected non-finite vector component {bad!r} to be rejected")
+
+    with tempfile.TemporaryDirectory(prefix="fathomdb-pg-offline-") as tmp:
+        export_dir = Path(tmp)
+        nodes_bytes = (
+            json.dumps({"write_cursor": 1, "scope": "default", "logical_id": "node:a", "body": "alpha"}) + "\n"
+        ).encode("utf-8")
+        vrows_bytes = (
+            json.dumps({"rowid": 1, "write_cursor": 1, "kind": "doc"}) + "\n"
+        ).encode("utf-8")
+        vbin_bytes = struct.pack("<4f", *sample_vec)
+
+        (export_dir / "canonical_nodes.ndjson").write_bytes(nodes_bytes)
+        (export_dir / "vector_rows.ndjson").write_bytes(vrows_bytes)
+        (export_dir / "vectors.f32.bin").write_bytes(vbin_bytes)
+
+        manifest = {
+            "format": "fathomdb.logical-export/v2",
+            "include_vectors": True,
+            "vector_dimension": 4,
+            "files": [
+                {
+                    "path": name,
+                    "byte_len": len(payload),
+                    "sha256": hashlib.sha256(payload).hexdigest(),
+                }
+                for name, payload in (
+                    ("canonical_nodes.ndjson", nodes_bytes),
+                    ("vector_rows.ndjson", vrows_bytes),
+                    ("vectors.f32.bin", vbin_bytes),
+                )
+            ],
+        }
+        (export_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+        verified = _verify_manifest(export_dir)
+        assert verified["vector_dimension"] == 4
+        nodes = list(_stream_ndjson(export_dir / "canonical_nodes.ndjson"))
+        assert len(nodes) == 1 and nodes[0]["logical_id"] == "node:a"
+        vecs = list(_stream_vectors(export_dir, 4))
+        assert len(vecs) == 1 and vecs[0][:3] == (1, 1, "doc") and vecs[0][3] == formatted
+
+        # Tampering a shard must fail SHA-256 verification.
+        (export_dir / "vectors.f32.bin").write_bytes(vbin_bytes[:-1] + b"\xff")
+        try:
+            _verify_manifest(export_dir)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError("expected tampered vectors.f32.bin to fail _verify_manifest")
+
+    return {"offline_self_test": "ok", "vectors_verified": len(vecs)}
+
+
 def test_postgres_pgvector_parity() -> None:
     """Pytest entrypoint for live PostgreSQL + pgvector data-parity verification."""
     summary = run_postgres_pgvector_parity()
@@ -671,5 +752,16 @@ def test_postgres_pgvector_parity() -> None:
 
 
 if __name__ == "__main__":
-    result = run_postgres_pgvector_parity()
-    print(f"postgres+pgvector parity: PASS {json.dumps(result, sort_keys=True)}")
+    parser = argparse.ArgumentParser(description="PostgreSQL + pgvector export parity harness.")
+    parser.add_argument(
+        "--offline-only",
+        action="store_true",
+        help="Run pure-stdlib offline self-tests of manifest/NDJSON/pgvector loader helpers.",
+    )
+    args = parser.parse_args()
+    if args.offline_only:
+        result = run_offline_self_test()
+        print(f"postgres+pgvector parity (offline): PASS {json.dumps(result, sort_keys=True)}")
+    else:
+        result = run_postgres_pgvector_parity()
+        print(f"postgres+pgvector parity: PASS {json.dumps(result, sort_keys=True)}")

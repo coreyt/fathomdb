@@ -20,6 +20,8 @@ no external registries or GPU runners have been touched.
 - `6eff60c09` — `chore(0.8.34): Slice 60 version flip, public docs lockstep, release hardening & TC-2a9f89fa retarget`
 - `635f6120b` — `fix(0.8.34): align Slice 60 tests with Schema 40, attribute-name cap, and runtime init ordering`
 - `d68e30166` — `fix(0.8.34): resolve Slice 60 adversarial review FIX-1 doc accuracy findings and Python mock open signatures`
+- `580b348ab`..`f8ee0f4a9` — Slice 54 (`INSPECTOR-BACKUP-EXPORT`, `da82e9e99`) and Slice 55 (`PRETAG-HARNESS-AND-TESTPLAN`, `d4265f905`) landed after Slice 60 pre-publish qualification
+- `55a2060a9` — `fix(0.8.34): allow VACUUM INTO vacuum_<hex> schema under Inspector cached-cpu confinement & silence logical-export-v2 dead_code` (resolving all 5 findings from fresh adversarial review of Slices 54–55; re-audited `APPROVE`)
 
 ## Completed Pre-Publication Deliverables
 
@@ -51,6 +53,13 @@ no external registries or GPU runners have been touched.
 - `bash scripts/check-ledgers.sh`: **PASS** (`3` ledgers, `seq 1..389` contiguous).
 - `./scripts/agent-lint-md.sh && ./scripts/agent-lint-docs.sh`: **PASS**.
 - Independent read-only adversarial diff review (`Model: pro`): **`APPROVE`** on `d68e30166` (after 1 `FIX-1` cycle).
+
+### Post-Slice-54/55 Refresh (on `55a2060a9` + `test-postgres-pgvector-parity-offline` wiring)
+
+- Wired pure-stdlib `--offline-only` self-test of `scripts/tests/test_postgres_pgvector_parity.py` into `scripts/agent-test.sh` (`fast` tier; total registered suites `65 = 55 fast + 10 heavy`) and regenerated `docs/generated/contributor-map.md`.
+- `./scripts/agent-verify.sh` (`55a2060a9`, heavy tier `10/10` passed: `test-rust`, `test-check-low-core-concurrency`, `test-heavy-engine-slice-suites`, `test-heavy-sdk-slice-suites`, `test-slice30-g-cli`, `test-python`, `test-python-native-receipt`, `test-ts`, `test-napi-build-hermetic-executable`, `test-tegra-node-early-cuinit`) + `NPM_CONFIG_CACHE=/tmp/fathomdb-npm-cache ./scripts/agent-verify.sh --tier=fast` (`55/55` fast suites passed, `skipped=0`, `excluded=0`, `agent-security: 0 violation(s), 0 blocker(s), 1 downgrade(s)`): **PASS (`65/65`)**.
+- `bash scripts/check-release-state-views.sh`, `bash scripts/check-board-currency.sh --tip HEAD`, `python3 scripts/check-public-doc-truth.py`, `python3 scripts/check-release-contract-truth.py`, `python3 scripts/check-traceability-contracts.py --root .`, `./scripts/agent-lint-md.sh`, `./scripts/agent-lint-docs.sh`, `mkdocs build --strict`: **PASS**.
+- Independent read-only adversarial diff review of Slices 54–55 (`Model: pro`): **`APPROVE`** (`0` remaining findings).
 
 ## HITL Publication Gate Checklist (Phase D — Awaiting Owner Sign-Off)
 
