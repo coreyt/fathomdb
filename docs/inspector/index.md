@@ -1,11 +1,11 @@
 # FathomDB Inspector
 
-**Inspector targets FathomDB 0.8.32 (schema 39, refusing schema 38 and older).**
+**Inspector targets FathomDB 0.8.34 (schema 40, refusing schema 39 and older).**
 Record/tree, outside-`body` node/edge `properties`, active-`scope` switching
 and per-view scope filters strictly subordinate to `D-01` nondisclosure,
 record-keyed lexical, stored-vector/L2, cache-only CPU hybrid, current and
 historical `as_of` directed graph, provenance, retained history, and
-two-observation comparison are implemented for FathomDB 0.8.32 (schema 39,
+two-observation comparison are implemented for FathomDB 0.8.34 (schema 40,
 `TABLE_MANIFEST`-backed admission) and qualified natively on Ubuntu 24.04
 (`glibc 2.39`) with Chromium and bundled SQLite (`D4 = B`). Release archives
 (`fathomdb-inspector-0.3.0-linux-x86_64.tar.gz` and
@@ -30,7 +30,7 @@ A generic SQLite table browser does not cover this purpose.
 - Pin two bounded observations in session (including distinct `as_of` graph snapshots) and compare identity membership, actual ranks and method-specific values with each original request/read context.
 
 Initial support is one existing local database at the selected build's current
-schema (schema 39 for FathomDB 0.8.32; schema 38 and older refuse cleanly),
+schema (schema 40 for FathomDB 0.8.34; schema 39 and older refuse cleanly),
 with external writers stopped.
 Inspector may start/own the Engine and its workers; normal startup/background
 work can change database files and projection state. Inspector controls inspect

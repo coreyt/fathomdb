@@ -62,7 +62,7 @@ the retained list before their publication is verified.
 ## Publish
 
 Publication is deliberately manual: it requires an exact reviewed commit on
-`release/0.8.32`, then uses the dedicated Jetson workflow. Wait until hosted
+`release/0.8.34`, then uses the dedicated Jetson workflow. Wait until hosted
 `ci.yml` on `main` and `release.yml`'s `all-builds-passed` gate succeed on the
 final release SHA before dispatching `publish_to_pages=true` (if running Jetson
 in parallel with `release.yml`, dispatch `publish_to_pages=false` first for
@@ -79,7 +79,7 @@ deployments API and fails closed when the requested SHA was already deployed.
 
 Dispatch the
 workflow from an authenticated operator host with the exact remote branch
-head, `candidate_version=0.8.32` and `publish_to_pages=true`; its
+head, `candidate_version=0.8.34` and `publish_to_pages=true`; its
 `post-publish-smoke-jetson` job runs the installed public-artifact proof.
 Alternatively, from a clean checkout on the classic Jetson host with
 authenticated `gh`, the operator helper dispatches the same workflow and
@@ -87,8 +87,8 @@ repeats the public-artifact smokes locally:
 
 ```bash
 scripts/release/publish-tegra-pages.sh \
-  --candidate-version 0.8.32 \
-  --candidate-sha <remote-release-0.8.32-head>
+  --candidate-version 0.8.34 \
+  --candidate-sha <remote-release-0.8.34-head>
 ```
 
 The script refuses a SHA that is not the current remote release-branch head,
@@ -114,7 +114,7 @@ The site serves:
 ```text
 https://fathomadb.github.io/fathomdb/tegra/simple/
 https://fathomadb.github.io/fathomdb/tegra/node/
-https://fathomadb.github.io/fathomdb/tegra/packages/fathomdb-linux-arm64-gnu-tegra-0.8.32.tgz
+https://fathomadb.github.io/fathomdb/tegra/packages/fathomdb-linux-arm64-gnu-tegra-0.8.34.tgz
 ```
 
 The workflow's `post-publish-smoke-jetson` job runs two post-publication
@@ -122,7 +122,7 @@ smokes on the Jetson. The operator script also runs these smokes when invoked
 from the Jetson host:
 
 - the installed Pages-wheel forced-CUDA smoke;
-- a Node smoke that installs `fathomdb@0.8.32` from npm and the tarball from
+- a Node smoke that installs `fathomdb@0.8.34` from npm and the tarball from
   its Pages URL. It checks the downloaded tarball's SHA-256 against the
   Jetson build digest before installing. It then repeats forced-CUDA
   embedding with its GPU allocation witness, forced-CUDA reranking (checked
@@ -135,7 +135,7 @@ INCOMPLETE.
 
 ## Current allocation witness contract
 
-The 0.8.32 artifacts use
+The 0.8.34 artifacts use
 `fathomdb.tegra-gpu-allocation-witness/v2`. Its tagged `measurement` identifies
 which counter proves model allocation. On Tegra, `private_pool_used` requires
 an actual private pool, checked completion, at least 64 MiB of live model

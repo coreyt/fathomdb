@@ -13,7 +13,7 @@ build-backend = "maturin"
 
 [project]
 name = "fathomdb"
-version = "0.8.32"
+version = "0.8.34"
 description = "FathomDB Python SDK — PyO3 binding to the fathomdb-engine Rust core"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -28,8 +28,8 @@ license-files = ["LICENSE"]
 dependencies = []
 
 [project.optional-dependencies]
-cli = ["fathomdb-cli==0.8.32"]
-mcp = ["fathomdb-mcp==0.8.32"]
+cli = ["fathomdb-cli==0.8.34"]
+mcp = ["fathomdb-mcp==0.8.34"]
 test = ["pytest>=8", "hypothesis>=6", "maturin>=1.9,<2", "pyyaml>=6", "numpy>=1.24", "scipy>=1.11", "networkx>=3.0"]
 # Clean-clone quality gate: Ruff 0.15.17 is the reviewed version that passes
 # `ruff check src/python`. Upgrades require an explicit reproducibility review,

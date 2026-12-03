@@ -185,7 +185,7 @@ specific caller source.
 
 ## Schedule an explicit maintenance window
 
-New format-39 stores (`0.8.32`; format-38 in `0.8.31`) can opt
+New format-40 stores (`0.8.34`; format-39 in `0.8.32`) can opt
 into persisted explicit maintenance:
 
 ```python
@@ -224,12 +224,16 @@ Handle close/drop releases temporary ownership but cannot forgive durable debt.
 Explicit reopen preserves policy/fences and performs no autonomous cleanup.
 
 Autonomous remains the default. Direct online erase/purge under explicit policy
-refuses `maintenance_required`; use the window's selected ticket. Format 39 is
-required for both profiles in `0.8.32` (Format 38 in `0.8.31`): quiescent committed Schema 38 stores (and chained Schema 37 stores)
-with no pending erasures upgrade offline via
-`fathomdb migrate --backup-dir <dir> <db_path>` (`38 -> 39` and chained
-`37 -> 38 -> 39`), while earlier stores are refused with no automatic migration
-or in-place opt-in. Finish/export older
+refuses `maintenance_required`; use the window's selected ticket. Format 40 is
+required for both profiles in `0.8.34` (Format 39 in `0.8.32`): quiescent
+committed Schema 37, 38, and 39 stores upgrade offline via
+`fathomdb migrate --backup-dir <dir> <db_path>` (or opt-in SDK
+`Engine.open(..., migrate=True, migrate_backup_dir=...)`), preserving
+`phase='queued'` erasure requests across `migrate` while failing closed on
+active/incomplete fences (note: `fathomdb export` fails closed on
+`phase='queued'` erasure requests so queued obligations are never silently
+dropped). Earlier (`< 37`) stores are refused with no in-place upgrade path.
+Finish/export older
 stores using their supported old product procedures. This API promises no
 immediate revocation, completion deadline, backup deletion or universal storage
 remanence. TypeScript uses camelCase methods and fields with the same outcome

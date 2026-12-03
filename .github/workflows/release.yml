@@ -102,10 +102,7 @@ jobs:
             exit 1
           fi
       - name: Install actionlint
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash \
-            | bash -s -- 1.7.12
-          sudo mv actionlint /usr/local/bin/actionlint
+        run: bash scripts/install-actionlint.sh
       - name: Validate workflow YAML
         run: actionlint -config-file .github/actionlint.yaml .github/workflows/*.yml
       - name: Require first-publish SDK API token before any release tier
@@ -486,6 +483,7 @@ jobs:
         with:
           toolchain: "1.95.0"
           targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           target: ${{ matrix.target }}
@@ -501,6 +499,10 @@ jobs:
           args: --release --out dist --features pyo3/extension-module,default-embedder -i ${{ matrix.interpreters || 'python3.10 python3.11 python3.12' }}
           manylinux: ${{ matrix.manylinux || 'auto' }}
           working-directory: src/python
+      - name: Restore host ownership of manylinux target artifacts
+        if: ${{ runner.os == 'Linux' && always() }}
+        shell: bash
+        run: if [ -d target ]; then sudo chown -R "$(id -u):$(id -g)" target; fi
       - uses: ./.github/actions/upload-artifact-retry
         with:
           name: python-dist-${{ matrix.target }}
@@ -545,6 +547,7 @@ jobs:
         with:
           toolchain: "1.95.0"
           targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           target: ${{ matrix.target }}
@@ -552,6 +555,10 @@ jobs:
           args: --release --out dist --locked
           manylinux: ${{ matrix.manylinux }}
           working-directory: src/python-cli
+      - name: Restore host ownership of manylinux target artifacts
+        if: ${{ runner.os == 'Linux' && always() }}
+        shell: bash
+        run: if [ -d target ]; then sudo chown -R "$(id -u):$(id -g)" target; fi
       - name: Verify CLI wheel contents
         shell: bash
         run: python3 scripts/check_python_wheel_contents.py --kind cli src/python-cli/dist/*.whl
@@ -630,6 +637,7 @@ jobs:
         with:
           toolchain: "1.95.0"
           targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           target: ${{ matrix.target }}
@@ -637,6 +645,10 @@ jobs:
           args: --release --out dist --locked --features default-embedder
           manylinux: ${{ matrix.manylinux }}
           working-directory: src/python-mcp
+      - name: Restore host ownership of manylinux target artifacts
+        if: ${{ runner.os == 'Linux' && always() }}
+        shell: bash
+        run: if [ -d target ]; then sudo chown -R "$(id -u):$(id -g)" target; fi
       - name: Verify MCP wheel contents
         shell: bash
         run: python3 scripts/check_python_wheel_contents.py --kind mcp src/python-mcp/dist/*.whl

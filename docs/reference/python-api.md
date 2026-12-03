@@ -1,9 +1,9 @@
 # Python API
 
 Module: `fathomdb`. Authoritative spec:
-[`dev/interfaces/python.md`](https://github.com/fathomadb/fathomdb/blob/release/0.8.32/dev/interfaces/python.md).
+[`dev/interfaces/python.md`](https://github.com/fathomadb/fathomdb/blob/release/0.8.34/dev/interfaces/python.md).
 
-> **Release 0.8.32, pre-1.0 beta.**
+> **Release 0.8.34, pre-1.0 beta (publication pending; newest published release: `0.8.32`).**
 
 ## Representative top-level imports
 
@@ -1099,10 +1099,26 @@ are not frozen across concurrent additive writes). Cross-scope edge endpoints
 raise `WriteValidationError` and cross-scope evidence tokens raise
 `EvidenceError("evidence_unavailable")` (D-01 nondisclosure).
 
+## Day-2 maintenance and opt-in open-time migration (0.8.34, Schema 40)
+
+- **Hot backup (`engine.backup(out_path) -> BackupReport`):** Executes SQLite
+  `VACUUM INTO` under the engine lock and returns a typed `BackupReport`
+  (`path`, `bytes_written`, `schema_version`, `sha256`). Restore remains
+  CLI-only.
+- **Online incremental compaction (`engine.compact(max_pages=None) -> CompactReport`):**
+  Runs `PRAGMA incremental_vacuum` and returns a typed `CompactReport`
+  (`pages_freed`, `freelist_before`, `freelist_after`, `auto_vacuum_mode`).
+- **Opt-in open-time migration (`Engine.open(..., migrate=True, migrate_backup_dir=...)`):**
+  Default `Engine.open` remains strictly `CurrentOnly` (Schema 40). Passing
+  `migrate=True` requires an explicit `migrate_backup_dir` (fail-closed if
+  omitted) and upgrades committed Schema 37–39 stores atomically with a
+  SHA-256-verified backup. Failures raise `MigrationError` carrying typed
+  `schema_version_before`, `schema_version_current`, and `step_id` attributes.
+
 ## See also
 
 - [Quickstart](../getting-started/quickstart.md)
 - [Config knobs](config.md)
 - [Errors](errors.md)
 - [Erasure](../operations/erasure.md)
-- Locked spec: [`dev/interfaces/python.md`](https://github.com/fathomadb/fathomdb/blob/release/0.8.32/dev/interfaces/python.md)
+- Locked spec: [`dev/interfaces/python.md`](https://github.com/fathomadb/fathomdb/blob/release/0.8.34/dev/interfaces/python.md)

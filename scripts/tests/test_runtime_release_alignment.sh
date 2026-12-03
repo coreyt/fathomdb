@@ -41,8 +41,8 @@ else
   fail "release publishing must use the pinned Node-bundled npm in every npm publish job"
 fi
 
-if grep -q 'actionlint/v1.7.12/scripts/download-actionlint.bash' "$release" \
-  && grep -q 'bash -s -- 1.7.12' "$release" \
+if grep -q 'bash scripts/install-actionlint.sh' "$release" \
+  && ! grep -q 'download-actionlint.bash' "$release" \
   && grep -q 'readonly ACTIONLINT_VERSION="1.7.12"' "$REPO_ROOT/scripts/agent-lint.sh" \
   && grep -Fqx 'readonly ACTIONLINT_VERSION="1.7.12"' "$REPO_ROOT/scripts/install-actionlint.sh" \
   && grep -Fqx 'bash "$SCRIPT_DIR/install-actionlint.sh"' "$REPO_ROOT/scripts/bootstrap.sh" \

@@ -69,8 +69,8 @@ try {
 | `DatabaseNotFoundError`            | `create_if_missing=False` / `createIfMissing: false` refused a missing or zero-length database path | `path`                                                                   | check the database path or enable creation |
 | `CorruptionError`                  | Open-time integrity failure                                                   | `kind`, `stage`, `recovery_hint_code` / camelCase + `doc_anchor`         | follow `recovery_hint_code`; see `doctor` + `recover` |
 | `RuntimeConfigurationError`        | SQLite startup mode is late, conflicts, or SQLite rejected configuration      | `reason`, `requested_mode`, `effective_mode`, `sqlite_code` / camelCase | configure once before the first Engine open; restart to change mode |
-| `IncompatibleSchemaVersionError`   | DB on-disk schema not compatible with this build                              | —                                                                        | for committed Schema 37 or 38 stores, run offline `fathomdb migrate --backup-dir <dir> <db_path>`; for stores older than 37 or downgrades, export with the matching old product and re-ingest into a fresh current store |
-| `MigrationError`                   | Migration step failed                                                         | —                                                                        | see `doctor check-integrity`; may require `recover` |
+| `IncompatibleSchemaVersionError`   | DB on-disk schema not compatible with this build                              | —                                                                        | for committed Schema 37, 38, or 39 stores, run offline `fathomdb migrate --backup-dir <dir> <db_path>` (or opt-in SDK `Engine.open(..., migrate=True, migrate_backup_dir=...)`); for stores older than 37 or downgrades, export with the matching old product and re-ingest into a fresh current store |
+| `MigrationError`                   | Migration step failed (or opt-in migration preflight refused)                 | `schema_version_before`, `schema_version_current`, `step_id` / `schemaVersionBefore`, `schemaVersionCurrent`, `stepId` | inspect typed attributes + backup receipt; see `doctor check-integrity` or `fathomdb migrate --restore` |
 | `EmbedderIdentityMismatchError`    | Configured embedder identity differs from stored                              | `stored_name`, `stored_revision`, `supplied_name`, `supplied_revision`   | restore prior embedder OR re-embed with new identity |
 | `EmbedderDimensionMismatchError`   | Configured embedder dimension differs from stored                             | `stored`, `supplied`                                                     | restore prior dimension OR re-embed |
 | `ExtractorError`                   | BYO-LLM extraction harness protocol error (`ingest_with_extractor`)          | —                                                                        | check extractor command + stderr |
@@ -109,8 +109,9 @@ running after the shared 30-second drain budget yields `SchedulerError`.
 
 `EngineError` (Python) and `FathomDbError` (TypeScript) share **48** concrete
 leaf subclasses (**49** total shared error classes including the base class,
-matching Rust `fathomdb_sdk::ErrorKind::ALL`, including `ScopeViolationError`
-and `DatabaseNotFoundError` in `0.8.32`).
+matching Rust `fathomdb_sdk::ErrorKind::ALL`, with typed `MigrationError`
+attributes added in `0.8.34` alongside `ScopeViolationError` and
+`DatabaseNotFoundError` from `0.8.32`).
 
 ## Caller scope isolation and D-01 nondisclosure (0.8.32)
 

@@ -1,7 +1,7 @@
 # Inspector concepts
 
 These concepts describe the data and observations in Inspector
-(targeting FathomDB 0.8.32 / schema 39). Installed technical checks cover the
+(targeting FathomDB 0.8.34 / schema 40). Installed technical checks cover the
 selected `D4 = B` Ubuntu 24.04 pairing; the unperformed human study remains
 removed by owner decision.
 
@@ -9,7 +9,7 @@ removed by owner decision.
 
 Canonical nodes and edges are records. A record's kind classifies it; structural
 role is another axis. Edges have endpoints and their own identity and content.
-In Schema 39, canonical nodes and edges can store structured JSON `properties`
+In Schema 40, canonical nodes and edges can store structured JSON `properties`
 outside `body` (alongside plain-text or JSON `body` documents), and canonical,
 operational, provenance, and erasure tables enforce caller `scope` isolation.
 Inspector discovers visible scopes strictly from rows permitted under the active

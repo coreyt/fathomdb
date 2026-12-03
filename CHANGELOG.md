@@ -10,6 +10,62 @@ AC-050c) gates merges against this invariant.
 
 ## Unreleased
 
+## 0.8.34 — 2026-12-02 (publication pending)
+
+**Publication pending.** Prepared on `dev/0.8.34` with Schema **40**, standing
+multi-version migration, streaming logical export/import v2, governed Day-2
+hot backup and online compaction, resumable/unbounded data-plane integrity
+verification, `.lock` symlink/reparse hardening, and supply-chain CI. Registry
+publication (`crates.io`, PyPI, npm, GitHub Releases, and Tegra Pages) awaits
+explicit publication authorization; newest published release: `0.8.32`.
+
+### Added
+
+- **Schema 40 standing multi-version migration (`ADR #104`, `HITL-1`, `HITL-3`):**
+  Persistent `_fathomdb_schema_migrations` ledger, `fathomdb doctor
+  migration-history`, fresh-database `PRAGMA auto_vacuum = INCREMENTAL`
+  bootstrap, un-gated `MigrationChainRunner` (`37 -> 38 -> 39 -> 40`)
+  preserving `phase='queued'` erasure requests, explicit offline CLI
+  `fathomdb migrate` (`--plan`, `--dry-run`, `--allow-current`, `--restore`),
+  and opt-in SDK `Engine.open(..., migrate=True, migrate_backup_dir=...)` across
+  Rust (`fathomdb-sdk`, `fathomdb`), Python, and TypeScript (default open and
+  `fathomdb-mcp` remain strictly `CurrentOnly` with no default automatic
+  migration). Exposes typed `MigrationError` attributes
+  (`schema_version_before`, `schema_version_current`, `step_id` / TypeScript
+  camelCase equivalents).
+- **Streaming logical export and import v2 (`PR-01`):**
+  `fathomdb export` and `fathomdb import` with `fathomdb.logical-export/v2`
+  bounded-RSS streaming container, mandatory closures, fail-closed refusal on
+  `phase='queued'` erasure requests, import embedder-probe validation, and
+  `fathomdb doctor verify-export`.
+- **Governed Day-2 maintenance (`PR-03` Phase A, `PR-05`, `HITL-5`):**
+  `Engine::backup` (`BackupReport`, SQLite `VACUUM INTO` hot backup) and
+  `Engine::compact` (`CompactReport`, `PRAGMA incremental_vacuum` online
+  compaction) across Rust (`fathomdb-sdk`, `fathomdb`), Python, and TypeScript,
+  plus `fathomdb doctor compact`, expanding the governed surface to `60` live
+  operations (`99` allowlist members) and `20` `fathomdb doctor` verbs.
+- **Resumable and unbounded data-plane integrity (`PR-04`):**
+  Cursor-resumable and unbounded full-store scans in
+  `fathomdb doctor data-plane-integrity`.
+- **Operational hardening and exit recipes (`PR-06`, `PR-07`, `HITL-2`, `HITL-6`):**
+  Symlink/reparse-point refusal on `.lock` sidecars, weekly + PR
+  `.github/workflows/security-audit.yml` supply-chain CI, QEMU/KVM `dm-flakey`
+  mid-migrate power-loss qualification, packaged CLI wheel migration matrix
+  smoke (`SM-AC-14`), and tested PostgreSQL + `pgvector` exit and multi-DB
+  combine recipes (`docs/operations/postgres-exit-and-combine.md`).
+
+### Changed
+
+- **Release workflow hardening:** Added `Swatinem/rust-cache` (with Linux
+  containerized `target/` ownership restoration) to `release.yml` Python wheel
+  builds, switched `verify-release` `actionlint` installation to
+  `scripts/install-actionlint.sh`, and added token-redacted `npm error`
+  diagnostics in `scripts/release/promote-npm-latest.py`.
+- **Documentation lockstep:** Updated public docs, package READMEs,
+  compatibility/operations/reference pages, Inspector docs, and generated maps
+  for `0.8.34` / Schema `40` (including the in-process stdlib `sqlite3`
+  coexistence warning).
+
 ## 0.8.32 — 2026-11-27
 
 **Published.** crates.io (including `fathomdb-mcp`), PyPI (`fathomdb`,

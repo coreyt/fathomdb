@@ -1,6 +1,7 @@
 # Concepts
 
-Mental model for FathomDB **0.8.32**. Detailed treatment lives in internal
+Mental model for FathomDB **0.8.34** (publication pending; newest published
+release: `0.8.32`). Detailed treatment lives in internal
 design docs under
 [`dev/design/`](https://github.com/fathomadb/fathomdb/tree/main/dev/design);
 this page is the consumer-facing overview.
@@ -15,11 +16,13 @@ open → write / search / admin.configure / instrumentation → close → proces
    at `path`. The handle owns the primary SQLite connection, the reader pool with
    thread-affine workers, the scheduler, the op-store, and the
    embedder pool. A missing or zero-length database is initialized at schema
-   **39** in `0.8.32` (`38` in `0.8.31`). A non-empty database must already
-   have the compiled schema version; public open does not upgrade it and
-   rejects a different version with a typed incompatibility error. Committed
-   Schema 37 and Schema 38 stores upgrade offline via
-   `fathomdb migrate --backup-dir <dir> <db_path>`.
+   **40** in `0.8.34` (`39` in `0.8.32`) with `PRAGMA auto_vacuum = INCREMENTAL`.
+   By default (`CurrentOnly`), a non-empty database must already have the
+   compiled schema version; default open does not upgrade it and rejects a
+   different version with a typed incompatibility error. Committed Schema 37,
+   38, and 39 stores upgrade offline via
+   `fathomdb migrate --backup-dir <dir> <db_path>` or via explicit opt-in SDK
+   `Engine.open(..., migrate=True, migrate_backup_dir=...)`.
 2. **Write / search / configure** — application code calls the
    governed verb surface. Writes are serialized on the primary
    connection; retrieval reads are served by the reader pool; admin

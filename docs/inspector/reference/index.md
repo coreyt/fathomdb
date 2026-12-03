@@ -1,6 +1,6 @@
 # Inspector reference and initial scope
 
-**Inspector targets FathomDB 0.8.32 (schema 39, refusing schema 38 and older)
+**Inspector targets FathomDB 0.8.34 (schema 40, refusing schema 39 and older)
 with GitHub Release archive delivery and local verification.** The implemented
 native views and launch flags below retain their actual request/read contexts,
 including outside-`body` node/edge `properties`, active-`scope` switching and
@@ -13,7 +13,7 @@ qualified; no human-study validation is claimed.
 | Boundary | Initial scope |
 | --- | --- |
 | Interface | Browser GUI served by a local application/service on loopback. |
-| Database | One existing local database per session, at the build's current supported schema (schema 39 for FathomDB 0.8.32, validated via `TABLE_MANIFEST` + 8-column `vec0` guard; schema 38 and older refuse cleanly). |
+| Database | One existing local database per session, at the build's current supported schema (schema 40 for FathomDB 0.8.34, validated via `TABLE_MANIFEST` + 8-column `vec0` guard; schema 39 and older refuse cleanly). |
 | Writes | No Inspector editing, bootstrap, migration, repair or rebuild controls; ordinary Engine lifecycle/worker effects are allowed and disclosed. |
 | Availability | External writers stopped; Inspector may own/start an Engine and its workers. No immutable as-found snapshot guarantee. |
 | Retrieval | Supported real lexical, vector, hybrid, direct-read, and current/historical `as_of` graph operations with their actual contexts. |
@@ -48,7 +48,7 @@ FathomDB's existing SDK platform matrix.
 ## Exact producer and model prerequisites
 
 Inspector builds against the workspace FathomDB Engine targeting
-`0.8.32` (compiled schema `39`, dynamically recorded in `candidate.json` and
+`0.8.34` (compiled schema `40`, dynamically recorded in `candidate.json` and
 `build-description.json`, validated from `fathomdb_schema::TABLE_MANIFEST`) and
 admits closed Schema `39` databases; Schema `38` (`0.8.31`) and older or
 missing-layout stores refuse cleanly. Inspector package version is independent

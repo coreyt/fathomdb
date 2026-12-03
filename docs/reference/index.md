@@ -1,6 +1,7 @@
 # Reference
 
-Reference for FathomDB **0.8.32**. Field spellings and type-level details are
+Reference for FathomDB **0.8.34** (publication pending; newest published
+release: `0.8.32`). Field spellings and type-level details are
 authoritative in the interface specs (`dev/interfaces/README.md`, shared
 capability contracts under `dev/interfaces/contracts/`, and language/surface
 deltas `dev/interfaces/{python,typescript,rust-sdk,rust,cli,mcp,mcp-tools,wire}.md`);
@@ -11,11 +12,12 @@ this section is the client-facing view.
 - [TypeScript API](typescript-api.md) — Promise-based `Engine`, `admin`,
   governed reads, data-plane additions, data shapes, and instrumentation.
 - [Rust SDK](rust-sdk.md) — `fathomdb-sdk`, the Rust peer of the Python and
-  TypeScript SDKs (`0.8.32`).
+  TypeScript SDKs (`0.8.34`).
 - [Rust API](rust-api.md) — facade model, Engine methods, public carrier
   families, feature boundary, and links to generated rustdoc.
-- [CLI](cli.md) — `fathomdb doctor` + `fathomdb recover` + `fathomdb migrate`
-  verbs, flag spelling, exit-code classes, JSON output shape.
+- [CLI](cli.md) — `fathomdb doctor` + `fathomdb recover` + `fathomdb migrate` +
+  `fathomdb export` / `fathomdb import` verbs, flag spelling, exit-code classes,
+  JSON output shape.
 - [MCP Server](mcp.md) — `fathomdb-mcp` stdio launch, JSON config, `SC-01`–`SC-10`
   startup conflict matrix, 7/9-tool surface, error classes, and Rust `Adapter` API.
 - [Errors](errors.md) — the shared typed error taxonomy, base class,

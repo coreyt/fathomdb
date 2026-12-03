@@ -1,8 +1,8 @@
 # Inspector ROADMAP
 
-## Current release line (FathomDB 0.8.32 / Schema 39)
+## Current release line (FathomDB 0.8.34 / Schema 40)
 
-Inspector upgrades onto FathomDB `0.8.32` (schema `39`) and
+Inspector upgrades onto FathomDB `0.8.34` (schema `40`) and
 carries forward local attachment, complete record/tree inspection, native
 record-keyed FTS/BM25, stored vectors/L2, cache-only CPU hybrid, interactive
 directed graph, whole-body and partial UTF-8 source/dependency/history

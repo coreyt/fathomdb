@@ -61,7 +61,7 @@ NEWEST_PUBLISHED_RE = re.compile(
     r"(?i)\bnewest\s+published\s+release\s*:\s*v?(\d+\.\d+\.\d+)\b"
 )
 # Accepted release-format boundaries; independent of publication status.
-RELEASE_SCHEMAS = {"0.8.26": 34, "0.8.27": 34, "0.8.28": 37, "0.8.29": 37, "0.8.30": 37, "0.8.31": 38, "0.8.32": 39}
+RELEASE_SCHEMAS = {"0.8.26": 34, "0.8.27": 34, "0.8.28": 37, "0.8.29": 37, "0.8.30": 37, "0.8.31": 38, "0.8.32": 39, "0.8.34": 40}
 
 
 def repo_root() -> Path:
@@ -314,7 +314,7 @@ def main() -> None:
         row = re.compile(rf"(?m)^\|[^\n]*`{re.escape(target)}`[^\n]*\|\s*\*\*yes\*\*")
         if row.search(compatibility) is None:
             fail(f"docs/compatibility/index.md lacks the published {target} table row")
-    if f"SCHEMA_VERSION` to **{schema}**" not in compatibility or "no public automatic migration" not in compatibility.lower():
+    if f"SCHEMA_VERSION` to **{schema}**" not in compatibility or "no default automatic migration" not in compatibility.lower():
         fail(f"docs/compatibility/index.md lacks the schema-{schema} fresh-database boundary")
 
     ts_install = docs[Path("docs/install/typescript.md")]

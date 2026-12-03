@@ -41,6 +41,9 @@ fathomdb-mcp --config ./mcp-config.json --check-config
   read-only.
 - **Stdio channel purity:** `stdout` carries MCP JSON-RPC frames only; all
   diagnostics go to `stderr`.
+- **Current-schema open policy:** Opens Schema 40 stores strictly `CurrentOnly`
+  (no automatic migration; upgrade older Schema 37–39 stores first via
+  `fathomdb migrate`).
 
 ## Exit codes
 

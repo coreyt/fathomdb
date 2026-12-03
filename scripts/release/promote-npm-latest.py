@@ -18,6 +18,43 @@ READBACK_SECONDS = 60.0
 READBACK_ATTEMPTS = 6
 VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?")
 OIDC_VARIABLES = ("ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+SECRET_ENV_VARS = ("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "NODE_AUTH_TOKEN", "NPM_TOKEN", "NPM_ID_TOKEN")
+ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+SENSITIVE_PATTERNS = (
+    re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}"),
+    re.compile(r"(?i)(://)[^/\s@]+:[^/\s@]+@"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
+    re.compile(r"\b(?:npm|ghp|gho|ghs|ghu|github_pat)_[A-Za-z0-9_]{8,}\b"),
+    re.compile(r"(?i)(?:_authToken|authToken|token|password|secret)\s*[:=]\s*\S+"),
+)
+MAX_ERROR_LINES = 8
+MAX_ERROR_LINE_LEN = 200
+
+
+def _sanitize_npm_error_lines(stderr: bytes, env: dict[str, str]) -> list[str]:
+    secrets = [
+        value for name in SECRET_ENV_VARS
+        if (value := env.get(name) or os.environ.get(name))
+    ]
+    sanitized: list[str] = []
+    for raw in stderr.decode("utf-8", errors="replace").splitlines():
+        line = ANSI_ESCAPE.sub("", raw).strip()
+        if not re.match(r"(?i)^npm (?:error|err!)\b", line):
+            continue
+        for secret in secrets:
+            line = line.replace(secret, "[REDACTED]")
+        line = SENSITIVE_PATTERNS[0].sub(r"\1 [REDACTED]", line)
+        line = SENSITIVE_PATTERNS[1].sub(r"\1[REDACTED]@", line)
+        for pattern in SENSITIVE_PATTERNS[2:]:
+            line = pattern.sub("[REDACTED]", line)
+        line = line.replace("::", ": :")
+        line = "".join(ch if ch.isprintable() else " " for ch in line)
+        if len(line) > MAX_ERROR_LINE_LEN:
+            line = line[: MAX_ERROR_LINE_LEN - 3] + "..."
+        sanitized.append(line)
+        if len(sanitized) >= MAX_ERROR_LINES:
+            break
+    return sanitized
 
 
 def _version(value: object) -> bool:
@@ -103,6 +140,8 @@ def main() -> int:
             match = re.search(rb"(?im)^npm (?:error|err!) code ([A-Z0-9_]{1,32})\s*$", result.stderr)
             code = f", {match[1].decode()}" if match else ""
             print(f"npm dist-tag add failed (exit={result.returncode}{code})", file=sys.stderr)
+            for detail in _sanitize_npm_error_lines(result.stderr, env):
+                print(f"npm detail: {detail}", file=sys.stderr)
             return 1
 
         public_env = {name: value for name, value in env.items() if name not in OIDC_VARIABLES}

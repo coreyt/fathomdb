@@ -5,16 +5,19 @@ agents. It combines SQLite, FTS5, and `sqlite-vec` in your process: open a
 local database file, write records with provenance, and retrieve them through
 the Python, TypeScript, or Rust application SDK.
 
-## Release 0.8.32
+## Release 0.8.34
 
 FathomDB is pre-1.0 beta; public contracts can change between micro releases.
-**0.8.32** is published on crates.io (including `fathomdb-mcp`), PyPI
-(`fathomdb`, `fathomdb-cli`, and `fathomdb-mcp`), npm, and GitHub Releases
-(store format **39**, opt-in `ScopePolicy` caller isolation with a
-single-scope / single-agent default, offline `38 -> 39` / chained `37 -> 39`
-migration, `fathomdb-mcp` binaries, and FathomDB Inspector **0.3.0**), with its
-matching Tegra CUDA wheel and Node addon available through first-party GitHub
-Pages. See the [0.8.32 release notes](docs/release-notes/0.8.32.md) and the
+**0.8.34** is the current release candidate (publication pending; newest
+published release: `0.8.32`). Release `0.8.34` introduces store format **40**,
+standing multi-version migration (`37 -> 38 -> 39 -> 40`) via explicit offline
+CLI `fathomdb migrate` and opt-in SDK `Engine.open(..., migrate=True,
+migrate_backup_dir=...)`, streaming logical export/import
+(`fathomdb.logical-export/v2`), governed Day-2 hot backup (`Engine::backup`)
+and online compaction (`Engine::compact`), resumable/unbounded data-plane
+integrity verification, `.lock` symlink/reparse hardening, and tested
+PostgreSQL + `pgvector` exit and multi-DB combine recipes. See the
+[0.8.34 release notes](docs/release-notes/0.8.34.md) and the
 [changelog](CHANGELOG.md).
 
 ## What you can build
@@ -44,11 +47,12 @@ business, knowledge management and personal agent examples.
 - **MCP server:** production stdio [`fathomdb-mcp`](docs/guides/mcp-server.md)
   server (`allow_writes: false` default, opt-in per-store writes with bound
   scope, startup conflict guards, and bounded read/evidence/graph/write tools).
-- **Operations & durability:** a separate CLI (`doctor`, `recover`, and offline
-  `migrate` for `38 -> 39` and chained `37 -> 38 -> 39` upgrades) for integrity
-  inspection, backup/restore/rebuild, schema upgrade, and explicit recovery,
-  paired with declared `SyncMode` (`"normal"` default / `"full"` opt-in) WAL
-  durability across writer and projection connections.
+- **Operations & durability:** a separate CLI (`doctor`, `recover`, `export` /
+  `import`, and offline `migrate` for `37 -> 38 -> 39 -> 40` upgrades) for
+  integrity inspection, logical backup/restore/rebuild, schema upgrade, and
+  explicit recovery, paired with governed SDK `backup` / `compact`, opt-in SDK
+  open-time migration, and declared `SyncMode` (`"normal"` default / `"full"`
+  opt-in) WAL durability across writer and projection connections.
 
 The three application SDKs share governed operations and option defaults with
 language-specific naming, calling conventions, and error handling. Rust uses
@@ -59,9 +63,9 @@ error classes. See [SDK parity](docs/positions/sdk-parity.md).
 
 | Language | Package and installation | Import | Documentation |
 | --- | --- | --- | --- |
-| Python | `python -m pip install fathomdb==0.8.32` | `from fathomdb import Engine, read, graph, admin` | [Install](docs/install/python.md) · [API](docs/reference/python-api.md) |
-| TypeScript / Node.js | `npm install --save-exact fathomdb@0.8.32` | `import { Engine, read, graph, admin } from "fathomdb"` | [Install](docs/install/typescript.md) · [API](docs/reference/typescript-api.md) |
-| Rust application SDK | `cargo add fathomdb-sdk@=0.8.32` | `use fathomdb_sdk::{Engine, read, graph, admin};` | [Install](docs/install/rust.md#install-the-application-sdk) · [API](docs/reference/rust-sdk.md) |
+| Python | `python -m pip install fathomdb==0.8.34` | `from fathomdb import Engine, read, graph, admin` | [Install](docs/install/python.md) · [API](docs/reference/python-api.md) |
+| TypeScript / Node.js | `npm install --save-exact fathomdb@0.8.34` | `import { Engine, read, graph, admin } from "fathomdb"` | [Install](docs/install/typescript.md) · [API](docs/reference/typescript-api.md) |
+| Rust application SDK | `cargo add fathomdb-sdk@=0.8.34` | `use fathomdb_sdk::{Engine, read, graph, admin};` | [Install](docs/install/rust.md#install-the-application-sdk) · [API](docs/reference/rust-sdk.md) |
 
 The [`fathomdb` Rust crate](docs/reference/rust-api.md) is the
 lower-level engine facade. The application SDK is `fathomdb-sdk`.
@@ -106,12 +110,12 @@ and Windows artifacts are CPU-only. The default `auto` policy uses CPU when
 no usable GPU is available. Retrieval, fusion, graph traversal, and SQLite
 vector stages run on CPU. See the [compatibility matrix](docs/compatibility/index.md)
 for exact versions, ABI floors, and the Node 25/26 contract. Classic Jetson Orin
-uses a separate `0.8.32+tegra` Python wheel and matching 0.8.32 Node addon through
+uses a separate `0.8.34+tegra` Python wheel and matching 0.8.34 Node addon through
 first-party GitHub Pages, with exact URLs and digests in the
 [retained manifest](scripts/release/tegra-pages-retained.json). Keep the Node
 main/addon versions matched; omit the addon to use the generic ARM64 CPU
 package. Earlier verified Tegra artifacts remain available.
-CUDA 13 artifact delivery is deferred beyond 0.8.32 (`0.8.32` retains the CUDA 12.6 + classic Jetson Orin stack).
+CUDA 13 artifact delivery is deferred beyond 0.8.34 (`0.8.34` retains the CUDA 12.6 + classic Jetson Orin stack).
 See [Python installation](docs/install/python.md#jetson-tegra-cuda) and
 [Node installation](docs/install/typescript.md#classic-jetson-orin-with-cuda).
 
@@ -124,22 +128,23 @@ Explicit release drops cached standalone CLS and cross-encoder models while
 engine-owned Mean providers retain their own close lifecycle.
 
 Install the operator CLI from crates.io or via the lockstep `fathomdb-cli` PyPI
-binary wheel (`pip install 'fathomdb[cli]==0.8.32'`, keeping the base `fathomdb`
+binary wheel (`pip install 'fathomdb[cli]==0.8.34'`, keeping the base `fathomdb`
 SDK wheel free of console scripts):
 
 ```bash
-cargo install fathomdb-cli --version '=0.8.32' --locked
+cargo install fathomdb-cli --version '=0.8.34' --locked
 ```
 
-Install the `fathomdb-mcp` stdio server via `pip install 'fathomdb[mcp]==0.8.32'`,
-`cargo install fathomdb-mcp --version '=0.8.32' --locked`, or the 5-target
+Install the `fathomdb-mcp` stdio server via `pip install 'fathomdb[mcp]==0.8.34'`,
+`cargo install fathomdb-mcp --version '=0.8.34' --locked`, or the 5-target
 GitHub Releases binaries.
 
 Use the [CLI reference](docs/reference/cli.md) and
 [integrity inspection guide](docs/operations/integrity-inspection.md) before
 operating on a store (including offline `fathomdb migrate --backup-dir <dir> <db_path>`
-upgrades to Schema 39). Application SDKs do not expose recovery,
-migration, or raw SQL.
+upgrades to Schema 40). Application SDKs do not expose lossy recovery or raw
+SQL (opt-in open-time migration requires an explicit `migrate_backup_dir`, and
+restore remains CLI-only).
 
 ## Develop and contribute
 

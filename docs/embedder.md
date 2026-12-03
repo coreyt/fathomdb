@@ -6,7 +6,7 @@ fresh engine has no embedder configured and vector writes fail with
 `EmbedderNotConfiguredError` until you enable the pinned default provider.
 Caller-supplied engine providers are unsupported before 1.x in all SDKs.
 
-> Release 0.8.32, including its matching Tegra Pages route.
+> Release 0.8.34 (publication pending; newest published release: `0.8.32`), including its matching Tegra Pages route.
 > Vector fidelity measures agreement with the same model's exact-f32 neighbors,
 > not answer relevance. See [qualification limits](#caveats-and-limitations).
 
@@ -57,7 +57,7 @@ The published Python wheel already includes the default embedder; there is no
 `default-embedder` extra to install. Install the package normally:
 
 ```bash
-python -m pip install fathomdb==0.8.32
+python -m pip install fathomdb==0.8.34
 ```
 
 ### TypeScript
@@ -341,7 +341,7 @@ These measurements come from one Jetson AGX Orin 64 GB (L4T R36, CUDA 12.6).
 Other Jetson models are unmeasured. So are non-Tegra AArch64 Linux CUDA hosts
 such as Grace Hopper, GB10 and SBSA servers, which also build this behaviour.
 These non-Tegra ARM+GPU configurations are not known-working CUDA environments
-and are excluded from 0.8.32 qualification; no GPU support claim is implied.
+and are excluded from 0.8.34 qualification; no GPU support claim is implied.
 
 ### Jetson: private CUDA memory pool
 
@@ -569,8 +569,11 @@ A workspace that was previously opened **without** the default embedder recorded
 a `fathomdb-noop` embedder identity. Re-opening it with the default embedder
 fails closed with an identity mismatch — this is intentional: vector identity
 belongs to the embedder, and silently re-embedding under a new model would
-corrupt retrieval. To adopt the default embedder on existing data, create a
-fresh workspace and re-ingest (wipe-and-rewrite). There is no in-place swap.
+corrupt retrieval. To adopt the default embedder (or switch embedder models) on
+existing data, export the canonical store with `fathomdb export` and import it
+into a fresh store with `fathomdb import` (`fathomdb.logical-export/v2`), which
+validates the target embedder probe and re-embeds cleanly without destructive
+in-place swaps. See the [CLI reference](reference/cli.md).
 
 ## See also
 

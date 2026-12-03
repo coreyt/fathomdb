@@ -26,7 +26,7 @@ so call `configure_runtime` or open the first Engine before it. This API does no
 
 ## Engine configuration
 
-Engine-owned runtime knobs (**0.8.32**; GPU pool settings introduced in 0.8.28). The same knobs are exposed by
+Engine-owned runtime knobs (**0.8.34**; GPU pool settings introduced in 0.8.28). The same knobs are exposed by
 every binding in idiomatic spelling (Python snake_case, TS camelCase,
 Rust snake_case).
 
@@ -47,6 +47,7 @@ cross-binding symmetry pinned by `dev/design/bindings.md` § 6.
 | GPU pool release threshold (0.8.28) | `cuda_pool_release_threshold` | `cudaPoolReleaseThreshold` | `"0"`, `"max"` | `FATHOMDB_POOL_RELEASE_THRESHOLD`, else `"0"` | `"0"`: freed GPU memory returns to the system automatically. `"max"`: it stays reserved while any FathomDB model is open in the process and is returned when the last one closes. |
 | Caller scope policy (0.8.32) | `scope_policy` | `scopePolicy` | `ScopePolicy` (`unscoped`, `single`, `read_only`/`readOnly`, `read_write`/`readWrite`) | `ScopePolicy.unscoped()` | Selects single-scope default (`scope = ""`) or opts a multi-agent handle into enforced read visibility and write authority. |
 | WAL durability sync mode (0.8.32) | `sync_mode` | `syncMode` | `"normal"`, `"full"` (`SyncMode::{Normal, Full}` in Rust) | `"normal"` | Configures `PRAGMA synchronous` (`NORMAL` default or `FULL` per-commit WAL `fsync`) on both writer and projection/runtime connections. |
+| Opt-in open-time migration (0.8.34) | `migrate`, `migrate_backup_dir` | `migrate`, `migrateBackupDir` | `bool` + directory path (`OpenOptions::with_migrate_backup_dir` in Rust) | `False` / `None` (`CurrentOnly`) | Upgrades committed Schema 37–39 stores to Schema 40 during `Engine.open` with a SHA-256-verified backup; fails closed if `migrate=True` omits `migrate_backup_dir`. |
 
 ## Single-scope default and `ScopePolicy` (0.8.32, Schema 39)
 

@@ -41,6 +41,17 @@ with path.open("a") as out:
 if "--version" in args:
     print(os.environ.get("TEST_NPM_VERSION", "11.21.0"))
 elif "dist-tag" in args:
+    fail_mode = os.environ.get("TEST_NPM_DIST_TAG_FAIL", "")
+    if fail_mode == "e403":
+        token = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "")
+        fake_jwt = ".".join(["eyJ" + "header1234", "eyJ" + "payload123", "sig123456789"])
+        fake_npm = "npm" + "_fixture12345678"
+        print("npm error code E403", file=sys.stderr)
+        print("npm error 403 403 Forbidden - PUT https://user:topsecretpass@registry.npmjs.org/-/package/fathomdb/dist-tags/latest", file=sys.stderr)
+        print(f"npm error auth Bearer {fake_jwt} {fake_npm} {token}", file=sys.stderr)
+        print("npm error ::error::injected-workflow-command", file=sys.stderr)
+        print("non-error line should not be echoed", file=sys.stderr)
+        sys.exit(1)
     print("+latest: fathomdb@0.8.30")
 elif "view" in args:
     previous = sum("view" in row["argv"] for row in old)
@@ -167,6 +178,28 @@ else:
             self.assertLess(helper.time.monotonic() - started, 2)
         self.assertEqual(sum("dist-tag" in row["argv"] for row in self.records()), 1)
         self.assertEqual(sum("view" in row["argv"] for row in self.records()), 1)
+
+    def test_dist_tag_failure_emits_redacted_npm_error_lines(self):
+        helper = self.load_helper()
+        with (
+            patch.dict(os.environ, self.env | {"TEST_NPM_DIST_TAG_FAIL": "e403"}, clear=True),
+            patch("sys.argv", ["promote-npm-latest.py", VERSION]),
+            patch("sys.stderr") as stderr,
+        ):
+            self.assertEqual(helper.main(), 1)
+        output = "".join(str(call.args[0]) for call in stderr.write.call_args_list)
+        self.assertIn("npm dist-tag add failed (exit=1, E403)", output)
+        self.assertIn("403 Forbidden", output)
+        self.assertIn("[REDACTED]", output)
+        for forbidden in (
+            "topsecretpass",
+            "header1234",
+            "fixture12345678",
+            "synthetic-oidc-fixture",
+            "::error::",
+            "non-error line should not be echoed",
+        ):
+            self.assertNotIn(forbidden, output)
 
     def test_invalid_pin_scope_and_missing_oidc_never_write(self):
         helper = self.load_helper()

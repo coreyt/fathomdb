@@ -1,6 +1,6 @@
 # Inspection views
 
-Inspector implements these views for FathomDB 0.8.32 (schema 39). They
+Inspector implements these views for FathomDB 0.8.34 (schema 40). They
 coordinate exact record identity and separately observed context; physical
 representations may contain copied content. Installed technical checks cover
 the selected `D4 = B` Ubuntu 24.04 pairing; the unperformed five-person study

@@ -1,9 +1,9 @@
 # TypeScript API
 
 Package: `fathomdb`. Authoritative spec:
-[`dev/interfaces/typescript.md`](https://github.com/fathomadb/fathomdb/blob/release/0.8.32/dev/interfaces/typescript.md).
+[`dev/interfaces/typescript.md`](https://github.com/fathomadb/fathomdb/blob/release/0.8.34/dev/interfaces/typescript.md).
 
-> **Release 0.8.32, pre-1.0 beta.**
+> **Release 0.8.34, pre-1.0 beta (publication pending; newest published release: `0.8.32`).**
 
 The TypeScript, Python, and Rust SDKs share the governed operation surface
 and error categories. Language calling conventions differ. See
@@ -1075,11 +1075,26 @@ are not frozen across concurrent additive writes). Cross-scope edge endpoints
 reject with `WriteValidationError` and cross-scope evidence tokens reject with
 `EvidenceError` (`"evidence_unavailable"`) per D-01 nondisclosure.
 
+## Day-2 maintenance and opt-in open-time migration (0.8.34, Schema 40)
+
+- **Hot backup (`engine.backup(outPath): Promise<BackupReport>`):** Executes
+  SQLite `VACUUM INTO` under the engine lock and returns a typed `BackupReport`
+  (`path`, `bytesWritten`, `schemaVersion`, `sha256`). Restore remains CLI-only.
+- **Online incremental compaction (`engine.compact(maxPages?): Promise<CompactReport>`):**
+  Runs `PRAGMA incremental_vacuum` and returns a typed `CompactReport`
+  (`pagesFreed`, `freelistBefore`, `freelistAfter`, `autoVacuumMode`).
+- **Opt-in open-time migration (`Engine.open(path, { migrate: true, migrateBackupDir })`):**
+  Default `Engine.open` remains strictly `CurrentOnly` (Schema 40). Passing
+  `migrate: true` requires an explicit `migrateBackupDir` (fail-closed if
+  omitted) and upgrades committed Schema 37–39 stores atomically with a
+  SHA-256-verified backup. Failures reject with `MigrationError` carrying typed
+  `schemaVersionBefore`, `schemaVersionCurrent`, and `stepId` properties.
+
 ## See also
 
 - [Quickstart](../getting-started/quickstart.md)
 - [Config knobs](config.md)
 - [Errors](errors.md)
 - [Erasure](../operations/erasure.md)
-- Locked spec: [`dev/interfaces/typescript.md`](https://github.com/fathomadb/fathomdb/blob/release/0.8.32/dev/interfaces/typescript.md)
+- Locked spec: [`dev/interfaces/typescript.md`](https://github.com/fathomadb/fathomdb/blob/release/0.8.34/dev/interfaces/typescript.md)
 - TS↔Python parity matrix: [`dev/notes/12-TX-parity-matrix.md`](https://github.com/fathomadb/fathomdb/blob/main/dev/notes/12-TX-parity-matrix.md)

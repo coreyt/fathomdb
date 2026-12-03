@@ -4,16 +4,17 @@ FathomDB is a local-first retrieval and graph-oriented data system
 designed for application and agent workloads. This site is the public
 documentation source for users, operators, and SDK consumers.
 
-> **Release 0.8.32, pre-1.0 beta.**
-> The surface may change between micro releases. `0.8.32` is published on
-> crates.io (including `fathomdb-mcp`), PyPI (`fathomdb`, `fathomdb-cli`, and
-> `fathomdb-mcp`), npm, and GitHub Releases (with 5-target `fathomdb-mcp`
-> archives and FathomDB Inspector `0.3.0`), plus its matching Tegra CUDA wheel
-> and Node addon on first-party GitHub Pages. It ships Schema **39**, opt-in
-> `ScopePolicy` caller isolation with a single-scope / single-agent default,
-> and offline `38 -> 39` / chained `37 -> 39` migration. See
+> **Release 0.8.34, pre-1.0 beta (publication pending; newest published release: `0.8.32`).**
+> The surface may change between micro releases. `0.8.34` targets crates.io
+> (including `fathomdb-mcp`), PyPI (`fathomdb`, `fathomdb-cli`, and
+> `fathomdb-mcp`), npm, GitHub Releases (with 5-target `fathomdb-mcp`
+> archives and FathomDB Inspector `0.3.0`), and first-party GitHub Pages
+> (`0.8.34+tegra` wheel and Node addon). It introduces Schema **40**, standing
+> multi-version migration (`37 -> 38 -> 39 -> 40`) via CLI and opt-in SDK
+> open, streaming `fathomdb.logical-export/v2`, governed Day-2 `backup` /
+> `compact`, and resumable/unbounded data-plane integrity verification. See
 > [Install](install/python.md) and the
-> [CHANGELOG](https://github.com/fathomadb/fathomdb/blob/release/0.8.32/CHANGELOG.md).
+> [CHANGELOG](https://github.com/fathomadb/fathomdb/blob/release/0.8.34/CHANGELOG.md).
 
 Native Python and Node artifacts cover Linux x86_64/glibc, Linux
 AArch64/glibc, macOS x64/arm64, and Windows x64. See the
@@ -51,10 +52,11 @@ AArch64/glibc, macOS x64/arm64, and Windows x64. See the
 - [Positions](positions/index.md) — consumer-relevant technical
   positions (SDK parity, recovery surface, tokenizer policy,
   embedder identity).
-- [0.8.32 release notes](release-notes/0.8.32.md),
+- [0.8.34 release notes](release-notes/0.8.34.md),
+  [0.8.32 release notes](release-notes/0.8.32.md),
   [0.8.31 release notes](release-notes/0.8.31.md), and earlier
   [0.8.30 release notes](release-notes/0.8.30.md).
-- [Release changelog](https://github.com/fathomadb/fathomdb/blob/release/0.8.32/CHANGELOG.md) — 0.8.32 changes.
+- [Release changelog](https://github.com/fathomadb/fathomdb/blob/release/0.8.34/CHANGELOG.md) — 0.8.34 changes.
   Earlier detailed changes are recorded in the repo
   [CHANGELOG](https://github.com/fathomadb/fathomdb/blob/main/CHANGELOG.md).
 

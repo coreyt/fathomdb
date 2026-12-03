@@ -1,6 +1,7 @@
 # Rust SDK
 
-Crate: `fathomdb-sdk` (`0.8.32`; import `fathomdb_sdk`). It has the same
+Crate: `fathomdb-sdk` (`0.8.34`, publication pending; newest published release:
+`0.8.32`; import `fathomdb_sdk`). It has the same
 surface as the Python
 and TypeScript SDKs:
 
@@ -311,3 +312,15 @@ is added.
   without incurring `explain = true` cosine/status/`PerHitExplain` overhead.
   `read::get` and `read::get_many` with `ReadView { include_superseded: true, .. }`
   use indexed `SEARCH`-only lookup without scanning `canonical_nodes`.
+
+## Day-2 maintenance and opt-in open-time migration (0.8.34, Schema 40)
+
+- **Hot backup (`Engine::backup`):** Executes SQLite `VACUUM INTO` under the
+  engine lock and returns a typed `BackupReport`. Restore remains CLI-only.
+- **Online incremental compaction (`Engine::compact`):** Runs
+  `PRAGMA incremental_vacuum` and returns a typed `CompactReport`.
+- **Opt-in open-time migration (`OpenOptions::with_migrate_backup_dir`):**
+  Default `Engine::open` remains strictly `CurrentOnly` (Schema 40). Opt-in
+  migration upgrades committed Schema 37–39 stores atomically with a
+  SHA-256-verified backup; failures return `ErrorKind::Migration` with typed
+  `schema_version_before`, `schema_version_current`, and `step_id` fields.

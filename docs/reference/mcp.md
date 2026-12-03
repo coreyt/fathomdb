@@ -1,6 +1,8 @@
 # MCP Server Reference (`fathomdb-mcp`)
 
-> **Release 0.8.32, pre-1.0 beta.**
+> **Release 0.8.34, pre-1.0 beta (publication pending; newest published release: `0.8.32`).**
+> `fathomdb-mcp` opens stores strictly `CurrentOnly` (Schema 40 in `0.8.34`, no
+> automatic migration).
 
 Client-facing reference for the `fathomdb-mcp` stdio server and Rust embedding
 library. The normative wire specification lives in `dev/interfaces/mcp.md`

@@ -5,6 +5,7 @@
   "plan": "dev/plans/0.8.34/plan.md",
   "master": "dev/plans/0.8.34/plan.md",
   "active_ref": "refs/heads/dev/0.8.34",
+  "public_docs_target_release": "0.8.34",
   "schema_version": 40,
   "schema_version_source": "pub const SCHEMA_VERSION in src/rust/crates/fathomdb-schema/src/lib.rs (bumped 39 -> 40 in Slice 20)",
   "ladder": [

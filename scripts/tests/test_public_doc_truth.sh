@@ -41,7 +41,7 @@ for document in documents:
         else:
             text += f'\n`npm install --save-exact fathomdb@{version}`\n'
     if relative.as_posix() == 'docs/compatibility/index.md':
-        text += f'\nThis release sets `SCHEMA_VERSION` to **{schema}** with no public automatic migration.\n'
+        text += f'\nThis release sets `SCHEMA_VERSION` to **{schema}** with no default automatic migration.\n'
         for triple in (
             'x86_64-unknown-linux-gnu', 'aarch64-unknown-linux-gnu',
             'x86_64-apple-darwin', 'aarch64-apple-darwin', 'x86_64-pc-windows-msvc',
@@ -132,7 +132,7 @@ pending_fixture 0.8.28 37
 sed -i 's/SCHEMA_VERSION` to \*\*37\*\*/SCHEMA_VERSION` to **35**/' "$FIXTURE/docs/compatibility/index.md"
 expect_fail 'pending compatibility must describe format37' 'schema-37 fresh-database'
 pending_fixture 0.8.28 37
-sed -i 's/no public automatic migration/automatic migration/' "$FIXTURE/docs/compatibility/index.md"
+sed -i 's/no default automatic migration/automatic migration/' "$FIXTURE/docs/compatibility/index.md"
 expect_fail 'format37 retains no automatic migration' 'schema-37 fresh-database'
 pending_fixture 0.8.28 37
 printf '\nFathomDB 0.8.28 is already published.\n' >>"$FIXTURE/README.md"
@@ -264,7 +264,7 @@ pending_fixture
 sed -i 's/SCHEMA_VERSION` to \*\*34\*\*/SCHEMA_VERSION` to **35**/' "$FIXTURE/docs/compatibility/index.md"
 expect_fail 'schema fresh-database boundary remains required' 'schema-34 fresh-database'
 pending_fixture
-sed -i 's/no public automatic migration/automatic migration/' "$FIXTURE/docs/compatibility/index.md"
+sed -i 's/no default automatic migration/automatic migration/' "$FIXTURE/docs/compatibility/index.md"
 expect_fail 'no automatic migration boundary remains required' 'schema-34 fresh-database'
 pending_fixture
 printf '\n- Nine Rust workspace members\n' >>"$FIXTURE/README.md"

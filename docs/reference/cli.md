@@ -1,22 +1,23 @@
 # CLI
 
-Binary: `fathomdb` (`0.8.32`). Operator-only; the CLI does **not** ship
-application-surface verbs like `search`, `get`, or `list`. Use the SDK
-for those.
+Binary: `fathomdb` (`0.8.34`, publication pending; newest published release:
+`0.8.32`). Operator-only; the CLI does **not** ship application-surface verbs
+like `search`, `get`, or `list`. Use the SDK for those.
 
 Authoritative spec:
-[`dev/interfaces/cli.md`](https://github.com/fathomadb/fathomdb/blob/release/0.8.32/dev/interfaces/cli.md);
+[`dev/interfaces/cli.md`](https://github.com/fathomadb/fathomdb/blob/release/0.8.34/dev/interfaces/cli.md);
 recovery semantics owned by `dev/design/recovery.md`.
 
 ## Roots
 
-- `fathomdb doctor <verb> ...` — read-only or artifact-producing
-  diagnostics (17 subcommands).
+- `fathomdb doctor <verb> ...` — read-only, maintenance, or artifact-producing
+  diagnostics (`20` subcommands).
 - `fathomdb recover --accept-data-loss <sub-flag> ...` — the only
   lossy / non-bit-preserving root.
-- `fathomdb migrate --backup-dir <dir> [--json] <db_path>` — offline,
-  backup-verified Schema `38 -> 39` (and chained `37 -> 38 -> 39`) upgrade root
-  (`0.8.32`).
+- `fathomdb migrate --backup-dir <dir> [--plan | --dry-run] [--allow-current] [--restore <backup>] [--json] <db_path>` —
+  offline, backup-verified Schema `37 -> 38 -> 39 -> 40` upgrade root (`0.8.34`).
+- `fathomdb export` / `fathomdb import` — streaming `fathomdb.logical-export/v2`
+  logical export and import roots (`0.8.34`).
 
 ## Output
 
@@ -33,7 +34,7 @@ recovery semantics owned by `dev/design/recovery.md`.
 | Verb              | Synopsis                                                                       | Exit codes        |
 | ----------------- | ------------------------------------------------------------------------------ | ----------------- |
 | `check-integrity` | `fathomdb doctor check-integrity [--quick] [--full] [--round-trip] [--pretty]` | `0` / `65` / `70` / `71` |
-| `data-plane-integrity` | `fathomdb doctor data-plane-integrity [--check <kind>]... [--max-work <n>] [--max-findings <n>] [--json] <db_path>` | `0` / `65` / `70` / `71` |
+| `data-plane-integrity` | `fathomdb doctor data-plane-integrity [--check <kind>]... [--max-work <n>] [--max-findings <n>] [--cursor <token>] [--unbounded] [--json] <db_path>` | `0` / `65` / `70` / `71` |
 | `safe-export`     | `fathomdb doctor safe-export <out> [--manifest <path>]`                        | `0 / 66 / 70 / 71` |
 | `verify-embedder` | `fathomdb doctor verify-embedder --identity <s> --dimension <n>`               | `0 / 70 / 71` |
 | `trace`           | `fathomdb doctor trace --source-ref <id>`                                      | `0 / 70 / 71` |
@@ -49,6 +50,9 @@ recovery semantics owned by `dev/design/recovery.md`.
 | `orphan-provenance` | `fathomdb doctor orphan-provenance [--json] <db_path>`                        | `0` / `65` / `70` / `71` |
 | `warm-cache`      | `fathomdb doctor warm-cache ...` — pre-fetch + verify the pinned default-embedder weights so the next open runs offline | `0 / 70` |
 | `recompute-mean`  | `fathomdb doctor recompute-mean <db_path>` — re-derive and re-pin the corpus mean, re-quantizing every row in one transaction | `0 / 70 / 71` |
+| `compact`         | `fathomdb doctor compact [--max-pages <n>] [--json] <db_path>` — run online `PRAGMA incremental_vacuum` compaction (`CompactReport`) | `0 / 70 / 71` |
+| `migration-history` | `fathomdb doctor migration-history [--json] <db_path>` — inspect `_fathomdb_schema_migrations` ledger rows | `0 / 70 / 71` |
+| `verify-export`   | `fathomdb doctor verify-export [--json] <archive_path>` — verify a `fathomdb.logical-export/v2` archive checksum and framing | `0 / 65 / 70` |
 
 `verify-embedder` reports identity/dimension match or mismatch in its JSON and
 returns 0 for either completed comparison; a mismatch is not exit 65. Ordinary
@@ -113,23 +117,24 @@ Inspection failures use `inspection_unavailable`, `inspection_lock_missing`,
 `database_schema_mismatch`, or `integrity_corrupt` without exposing raw SQLite
 diagnostics.
 
-Install the 0.8.32 CLI at the exact version and confirm its identity:
+Install the 0.8.34 CLI at the exact version and confirm its identity:
 
 ```bash
-cargo install fathomdb-cli --version '=0.8.32' --locked
+cargo install fathomdb-cli --version '=0.8.34' --locked
 fathomdb --version
 ```
 
-The operator CLI is also published as a lockstep `fathomdb-cli` PyPI binary
-wheel installable via `pip install 'fathomdb[cli]==0.8.32'`
-(`pip install fathomdb-cli==0.8.32`) without requiring a Rust toolchain (while
+The operator CLI is also packaged as a lockstep `fathomdb-cli` PyPI binary
+wheel installable via `pip install 'fathomdb[cli]==0.8.34'`
+(`pip install fathomdb-cli==0.8.34`) without requiring a Rust toolchain (while
 keeping the base `fathomdb` SDK package free of console scripts).
 
 For source builds, use the [Rust install procedure](../install/rust.md).
-Public 0.8.32 opens require a fresh or already-current schema-39 database;
+Default 0.8.34 opens require a fresh or already-current schema-40 database;
 an older non-empty database is rejected before product mutation. Upgrade
-committed schema-38 (or chained schema-37) stores explicitly offline using
-`fathomdb migrate --backup-dir <dir> <db_path>`.
+committed schema-37, 38, or 39 stores explicitly offline using
+`fathomdb migrate --backup-dir <dir> <db_path>` (or via opt-in SDK
+`Engine.open(..., migrate=True, migrate_backup_dir=...)`).
 
 ### GPU and platform diagnostics
 
@@ -184,9 +189,9 @@ version, and whether one is refused. Its JSON record is
 exits `70`; otherwise it exits `0`. See
 [GPU acceleration](../embedder.md#cuda-library-and-gpu-requirements).
 
-For a confirmed classic Jetson/Tegra CUDA host, use the separate 0.8.32
+For a confirmed classic Jetson/Tegra CUDA host, use the separate 0.8.34
 [Python installation route](../install/python.md#jetson-tegra-cuda) after
-manifest verification: `fathomdb==0.8.32+tegra` from
+manifest verification: `fathomdb==0.8.34+tegra` from
 `https://fathomadb.github.io/fathomdb/tegra/simple/`. It uses one index and an
 exact version; do not use a floating requirement or `--extra-index-url`.
 Unsupported targets have no supported Tegra CUDA route.
@@ -321,38 +326,54 @@ erasure reaches and what it does not.
 ## Migrate root
 
 ```text
-fathomdb migrate --backup-dir <dir> [--json] <db_path>
+fathomdb migrate --backup-dir <dir> [--plan | --dry-run] [--allow-current] [--restore <backup>] [--json] <db_path>
 ```
 
-Upgrades a quiescent committed Schema `38` database offline to Schema `39`, or
-chains `37 -> 38 -> 39` for a committed Schema `37` database (`0.8.32`).
-`Engine::open` never auto-migrates and continues refusing `user_version != 39`.
+Upgrades a quiescent committed Schema `37`, `38`, or `39` database offline to
+Schema `40` (`37 -> 38 -> 39 -> 40`) via the standing `MigrationChainRunner`
+(`0.8.34`). Default `Engine::open` remains strictly `CurrentOnly`
+(`user_version == 40`); applications may also opt in explicitly via
+`Engine.open(..., migrate=True, migrate_backup_dir=...)`.
 
 Execution guarantees:
 
-1. Acquires `<db_path>.lock` exclusively (`exit 71` when held) and refuses
-   non-empty rollback journals.
-2. Verifies integrity and dispatches on `PRAGMA user_version`: `38` runs
-   `38 -> 39`; `37` chains `37 -> 38` then `38 -> 39` (`exit 70` on `36` and
-   earlier, `39` `E_MIGRATE_ALREADY_CURRENT`, `40+`, or corrupt inputs).
+1. Acquires `<db_path>.lock` exclusively (`exit 71` when held; refuses
+   symlink/reparse-point `.lock` sidecars) and refuses non-empty rollback
+   journals.
+2. Verifies integrity and dispatches on `PRAGMA user_version`: `37`, `38`, and
+   `39` chain forward to `40` (`exit 70` on `36` and earlier, `40` unless
+   `--allow-current`, `41+`, or corrupt inputs). `--plan` / `--dry-run`
+   inspects the pending chain without mutating the store; `--restore` restores
+   a verified backup.
 3. Fails closed (`exit 70`, `E_MIGRATE_PENDING_ERASURE`) before backup or DDL if
-   any pending physical erasure closure, active/queued erasure request, root/FTS
-   sanitization debt, or pending telemetry redaction row exists.
+   any active/incomplete physical erasure closure, root/FTS sanitization debt,
+   or pending telemetry redaction row exists; preserves `phase='queued'`
+   erasure requests across `migrate` (`HITL-3`).
 4. Runs read-only edge-endpoint preflight reporting both
    `dangling_edge_endpoints` and `superseded_edge_endpoints`, failing closed
    (`exit 70`, `E_MIGRATE_DANGLING_EDGES`) whenever `dangling_edge_endpoints > 0`
    while admitting stores where `dangling_edge_endpoints == 0` and
    `superseded_edge_endpoints > 0`.
 5. Checkpoints WAL (`TRUNCATE`, `busy == 0`), writes a SHA-256-verified backup
-   and `.sha256` receipt into `--backup-dir` without overwriting prior backups
-   (chained `37 -> 39` runs preserve the original pre-38 backup and report
-   `from_version: 37`, `to_version: 39`).
-6. Applies Schema 39 DDL (`fathomdb_schema::STEP_39_SQL`), offline 8-column
-   `vec0` reshape (`scope TEXT`), and `PRAGMA user_version = 39` inside a single
-   `BEGIN IMMEDIATE` transaction (running `STEP_38_SQL` first when starting from
-   Schema `37` and rolling back cleanly on any SQL failure).
+   and `.sha256` receipt into `--backup-dir` without overwriting prior backups.
+6. Applies each pending step (`STEP_38_SQL`, `STEP_39_SQL` + 8-column `vec0`
+   reshape, `STEP_40_SQL` creating `_fathomdb_schema_migrations`) atomically,
+   recording step checksums in `_fathomdb_schema_migrations`.
 7. Verifies current-schema admission and runs post-upgrade
    `check-integrity --full` (`exit 0` clean, `exit 65` if findings exist).
+
+## Export and import roots (`fathomdb.logical-export/v2`)
+
+```text
+fathomdb export --out <archive> [--json] <db_path>
+fathomdb import --in <archive> [--json] <db_path>
+```
+
+Streams canonical tables into a checksummed `fathomdb.logical-export/v2`
+archive with bounded RSS and mandatory closures. `fathomdb export` fails closed
+on `phase='queued'` erasure requests; `fathomdb import` validates embedder
+probes before ingesting into a fresh Schema `40` target store. Verify archives
+offline with `fathomdb doctor verify-export --json <archive>`.
 
 Exit codes: `0` (upgraded and clean), `65` (upgraded with post-upgrade integrity
 findings), `70` (unrecoverable preflight/version/DDL/scope-violation refusal,
@@ -386,4 +407,4 @@ See [Python API](python-api.md) / [TypeScript API](typescript-api.md).
 
 - [Errors](errors.md)
 - [Install — Rust / CLI](../install/rust.md)
-- Locked spec: [`dev/interfaces/cli.md`](https://github.com/fathomadb/fathomdb/blob/release/0.8.32/dev/interfaces/cli.md)
+- Locked spec: [`dev/interfaces/cli.md`](https://github.com/fathomadb/fathomdb/blob/release/0.8.34/dev/interfaces/cli.md)

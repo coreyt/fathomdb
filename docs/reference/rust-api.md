@@ -1,6 +1,7 @@
 # Rust API
 
-Crate: `fathomdb` (`0.8.32`). The facade re-exports the supported application
+Crate: `fathomdb` (`0.8.34`, publication pending; newest published release:
+`0.8.32`). The facade re-exports the supported application
 surface from `fathomdb-engine`; generated item-level documentation is published
 at [`docs.rs/fathomdb`](https://docs.rs/fathomdb/). The locked
 [Rust interface](https://github.com/fathomadb/fathomdb/blob/main/dev/interfaces/rust.md)
@@ -9,7 +10,7 @@ owns the contract and feature-gating details.
 ## Surface model
 
 This facade is not namespace-identical to the Python and TypeScript SDKs;
-for that surface in Rust, use [`fathomdb-sdk`](rust-sdk.md) (`0.8.32`). Application
+for that surface in Rust, use [`fathomdb-sdk`](rust-sdk.md) (`0.8.34`). Application
 operations are inherent `Engine` methods and public carriers are facade
 re-exports. The default feature set contains no recovery-named or raw-SQL
 method. The `operator` feature enables the diagnostic and recovery seam used by
@@ -73,11 +74,12 @@ applied before direct node/edge body-FTS caps, deduplication, ranking and limit.
 See [filter semantics](../guides/hybrid-search-filtering.md) for metadata and
 historical-view limits. Application SDK users pass `TextSearchOptions.filter`.
 
-`0.8.28–0.8.30` used format 37, `0.8.31` used format 38, and `0.8.32` uses
-format 39 (`S39-COMPOSITE`, with explicit offline `fathomdb migrate` for
-committed Schema 38 or chained Schema 37 stores). `PhysicalErasurePolicy` is
-persisted; the typed queue/status/withdraw APIs and owned `ErasureMaintenance`
-handle implement the
+`0.8.28–0.8.30` used format 37, `0.8.31` used format 38, `0.8.32` used format
+39, and `0.8.34` uses format 40 (`_fathomdb_schema_migrations` ledger + fresh
+`PRAGMA auto_vacuum = INCREMENTAL`, with standing `37 -> 38 -> 39 -> 40`
+migration via explicit offline `fathomdb migrate` or opt-in SDK open).
+`PhysicalErasurePolicy` is persisted; the typed queue/status/withdraw APIs and
+owned `ErasureMaintenance` handle implement the
 [explicit-maintenance contract](../operations/erasure.md#schedule-an-explicit-maintenance-window).
 Open mismatch/verification failures return no Engine. Production provider choice
 is built-in default or none, with no caller-provider injection.

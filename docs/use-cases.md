@@ -4,8 +4,9 @@ FathomDB fits applications that need compact discovery followed by exact,
 revision-aware evidence verification. It keeps retrieval, records and explicit
 relationships in an embedded database, close to the application using them.
 The host decides what to store, who may access it and which actions to take.
-These examples reflect FathomDB **0.8.32** and, where identified, the
-`fathomdb-mcp` server. Each keeps its source of truth explicit.
+These examples reflect FathomDB **0.8.34** (publication pending; newest
+published release: `0.8.32`) and, where identified, the `fathomdb-mcp` server.
+Each keeps its source of truth explicit.
 
 ## Single-scope default and multi-agent isolation
 
@@ -13,7 +14,7 @@ These examples reflect FathomDB **0.8.32** and, where identified, the
 database, `scope = ""`, using the default `ScopePolicy.unscoped()` /
 `ScopePolicy::Unscoped`). Most single-agent applications can open a database and
 write or search without specifying any scope. When multiple agents or tenants
-share one Schema **39** database file, **opt into** engine-enforced caller
+share one Schema **40** database file, **opt into** engine-enforced caller
 isolation with `ScopePolicy` (`single`, `read_only` / `readOnly`, or
 `read_write` / `readWrite`) at open time so read queries, frozen contexts, and
 writes are confined to authorized scopes (`ScopeViolationError` on unauthorized

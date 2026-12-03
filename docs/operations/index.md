@@ -1,12 +1,13 @@
 # Operations
 
-Operations docs cover FathomDB **0.8.32**.
+Operations docs cover FathomDB **0.8.34** (publication pending; newest
+published release: `0.8.32`).
 
-## Single-scope default and multi-agent isolation (0.8.32, Schema 39)
+## Single-scope default and multi-agent isolation (0.8.32+, Schema 39/40)
 
 **By default a FathomDB database is single-scope / single-agent** (one agent per
 database, storing `scope = ""` under the default `ScopePolicy.unscoped()` /
-`ScopePolicy::Unscoped`). Schema **39** `scope` is the **opt-in** isolation
+`ScopePolicy::Unscoped`). Schema **39** (retained in Schema **40**) `scope` is the **opt-in** isolation
 layer for multi-agent or shared-store deployments (`ScopePolicy.single`,
 `read_only` / `readOnly`, or `read_write` / `readWrite`). Because FathomDB
 retains one-Engine-per-file exclusive locking (`<db-name>.sqlite.lock`), a
@@ -75,14 +76,18 @@ projection-worker/runtime connections:
   honors write barriers and cache flushes (`FLUSH` / `FUA`).
 - **Explicit exclusions:** Network filesystems lacking reliable `flock`/`fsync`
   semantics, write-back storage caches configured to ignore `FLUSH`/`FUA`,
-  silent hardware media corruption returning bad sectors without I/O error, and
-  external processes bypassing the sidecar `.lock` fall outside automatic
-  `Engine::open` recovery and require `fathomdb recover` or full rebuild/restore
-  from backup.
+  silent hardware media corruption returning bad sectors without I/O error,
+  in-process stdlib `sqlite3` connections opened against the same `.sqlite`
+  file alongside an open FathomDB `Engine` (distinct SQLite library copies in
+  one process can corrupt POSIX file-lock state; separate-process inspection is
+  safe), symlink/reparse-point `.lock` sidecars (refused fail-closed since
+  `0.8.34`), and external processes bypassing the sidecar `.lock` fall outside
+  automatic `Engine::open` recovery and require `fathomdb recover` or full
+  rebuild/restore from backup.
 
-### Empirical durability & fuzz verification (`0.8.32`)
+### Empirical durability & fuzz verification (`0.8.32` & `0.8.34`)
 
-- **QEMU/KVM `dm-flakey` power-loss campaign (`11 / 11` live cases passed):**
+- **QEMU/KVM `dm-flakey` power-loss campaign (`11 / 11` live cases + mid-migrate cut passed):**
   User-mode QEMU/KVM (`cache=none`, QMP `quit`, two-phase `INFLIGHT`/`ACK`/`ERR`
   virtio-serial oracle, `ext4` over `dm-flakey`) empirically verified
   `SyncMode::Normal` atomic checkpoint-bounded prefix rollback (including
@@ -102,11 +107,25 @@ projection-worker/runtime connections:
   `sqlite-vec 0.1.9` 280 B `LSan` allocation in `vec0_init` documented
   separately). No general MC/DC or hardware-wide fault-model claim follows.
 
-## Backup, restore, and rebuild runbook (0.8.32)
+## Backup, compaction, restore, and rebuild runbook (0.8.34)
 
 Because a WAL-mode database can hold committed transactions in `<db>-wal` that
 are not yet checkpointed into the main file, **never back up a live store by
-copying only the main SQLite file**. Use `fathomdb doctor safe-export` to
+copying only the main SQLite file**. Release `0.8.34` provides three governed
+maintenance tools:
+
+- **Online hot backup (`Engine::backup`):** In-process `VACUUM INTO` snapshot
+  under the engine lock returning a typed `BackupReport` (available in Rust
+  `fathomdb-sdk`, Python `engine.backup(out_path)`, and TypeScript
+  `engine.backup(outPath)`). Restore remains CLI-only.
+- **Online incremental compaction (`Engine::compact` / `fathomdb doctor compact`):**
+  Reclaims freelist pages on `PRAGMA auto_vacuum = INCREMENTAL` stores
+  returning a typed `CompactReport`.
+- **Portable streaming logical export/import (`fathomdb export` / `fathomdb import`):**
+  Produces a checksummed `fathomdb.logical-export/v2` archive verifiable via
+  `fathomdb doctor verify-export`.
+
+For offline SQLite-level snapshot and rebuild, use `fathomdb doctor safe-export` to
 create a self-contained logical snapshot (`VACUUM INTO`) with a SHA-256
 manifest, and rebuild derived indexes on a restored copy via separate `recover`
 invocations when needed:
