@@ -11,7 +11,7 @@ explain the current boundary and verification steps.
 
 The package builds against FathomDB Engine 0.8.34 source (compiled schema 40,
 bundled SQLite, `TABLE_MANIFEST`-backed admission) and admits closed Schema 40
-databases with all external writers stopped. Schema 38 (`0.8.31`) and older
+databases with all external writers stopped. Schema 39 (`0.8.32`) and older
 databases refuse cleanly; Inspector
 does not migrate older formats. It embeds the UI; Node, Python, GTK4/WebKitGTK,
 and a development server are not application requirements. The qualified pairing

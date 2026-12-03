@@ -68,9 +68,13 @@ def test_the_pool_settings_reach_the_native_open_and_read_back(
             use_default_embedder: bool,
             config: dict[str, object],
             create_if_missing: bool = True,
+            migrate: bool = False,
+            migrate_backup_dir: str | None = None,
         ) -> object:
             assert not use_default_embedder
             assert create_if_missing is True
+            assert migrate is False
+            assert migrate_backup_dir is None
             calls.append(config)
             return object()
 

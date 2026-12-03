@@ -33,8 +33,8 @@ recovery semantics owned by `dev/design/recovery.md`.
 
 | Verb              | Synopsis                                                                       | Exit codes        |
 | ----------------- | ------------------------------------------------------------------------------ | ----------------- |
-| `check-integrity` | `fathomdb doctor check-integrity [--quick] [--full] [--round-trip] [--pretty]` | `0` / `65` / `70` / `71` |
-| `data-plane-integrity` | `fathomdb doctor data-plane-integrity [--check <kind>]... [--max-work <n>] [--max-findings <n>] [--cursor <token>] [--unbounded] [--json] <db_path>` | `0` / `65` / `70` / `71` |
+| `check-integrity` | `fathomdb doctor check-integrity [--full] [--pretty] [--json] <db_path>` | `0` / `65` / `70` / `71` |
+| `data-plane-integrity` | `fathomdb doctor data-plane-integrity [--check <kind>]... [--max-work <n>] [--max-findings <n>] [--resume <CURSOR>] [--unbounded] [--json] <db_path>` | `0` / `65` / `70` / `71` |
 | `safe-export`     | `fathomdb doctor safe-export <out> [--manifest <path>]`                        | `0 / 66 / 70 / 71` |
 | `verify-embedder` | `fathomdb doctor verify-embedder --identity <s> --dimension <n>`               | `0 / 70 / 71` |
 | `trace`           | `fathomdb doctor trace --source-ref <id>`                                      | `0 / 70 / 71` |
@@ -50,9 +50,9 @@ recovery semantics owned by `dev/design/recovery.md`.
 | `orphan-provenance` | `fathomdb doctor orphan-provenance [--json] <db_path>`                        | `0` / `65` / `70` / `71` |
 | `warm-cache`      | `fathomdb doctor warm-cache ...` — pre-fetch + verify the pinned default-embedder weights so the next open runs offline | `0 / 70` |
 | `recompute-mean`  | `fathomdb doctor recompute-mean <db_path>` — re-derive and re-pin the corpus mean, re-quantizing every row in one transaction | `0 / 70 / 71` |
-| `compact`         | `fathomdb doctor compact [--max-pages <n>] [--json] <db_path>` — run online `PRAGMA incremental_vacuum` compaction (`CompactReport`) | `0 / 70 / 71` |
+| `compact`         | `fathomdb doctor compact [--max-pages <n>] [--json] <db_path>` — run offline `PRAGMA incremental_vacuum` compaction (`CompactReport`) | `0 / 65 / 70 / 71` |
 | `migration-history` | `fathomdb doctor migration-history [--json] <db_path>` — inspect `_fathomdb_schema_migrations` ledger rows | `0 / 70 / 71` |
-| `verify-export`   | `fathomdb doctor verify-export [--json] <archive_path>` — verify a `fathomdb.logical-export/v2` archive checksum and framing | `0 / 65 / 70` |
+| `verify-export`   | `fathomdb doctor verify-export [--json] <snapshot_path>` — verify an `Engine::backup` / `safe-export` SQLite snapshot (`.sha256` sidecar + `immutable=1` `PRAGMA quick_check`) | `0 / 65 / 70` |
 
 `verify-embedder` reports identity/dimension match or mismatch in its JSON and
 returns 0 for either completed comparison; a mismatch is not exit 65. Ordinary
@@ -91,7 +91,9 @@ e.g. after incomplete `bulk_non_strict` ingestion) and cross-scope active edge
 anomalies (`cross_scope_edge_endpoint`, severity `critical`) read-only without
 repairing or mutating the database.
 `--max-work` accepts 1 through 10,000 and `--max-findings` accepts 1 through
-100. A failure returns no partial report. Stop every FathomDB process using the
+100; pass `--resume <CURSOR>` (from `nextCursor`) to continue across bounded
+batches or `--unbounded` for a full-store offline scan. A failure returns no
+partial report. Stop every FathomDB process using the
 store first. The command requires the existing product `.lock`, refuses a
 non-empty `-wal` or `-journal`, and permits an existing `-shm` without changing
 it. It opens the database through SQLite's immutable read-only mode with
@@ -362,23 +364,24 @@ Execution guarantees:
 7. Verifies current-schema admission and runs post-upgrade
    `check-integrity --full` (`exit 0` clean, `exit 65` if findings exist).
 
+Exit codes: `0` (upgraded and clean), `65` (upgraded with post-upgrade integrity
+findings), `70` (unrecoverable preflight/version/DDL/scope-violation refusal,
+mapping `EngineError::ScopeViolation` to `"ScopeViolationError"`), `71` (lock
+held or busy WAL checkpoint).
+
 ## Export and import roots (`fathomdb.logical-export/v2`)
 
 ```text
-fathomdb export --out <archive> [--json] <db_path>
-fathomdb import --in <archive> [--json] <db_path>
+fathomdb export --out <archive> [--include-vectors] [--include-audit] [--json] <db_path>
+fathomdb import --in <archive> [--reuse-vectors] [--auto-vacuum <incremental|none>] [--json] <db_path>
 ```
 
 Streams canonical tables into a checksummed `fathomdb.logical-export/v2`
 archive with bounded RSS and mandatory closures. `fathomdb export` fails closed
 on `phase='queued'` erasure requests; `fathomdb import` validates embedder
-probes before ingesting into a fresh Schema `40` target store. Verify archives
-offline with `fathomdb doctor verify-export --json <archive>`.
-
-Exit codes: `0` (upgraded and clean), `65` (upgraded with post-upgrade integrity
-findings), `70` (unrecoverable preflight/version/DDL/scope-violation refusal,
-mapping `EngineError::ScopeViolation` to `"ScopeViolationError"`), `71` (lock
-held or busy WAL checkpoint).
+probes before ingesting into a fresh Schema `40` target store. (For SQLite
+snapshots produced by `Engine::backup` or `fathomdb doctor safe-export`, verify
+the snapshot and its `.sha256` sidecar with `fathomdb doctor verify-export`.)
 
 ## Exit-code classes
 

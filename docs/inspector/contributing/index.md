@@ -7,7 +7,7 @@ Inspector is a separate product area in the FathomDB repository:
 - `src/inspector/` is the application source home; it contains the Rust application, embedded browser UI, tests and packaging.
 
 Inspector targets FathomDB `0.8.34` (schema `40`, `TABLE_MANIFEST`-backed
-admission refusing schema `38` and older), adding active-`scope` switching and
+admission refusing schema `39` and older), adding active-`scope` switching and
 per-view scope filters strictly subordinate to `D-01` nondisclosure, hosted
 `inspector-browser-smoke` Playwright CI coverage in `.github/workflows/ci.yml`,
 outside-`body` node/edge `properties` inspection, historical `as_of` graph

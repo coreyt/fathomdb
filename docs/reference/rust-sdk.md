@@ -319,8 +319,9 @@ is added.
   engine lock and returns a typed `BackupReport`. Restore remains CLI-only.
 - **Online incremental compaction (`Engine::compact`):** Runs
   `PRAGMA incremental_vacuum` and returns a typed `CompactReport`.
-- **Opt-in open-time migration (`OpenOptions::with_migrate_backup_dir`):**
+- **Opt-in open-time migration (`OpenOptions::with_migrate`):**
   Default `Engine::open` remains strictly `CurrentOnly` (Schema 40). Opt-in
   migration upgrades committed Schema 37–39 stores atomically with a
-  SHA-256-verified backup; failures return `ErrorKind::Migration` with typed
-  `schema_version_before`, `schema_version_current`, and `step_id` fields.
+  SHA-256-verified backup; failures classify as `ErrorKind::Migration`, with
+  typed `schema_version_before`, `schema_version_current`, and `step_id`
+  fields on `Error::Open(EngineOpenError::MigrationError { ... })`.

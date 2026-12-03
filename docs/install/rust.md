@@ -72,7 +72,7 @@ schema **40** (`39` in `0.8.32`) with `PRAGMA auto_vacuum = INCREMENTAL`, and
 default opens accept a non-empty database only when its committed schema
 matches. Upgrade committed Schema 37, 38, or 39 stores offline via
 `fathomdb migrate --backup-dir <dir> <db_path>` or opt in explicitly via
-`OpenOptions::with_migrate_backup_dir(...)`. There is no default
+`OpenOptions::with_migrate(...)`. There is no default
 automatic-upgrade route on `Engine::open`.
 
 ## Install the application SDK

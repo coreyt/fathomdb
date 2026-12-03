@@ -36,14 +36,16 @@ explicit publication authorization; newest published release: `0.8.32`.
 - **Streaming logical export and import v2 (`PR-01`):**
   `fathomdb export` and `fathomdb import` with `fathomdb.logical-export/v2`
   bounded-RSS streaming container, mandatory closures, fail-closed refusal on
-  `phase='queued'` erasure requests, import embedder-probe validation, and
-  `fathomdb doctor verify-export`.
+  `phase='queued'` erasure requests, and import embedder-probe validation.
 - **Governed Day-2 maintenance (`PR-03` Phase A, `PR-05`, `HITL-5`):**
-  `Engine::backup` (`BackupReport`, SQLite `VACUUM INTO` hot backup) and
-  `Engine::compact` (`CompactReport`, `PRAGMA incremental_vacuum` online
-  compaction) across Rust (`fathomdb-sdk`, `fathomdb`), Python, and TypeScript,
-  plus `fathomdb doctor compact`, expanding the governed surface to `60` live
-  operations (`99` allowlist members) and `20` `fathomdb doctor` verbs.
+  `Engine::backup` (`BackupReport`, SQLite `VACUUM INTO` hot backup),
+  `fathomdb doctor verify-export` (read-only `.sha256` + `immutable=1`
+  `PRAGMA quick_check` verification of `backup` / `safe-export` SQLite
+  snapshots), and `Engine::compact` (`CompactReport`, `PRAGMA
+  incremental_vacuum` online compaction) across Rust (`fathomdb-sdk`,
+  `fathomdb`), Python, and TypeScript, plus offline `fathomdb doctor compact`,
+  expanding the governed surface to `60` live operations (`99` allowlist
+  members) and `20` `fathomdb doctor` verbs.
 - **Resumable and unbounded data-plane integrity (`PR-04`):**
   Cursor-resumable and unbounded full-store scans in
   `fathomdb doctor data-plane-integrity`.

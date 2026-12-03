@@ -1103,11 +1103,12 @@ raise `WriteValidationError` and cross-scope evidence tokens raise
 
 - **Hot backup (`engine.backup(out_path) -> BackupReport`):** Executes SQLite
   `VACUUM INTO` under the engine lock and returns a typed `BackupReport`
-  (`path`, `bytes_written`, `schema_version`, `sha256`). Restore remains
-  CLI-only.
+  (`path`, `bytes`, `schema_version`, `sha256`). Restore remains CLI-only.
 - **Online incremental compaction (`engine.compact(max_pages=None) -> CompactReport`):**
   Runs `PRAGMA incremental_vacuum` and returns a typed `CompactReport`
-  (`pages_freed`, `freelist_before`, `freelist_after`, `auto_vacuum_mode`).
+  (`pages_reclaimed`, `freelist_before`, `freelist_after`, `page_count_before`,
+  `page_count_after`, `auto_vacuum_mode`, `wal_busy`, `wal_log`,
+  `wal_checkpointed`).
 - **Opt-in open-time migration (`Engine.open(..., migrate=True, migrate_backup_dir=...)`):**
   Default `Engine.open` remains strictly `CurrentOnly` (Schema 40). Passing
   `migrate=True` requires an explicit `migrate_backup_dir` (fail-closed if

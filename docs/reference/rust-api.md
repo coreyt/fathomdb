@@ -243,10 +243,14 @@ engine errors with a wildcard arm.
 
 Enable the `operator` feature only for diagnostics, migration, or recovery. It
 exposes report types and functions used by `fathomdb doctor`,
-`fathomdb recover`, and offline `fathomdb migrate` (`migrate_37_to_38`,
-`migrate_38_to_39`, `MigrateReport`), including the current
+`fathomdb recover`, `fathomdb export` / `import`, and offline `fathomdb migrate`
+(`migrate_37_to_38`, `migrate_38_to_39`, `migrate_to_current`,
+`plan_migration_chain`, `export_logical_archive_v2`,
+`import_logical_archive_v2`, `compact_offline`, `verify_export_file`,
+`read_migration_history`, `MigrateReport`), including the current
 data-plane-integrity report. Python and TypeScript do not expose an SDK
-equivalent of the doctor, migrate, or recovery surface.
+equivalent of the doctor or recovery surface (while `backup`, `compact`, and
+opt-in open-time migration are governed SDK operations).
 
 ## See also
 

@@ -50,7 +50,7 @@ FathomDB's existing SDK platform matrix.
 Inspector builds against the workspace FathomDB Engine targeting
 `0.8.34` (compiled schema `40`, dynamically recorded in `candidate.json` and
 `build-description.json`, validated from `fathomdb_schema::TABLE_MANIFEST`) and
-admits closed Schema `39` databases; Schema `38` (`0.8.31`) and older or
+admits closed Schema `40` databases; Schema `39` (`0.8.32`) and older or
 missing-layout stores refuse cleanly. Inspector package version is independent
 of Engine/SDK versions. Existing retained
 legacy/incomplete provenance stays labeled; matching text never supplies an
@@ -65,7 +65,7 @@ There is no GPU/reranker chooser or model bundle. A successful stored L2 view is
 separate from availability of native cached-CPU hybrid retrieval.
 
 `candidate.json` outside the tar identifies the clean packaging source SHA,
-workspace engine version, compiled schema (`39`), actual compiled build
+workspace engine version, compiled schema (`40`), actual compiled build
 description, archive/executable hashes and qualified `D4 = B` support boundary.
 This is unsigned local provenance, not a registry signature or proof of
 reproducible compilation. Inner `SHA256SUMS` covers bundle files; outer

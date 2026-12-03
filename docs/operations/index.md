@@ -117,13 +117,15 @@ maintenance tools:
 - **Online hot backup (`Engine::backup`):** In-process `VACUUM INTO` snapshot
   under the engine lock returning a typed `BackupReport` (available in Rust
   `fathomdb-sdk`, Python `engine.backup(out_path)`, and TypeScript
-  `engine.backup(outPath)`). Restore remains CLI-only.
-- **Online incremental compaction (`Engine::compact` / `fathomdb doctor compact`):**
+  `engine.backup(outPath)`), paired with `fathomdb doctor verify-export` for
+  read-only `.sha256` + `immutable=1` `PRAGMA quick_check` verification of
+  `backup` / `safe-export` SQLite snapshots. Restore remains CLI-only.
+- **Incremental compaction (`Engine::compact` / offline `fathomdb doctor compact`):**
   Reclaims freelist pages on `PRAGMA auto_vacuum = INCREMENTAL` stores
   returning a typed `CompactReport`.
 - **Portable streaming logical export/import (`fathomdb export` / `fathomdb import`):**
-  Produces a checksummed `fathomdb.logical-export/v2` archive verifiable via
-  `fathomdb doctor verify-export`.
+  Produces a checksummed `fathomdb.logical-export/v2` archive for portable
+  backup, embedder switches, and cross-database migration.
 
 For offline SQLite-level snapshot and rebuild, use `fathomdb doctor safe-export` to
 create a self-contained logical snapshot (`VACUUM INTO`) with a SHA-256

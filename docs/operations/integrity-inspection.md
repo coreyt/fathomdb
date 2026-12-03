@@ -34,7 +34,7 @@ repeat `--check` with `dependency_chain`, `active_searchable_orphans`,
 `projection_generation`, `mutation_readiness`, or `edge_endpoint_integrity`.
 Bounded runs accept `1–10,000` work units and `1–100` findings. Starting in
 `0.8.34`, operators on large stores can also resume across bounded batches via
-`--cursor <token>` (continuing from `next_cursor` in the JSON report) or run an
+`--resume <CURSOR>` (continuing from `nextCursor` in the JSON report) or run an
 unbounded full-store scan via `--unbounded`.
 
 The inspection process validates the request first, takes the existing product

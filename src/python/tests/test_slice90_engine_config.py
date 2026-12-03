@@ -28,8 +28,12 @@ def test_open_forwards_all_requested_values_and_keeps_frozen_snapshot(
             use_default_embedder: bool,
             config: dict[str, int | None],
             create_if_missing: bool = True,
+            migrate: bool = False,
+            migrate_backup_dir: str | None = None,
         ) -> object:
             assert create_if_missing is True
+            assert migrate is False
+            assert migrate_backup_dir is None
             calls.append((path, use_default_embedder, config))
             return object()
 
@@ -95,9 +99,13 @@ def test_explicit_zero_remains_distinct_from_omission(
             use_default_embedder: bool,
             config: dict[str, int | None],
             create_if_missing: bool = True,
+            migrate: bool = False,
+            migrate_backup_dir: str | None = None,
         ) -> object:
             assert not use_default_embedder
             assert create_if_missing is True
+            assert migrate is False
+            assert migrate_backup_dir is None
             requests.append(config)
             return object()
 
@@ -299,9 +307,13 @@ def test_sync_mode_forwards_and_round_trips_on_config(
             use_default_embedder: bool,
             config: dict[str, object],
             create_if_missing: bool = True,
+            migrate: bool = False,
+            migrate_backup_dir: str | None = None,
         ) -> object:
             assert not use_default_embedder
             assert create_if_missing is True
+            assert migrate is False
+            assert migrate_backup_dir is None
             captured.append(config)
             return object()
 

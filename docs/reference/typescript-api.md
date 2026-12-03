@@ -1079,10 +1079,11 @@ reject with `WriteValidationError` and cross-scope evidence tokens reject with
 
 - **Hot backup (`engine.backup(outPath): Promise<BackupReport>`):** Executes
   SQLite `VACUUM INTO` under the engine lock and returns a typed `BackupReport`
-  (`path`, `bytesWritten`, `schemaVersion`, `sha256`). Restore remains CLI-only.
+  (`path`, `bytes`, `schemaVersion`, `sha256`). Restore remains CLI-only.
 - **Online incremental compaction (`engine.compact(maxPages?): Promise<CompactReport>`):**
   Runs `PRAGMA incremental_vacuum` and returns a typed `CompactReport`
-  (`pagesFreed`, `freelistBefore`, `freelistAfter`, `autoVacuumMode`).
+  (`pagesReclaimed`, `freelistBefore`, `freelistAfter`, `pageCountBefore`,
+  `pageCountAfter`, `autoVacuumMode`, `walBusy`, `walLog`, `walCheckpointed`).
 - **Opt-in open-time migration (`Engine.open(path, { migrate: true, migrateBackupDir })`):**
   Default `Engine.open` remains strictly `CurrentOnly` (Schema 40). Passing
   `migrate: true` requires an explicit `migrateBackupDir` (fail-closed if
