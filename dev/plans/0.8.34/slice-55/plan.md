@@ -1,19 +1,19 @@
 ---
 title: FathomDB 0.8.34 Slice 55 Plan — Pre-Tag SDK Smokes, Live Postgres+pgvector Parity Harness, Test Plan Update & 0.8.35 Verification Backlog
-status: DRAFT
+status: APPROVED
 target_release: 0.8.34
 slice: 55
 date: 2026-12-03
 ---
 
-# Slice 55 Plan — Pre-Tag SDK Consumer Smokes, Live Postgres+`pgvector` Comparison Harness, Test Plan Update & `0.8.35` Backlog (`DRAFT`)
+# Slice 55 Plan — Pre-Tag SDK Consumer Smokes, Live Postgres+`pgvector` Comparison Harness, Test Plan Update & `0.8.35` Backlog
 
 ## 1. Goals & Non-Goals
 
 ### Goals
 
 1. **Installed-Package SDK Consumer Smoke Coverage (`0.8.34` Features):**
-   - Extend `scripts/release/smoke/smoke-pypi-wheel.{sh,ps1}`, `scripts/release/smoke/smoke-npm-package.{sh,ps1}`, `scripts/release/smoke/smoke-crates-sdk.sh`, and `src/python/tests/smoke_slice55_installed.py` to exercise `0.8.34` features end-to-end on installed packages:
+   - Extend the installed-package consumer harnesses (`scripts/release/smoke/registry-python.py`, `scripts/release/smoke/registry-node.mjs`, `scripts/release/smoke/registry-sdk.rs`, `scripts/release/smoke/smoke-crates-sdk.sh`, and `src/python/tests/smoke_slice55_installed.py` — invoked by `smoke-pypi-wheel.{sh,ps1}`, `smoke-npm-package.{sh,ps1}`, and `smoke-crates-sdk.sh`) to exercise `0.8.34` features end-to-end on installed packages:
      - `Engine.open(..., migrate=True, migrate_backup_dir=...)` (upgrading a Schema 39 golden DB to Schema 40 with verified backup);
      - `Engine.backup(out_path)` (verifying `.sha256` receipt and reopening the backup snapshot);
      - `Engine.compact(max_pages)` (verifying `CompactReport` fields).

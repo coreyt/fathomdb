@@ -121,6 +121,9 @@ assert_contains "smoke-pypi-wheel: close call" "$PY_CONSUMER" 'engine.close()'
 # publish-only WriteValidationError.
 assert_contains "smoke-pypi-wheel: write carries source_id" "$PY_CONSUMER" \
   '"source_id": "smoke:pypi-wheel"'
+assert_contains "smoke-pypi-wheel: exercises Engine.backup" "$PY_CONSUMER" 'engine.backup('
+assert_contains "smoke-pypi-wheel: exercises Engine.compact" "$PY_CONSUMER" 'engine.compact('
+assert_contains "smoke-pypi-wheel: exercises conditional migrate=True" "$PY_CONSUMER" 'migrate_backup_dir='
 
 check_common "$NPM" "smoke-npm-package"
 assert_contains "smoke-npm-package: fresh npm init" "$NPM" 'npm init -y'
@@ -132,6 +135,9 @@ assert_contains "smoke-npm-package: close call" "$NODE_CONSUMER" 'await engine.c
 # smoke fixture's provenance, not caller content.
 assert_contains "smoke-npm-package: write carries sourceId" "$NODE_CONSUMER" \
   'sourceId: "smoke:npm-package"'
+assert_contains "smoke-npm-package: exercises engine.backup" "$NODE_CONSUMER" 'await engine.backup('
+assert_contains "smoke-npm-package: exercises engine.compact" "$NODE_CONSUMER" 'await engine.compact('
+assert_contains "smoke-npm-package: exercises conditional migrateBackupDir" "$NODE_CONSUMER" 'migrateBackupDir'
 
 # Windows uses PowerShell rather than assuming a Unix shell. Its scripts retain
 # the same registry-pinned open/write/search/close contract as the bash legs.
@@ -206,8 +212,12 @@ for s in "$CRATES" "$PYPI" "$NPM"; do
 done
 
 SDK="$SMOKE_DIR/smoke-crates-sdk.sh"
+SDK_CONSUMER="$SMOKE_DIR/registry-sdk.rs"
 check_common "$SDK" "smoke-crates-sdk"
 assert_contains "Rust SDK reads in a separate process" "$SDK" '"$consumer" "$work/smoke.sqlite" reopen'
+assert_contains "Rust SDK exercises engine.backup" "$SDK_CONSUMER" 'engine.backup('
+assert_contains "Rust SDK exercises engine.compact" "$SDK_CONSUMER" 'engine.compact('
+assert_contains "Rust SDK exercises conditional with_migrate" "$SDK_CONSUMER" '.with_migrate('
 
 CRATES_MCP="$SMOKE_DIR/smoke-crates-mcp.sh"
 PYPI_MCP="$SMOKE_DIR/smoke-pypi-mcp.sh"

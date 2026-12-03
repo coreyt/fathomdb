@@ -1,9 +1,23 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, realpathSync } from "node:fs";
+import {
+  closeSync,
+  copyFileSync,
+  existsSync,
+  fstatSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, isAbsolute, join, relative, sep } from "node:path";
-import { pathToFileURL } from "node:url";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const [phase, work, expectedVersion, installLog, installExit] = process.argv.slice(2);
 const sourceBody = "slice55 registry Node persisted café";
@@ -183,6 +197,67 @@ async function writeAndVerifyTrace(e, DependencyTraceError) {
   assert.equal("doctor" in e, false);
 }
 
+function findGoldenSchema39Fixture() {
+  const scriptDir = dirname(fileURLToPath(import.meta.url));
+  const candidate = resolve(scriptDir, "..", "..", "..", "dev", "fixtures", "golden-0.8.32-schema39.sqlite");
+  return existsSync(candidate) ? candidate : null;
+}
+
+async function verifyDay2Ops(engine, Engine, read) {
+  const tmpDir = mkdtempSync(join(tmpdir(), "fathomdb-npm-day2-"));
+  try {
+    const backupTarget = join(tmpDir, "snapshot.sqlite");
+    const backupReport = await engine.backup(backupTarget);
+    const shaPath = `${backupReport.path}.sha256`;
+    assert.ok(existsSync(backupReport.path), "backup snapshot is missing");
+    assert.ok(existsSync(shaPath), "backup .sha256 receipt is missing");
+    assert.equal(backupReport.sha256.length, 64, "backup sha256 digest length mismatch");
+    assert.ok(backupReport.bytes > 0, "backup bytes must be > 0");
+    assert.equal(backupReport.schemaVersion, 40, "expected backup schemaVersion === 40");
+    const receiptDigest = readFileSync(shaPath, "utf8").trim().split(/\s+/)[0];
+    assert.equal(receiptDigest, backupReport.sha256, "backup .sha256 receipt digest mismatch");
+
+    const reopened = await Engine.open(backupReport.path, { useDefaultEmbedder: false });
+    try {
+      const snapFound = await read.get(reopened, "source");
+      assert.equal(snapFound?.body, sourceBody, "backup snapshot missing expected source body");
+    } finally {
+      await reopened.close();
+    }
+
+    const compactReport = await engine.compact(64);
+    assert.equal(compactReport.autoVacuumMode, "incremental");
+    assert.ok(compactReport.pageCountAfter <= compactReport.pageCountBefore);
+    assert.ok(compactReport.pagesReclaimed >= 0);
+
+    const fixture = findGoldenSchema39Fixture();
+    if (fixture !== null) {
+      const migDir = join(tmpDir, "mig");
+      const bakDir = join(tmpDir, "mig-backups");
+      mkdirSync(migDir);
+      mkdirSync(bakDir);
+      const migDb = join(migDir, "schema39.sqlite");
+      copyFileSync(fixture, migDb);
+      const migrated = await Engine.open(migDb, {
+        useDefaultEmbedder: false,
+        migrate: true,
+        migrateBackupDir: bakDir,
+      });
+      try {
+        const report = migrated.openReport();
+        assert.equal(report.schemaVersionBefore, 39);
+        assert.equal(report.schemaVersionAfter, 40);
+      } finally {
+        await migrated.close();
+      }
+      const receipts = readdirSync(bakDir).filter((name) => name.endsWith(".sha256"));
+      assert.ok(receipts.length >= 1, "migrateBackupDir missing .sha256 receipt");
+    }
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
 async function main() {
   if (!["inspect", "write", "reopen"].includes(phase) || !work
       || !versionFormat.test(expectedVersion ?? "")) {
@@ -205,6 +280,9 @@ async function main() {
     const found = await read.get(engine, "source");
     assert.equal(found?.body, sourceBody, "persisted body is absent or wrong");
     assert.equal(await read.get(engine, "registry-smoke:missing"), null);
+    if (phase === "reopen") {
+      await verifyDay2Ops(engine, Engine, read);
+    }
   } finally {
     await engine.close();
   }

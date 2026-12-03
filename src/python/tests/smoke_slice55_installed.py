@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import hashlib
+import shutil
 import sqlite3
 import tempfile
 from contextlib import closing
 from pathlib import Path
 
 import fathomdb
-from fathomdb import _fathomdb
+from fathomdb import _fathomdb, read
 
 
 def _seed(engine: fathomdb.Engine, derived_count: int = 1) -> None:
@@ -129,7 +130,56 @@ def main() -> None:
             "trace_bound_exceeded",
             "",
         )
+
+        # 0.8.34 installed-wheel coverage: Engine.backup + Engine.compact.
+        backup_report = success.backup(root / "success-backup.sqlite")
+        backup_path = Path(backup_report.path)
+        sha_path = Path(f"{backup_report.path}.sha256")
+        assert backup_path.is_file() and sha_path.is_file()
+        assert len(backup_report.sha256) == 64
+        assert backup_report.bytes > 0
+        assert backup_report.schema_version == 40
+        assert sha_path.read_text(encoding="utf-8").strip().split()[0] == backup_report.sha256
+        reopened_backup = fathomdb.Engine.open(str(backup_path), use_default_embedder=False)
+        try:
+            restored = read.get(reopened_backup, "source")
+            assert restored is not None and restored.body == "slice55 installed source"
+        finally:
+            reopened_backup.close()
+
+        compact_report = success.compact(64)
+        assert compact_report.auto_vacuum_mode == "incremental"
+        assert compact_report.page_count_after <= compact_report.page_count_before
+        assert compact_report.pages_reclaimed >= 0
         success.close()
+
+        # 0.8.34 installed-wheel coverage: Engine.open(migrate=True, migrate_backup_dir=...)
+        # when running inside a repo checkout containing the Schema 39 golden fixture.
+        resolved = Path(__file__).resolve()
+        if len(resolved.parents) > 3:
+            fixture = resolved.parents[3] / "dev" / "fixtures" / "golden-0.8.32-schema39.sqlite"
+            if fixture.is_file():
+                mig_dir = root / "mig-db"
+                bak_dir = root / "mig-backups"
+                mig_dir.mkdir()
+                bak_dir.mkdir()
+                mig_db = mig_dir / "golden-schema39.sqlite"
+                shutil.copy2(fixture, mig_db)
+                migrated = fathomdb.Engine.open(
+                    str(mig_db),
+                    use_default_embedder=False,
+                    migrate=True,
+                    migrate_backup_dir=str(bak_dir),
+                )
+                try:
+                    open_report = migrated.open_report()
+                    assert open_report.schema_version_before == 39
+                    assert open_report.schema_version_after == 40
+                finally:
+                    migrated.close()
+                with closing(sqlite3.connect(mig_db)) as conn:
+                    assert conn.execute("PRAGMA user_version").fetchone()[0] == 40
+                assert list(bak_dir.glob("*.sha256"))
 
         corrupt_path = root / "corrupt.fathom"
         corrupt = fathomdb.Engine.open(str(corrupt_path), use_default_embedder=False)

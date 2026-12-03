@@ -31,13 +31,19 @@ edition = "2021"
 fathomdb-sdk = "=$version"
 EOF
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo_root="$(cd "$script_dir/../../.." && pwd)"
+golden_fixture="$repo_root/dev/fixtures/golden-0.8.32-schema39.sqlite"
 cp "$script_dir/registry-sdk.rs" "$work/src/main.rs"
 (
   cd "$work"
   cargo generate-lockfile
   cargo build --locked --quiet --target-dir "$work/target"
   consumer="$work/target/debug/fathomdb-sdk-registry-smoke"
-  "$consumer" "$work/smoke.sqlite" write
+  if [ -f "$golden_fixture" ]; then
+    "$consumer" "$work/smoke.sqlite" write "--migrate-fixture=$golden_fixture"
+  else
+    "$consumer" "$work/smoke.sqlite" write
+  fi
   "$consumer" "$work/smoke.sqlite" reopen
 )
 smoke_complete=1

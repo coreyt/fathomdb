@@ -72,3 +72,32 @@ retrieval-quality, and evidence-sufficiency benchmarks in `docs/benchmarks/`.
    Design-Controls / Evidence Sufficiency corpus will be an authored open-license
    benchmark committed with FathomDB (so external users can reproduce every
    number verbatim).
+
+## Potential Verification Scope (Requires Explicit HITL Approval Before Adding)
+
+> **Not approved `0.8.35` scope.** The items below capture remaining pre-1.0
+> verification gaps identified during the `0.8.34` testing adequacy review.
+> None of these items are committed to `0.8.35`; adding any of them requires
+> explicit HITL approval during `0.8.35` Slice 0 scoping.
+
+1. **Real `CandleBgeEmbedder` + CUDA/Tegra concurrent `Engine::backup()` / `Engine::compact()` test:**
+   Exercise hot backup and bounded incremental compaction while real GPU-backed
+   embedding workloads are actively draining on RTX 3090 / Jetson Orin hosts.
+2. **Real loopback/tmpfs `ENOSPC` fault injection during `migrate`, `backup`, `export`, and `import` (`PR-09`):**
+   Run each day-2 operation against a size-capped loopback or `tmpfs` mount so
+   real kernel `ENOSPC` errors prove atomic fail-closed cleanup and zero source
+   corruption.
+3. **`SIGKILL` mid-`fathomdb import` recovery test:**
+   Terminate an active `fathomdb import` process mid-stream with `SIGKILL` and
+   verify that no partial destination database is promoted and retries succeed
+   cleanly.
+4. **Non-`hard_link` filesystem (`FAT32`/FUSE) fallback runtime test for `promote_file_no_clobber`:**
+   Exercise the atomic file-promotion fallback path on a filesystem mount that
+   returns `EPERM`/`EOPNOTSUPP` for `hard_link`.
+5. **`cargo-fuzz` targets for `logical-export/v2` NDJSON/tar parsers and `DataPlaneIntegrityCursorV1` decoder (`PR-13`):**
+   Add bounded fuzz harnesses over untrusted export archives and integrity
+   cursor payloads to catch panics, OOMs, and malformed-input edge cases.
+6. **Long-running stateful client-app lifecycle soak harness:**
+   Multi-session end-to-end soak exercising migrate -> embed -> backup ->
+   compact -> MCP -> export/import -> Inspector across repeated restarts and
+   sustained write/read traffic.
