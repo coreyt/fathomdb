@@ -134,6 +134,11 @@ mod disclosure_tests;
 mod scope_tests;
 
 #[cfg(test)]
+#[path = "../tests/integration/backup_export.rs"]
+#[cfg(target_os = "linux")]
+mod backup_export_tests;
+
+#[cfg(test)]
 #[path = "../tests/integration/preflight_guards.rs"]
 #[cfg(target_os = "linux")]
 mod preflight_guard_tests;

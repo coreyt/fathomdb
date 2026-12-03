@@ -14,7 +14,22 @@ let pair,
   serial = 0,
   navigation = 0,
   activeScope = null,
-  discoveredScopes = [];
+  discoveredScopes = [],
+  maintenanceState = freshMaintenanceState();
+function freshMaintenanceState() {
+  return {
+    backup: { destination: "", busy: false, result: null, error: null },
+    export: {
+      destination: "",
+      format: "dir",
+      include_vectors: false,
+      include_audit: false,
+      busy: false,
+      result: null,
+      error: null,
+    },
+  };
+}
 function updateDiscoveredScopes(catalog) {
   if (Array.isArray(catalog?.scopes)) {
     discoveredScopes = catalog.scopes.map((entry) => ({ ...entry }));
@@ -196,6 +211,7 @@ function forget() {
   view = null;
   activeScope = null;
   discoveredScopes = [];
+  maintenanceState = freshMaintenanceState();
   attachmentStatus();
 }
 async function api(request, retain = true, accept = () => true) {
@@ -204,18 +220,19 @@ async function api(request, retain = true, accept = () => true) {
   root.setAttribute("aria-busy", "true");
   let response, data;
   try {
-  response = await fetch("/api", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...pair, request }),
-  });
-  data = await response.json();
+    response = await fetch("/api", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...pair, request }),
+    });
+    data = await response.json();
   } catch (error) {
-    if (at !== epoch || !accept()) throw Object.assign(error, {silent:true});
+    if (at !== epoch || !accept()) throw Object.assign(error, { silent: true });
     throw error;
+  } finally {
+    if (at === epoch && accept()) root.setAttribute("aria-busy", "false");
   }
   if (at !== epoch || !accept()) throw Object.assign(Error("superseded"), { silent: true });
-  root.setAttribute("aria-busy", "false");
   if (version !== cacheVersion) throw Error("This response was invalidated; refresh explicitly.");
   if ("attachment" in data) { pair.attachment = data.attachment; attachmentStatus(); }
   if (request.op === "attach" && data.status === "complete") say("");
@@ -226,13 +243,16 @@ async function api(request, retain = true, accept = () => true) {
     ) {
       forget();
       selector();
-    } else if (["expired", "refused", "unavailable"].includes(data.status) && pair.attachment) {
+    } else if (
+      pair.attachment &&
+      (data.status === "expired" || (retain && ["refused", "unavailable"].includes(data.status)))
+    ) {
       invalidate("This observation is no longer readable. Refresh explicitly.");
     }
     throw Object.assign(Error(data.error ?? data.status), { details: data });
   }
   acceptContext(data.context);
-  return retain ? observe(data,request) : data;
+  return retain ? observe(data, request) : data;
 }
 async function validate(current, accept = () => true) {
   const at = epoch;
@@ -642,6 +662,288 @@ function shell() {
   actions(panel);
   return { nav, panel };
 }
+function maintenanceErrorMessage(code) {
+  const map = {
+    invalid_destination:
+      "Invalid destination path (must be an absolute path with an existing parent directory, no symlinks or '..' traversal, and matching .tar extension for TAR format).",
+    destination_unavailable:
+      "Destination or companion file already exists (refusing to overwrite).",
+    queued_erasure_pending:
+      "Refused: pending or queued erasure obligations exist on this database.",
+    refused: "Refused by active launch disclosure policy.",
+    locked: "Database lock is held by another owner.",
+    backup_failed: "Database backup failed.",
+    export_failed: "Logical archive export failed.",
+    attachment_expired: "Database attachment expired. Select the database again.",
+  };
+  return (
+    map[code] ??
+    `Operation did not complete (${/^[a-z_]+$/.test(String(code)) ? code : "error"}).`
+  );
+}
+function renderActionResult(container, kind, state) {
+  container.replaceChildren();
+  if (state.error) {
+    container.append(el("p", state.error, { class: "action-error" }));
+    return;
+  }
+  if (!state.result) return;
+  const r = state.result;
+  const box = el("div", null, { class: "action-ok" });
+  const dl = el("dl");
+  if (kind === "backup") {
+    box.append(el("p", `Backup complete (schema ${r.schema_version}).`));
+    dl.append(
+      el("dt", "Path"),
+      el("dd", r.path),
+      el("dt", "SHA-256 sidecar"),
+      el("dd", r.sha256_path),
+      el("dt", "SHA-256"),
+      el("dd", r.sha256),
+      el("dt", "Bytes"),
+      el("dd", String(r.bytes)),
+      el("dt", "Schema version"),
+      el("dd", String(r.schema_version)),
+    );
+    box.append(dl);
+    const copyBtn = el("button", "Copy SHA-256", { type: "button" });
+    copyBtn.addEventListener("click", () => {
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard
+          .writeText(String(r.sha256))
+          .then(() => say("Backup SHA-256 copied."))
+          .catch(() => say("Clipboard copy unavailable."));
+      } else {
+        say("Clipboard copy unavailable.");
+      }
+    });
+    box.append(copyBtn);
+  } else {
+    box.append(el("p", `Export complete (${r.format}, ${r.archive_format}).`));
+    dl.append(
+      el("dt", "Output path"),
+      el("dd", r.out_path),
+      el("dt", "Format"),
+      el("dd", r.format),
+      el("dt", "Manifest SHA-256"),
+      el("dd", r.manifest_sha256),
+      el("dt", "Total rows"),
+      el("dd", String(r.total_rows)),
+      el("dt", "Include vectors"),
+      el("dd", String(r.include_vectors)),
+      el("dt", "Vectors exported"),
+      el("dd", String(r.vectors_exported)),
+    );
+    box.append(dl);
+    const copyBtn = el("button", "Copy manifest SHA-256", { type: "button" });
+    copyBtn.addEventListener("click", () => {
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard
+          .writeText(String(r.manifest_sha256))
+          .then(() => say("Manifest SHA-256 copied."))
+          .catch(() => say("Clipboard copy unavailable."));
+      } else {
+        say("Clipboard copy unavailable.");
+      }
+    });
+    box.append(copyBtn);
+  }
+  container.append(box);
+}
+function renderDatabaseActions(panel) {
+  const section = el("section", null, {
+    class: "database-actions",
+    "aria-label": "Database actions",
+  });
+  section.append(el("h3", "Database actions"));
+  const grid = el("div", null, { class: "database-action-grid" });
+
+  // 1. Backup DB form
+  const backupForm = el("form", null, {
+    class: "database-action-card",
+    "aria-label": "Backup database",
+  });
+  backupForm.append(el("h4", "Backup DB"));
+  const [backupLabel, backupInput] = labelInput(
+    "Backup destination path",
+    maintenanceState.backup.destination,
+  );
+  backupInput.placeholder = "/path/to/backup.db";
+  backupInput.addEventListener("input", () => {
+    maintenanceState.backup.destination = backupInput.value;
+  });
+  const backupSubmit = el("button", maintenanceState.backup.busy ? "Backing up…" : "Backup DB", {
+    type: "submit",
+    class: "primary",
+  });
+  backupSubmit.disabled = maintenanceState.backup.busy;
+  const backupStatus = el("div", null, {
+    class: "action-result",
+    role: "status",
+    "aria-label": "Backup result",
+    "aria-live": "polite",
+  });
+  renderActionResult(backupStatus, "backup", maintenanceState.backup);
+  backupForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (maintenanceState.backup.busy) return;
+    const at = epoch;
+    maintenanceState.backup.destination = backupInput.value.trim();
+    maintenanceState.backup.busy = true;
+    maintenanceState.backup.error = null;
+    backupSubmit.disabled = true;
+    backupSubmit.textContent = "Backing up…";
+    try {
+      const res = await api(
+        { op: "database_backup", destination: maintenanceState.backup.destination },
+        false,
+      );
+      if (at === epoch) {
+        maintenanceState.backup.result = res;
+        maintenanceState.backup.error = null;
+      }
+    } catch (err) {
+      if (!err.silent) {
+        const msg = maintenanceErrorMessage(err.message);
+        if (at !== epoch) {
+          say(msg);
+        } else {
+          maintenanceState.backup.result = null;
+          maintenanceState.backup.error = msg;
+        }
+      }
+    } finally {
+      if (at === epoch) {
+        maintenanceState.backup.busy = false;
+        if (backupStatus.isConnected) {
+          backupSubmit.disabled = false;
+          backupSubmit.textContent = "Backup DB";
+          renderActionResult(backupStatus, "backup", maintenanceState.backup);
+        } else if (view?.kind === "inventory") {
+          render();
+        }
+      }
+    }
+  });
+  backupForm.append(backupLabel, backupSubmit, backupStatus);
+
+  // 2. Export Archive (v2) form
+  const exportForm = el("form", null, {
+    class: "database-action-card",
+    "aria-label": "Export logical archive",
+  });
+  exportForm.append(el("h4", "Export Archive (v2)"));
+  const [exportLabel, exportInput] = labelInput(
+    "Export destination path",
+    maintenanceState.export.destination,
+  );
+  exportInput.placeholder = "/path/to/export-dir or /path/to/export.tar";
+  exportInput.addEventListener("input", () => {
+    maintenanceState.export.destination = exportInput.value;
+  });
+  const formatLabel = el("label", "Export format");
+  const formatSelect = el("select", null, { "aria-label": "Export format" });
+  formatSelect.append(
+    el("option", "Directory (dir)", { value: "dir" }),
+    el("option", "TAR archive (.tar)", { value: "tar" }),
+  );
+  formatSelect.value = maintenanceState.export.format;
+  formatSelect.addEventListener("change", () => {
+    maintenanceState.export.format = formatSelect.value;
+  });
+  formatLabel.append(formatSelect);
+
+  const vecLabel = el("label", null, { class: "checkbox-row" });
+  const vecBox = el("input", null, { type: "checkbox", "aria-label": "Include vectors" });
+  vecBox.checked = maintenanceState.export.include_vectors;
+  vecBox.addEventListener("change", () => {
+    maintenanceState.export.include_vectors = vecBox.checked;
+  });
+  vecLabel.append(vecBox, document.createTextNode("Include vectors"));
+
+  const auditPermitted = Boolean(pair?.policy?.show_erased);
+  const auditLabel = el("label", null, { class: "checkbox-row" });
+  const auditBox = el("input", null, { type: "checkbox", "aria-label": "Include audit" });
+  auditBox.disabled = !auditPermitted;
+  auditBox.checked = auditPermitted && maintenanceState.export.include_audit;
+  auditBox.addEventListener("change", () => {
+    maintenanceState.export.include_audit = auditBox.checked;
+  });
+  auditLabel.append(auditBox, document.createTextNode("Include audit"));
+
+  const exportSubmit = el(
+    "button",
+    maintenanceState.export.busy ? "Exporting…" : "Export Archive (v2)",
+    { type: "submit", class: "primary" },
+  );
+  exportSubmit.disabled = maintenanceState.export.busy;
+  const exportStatus = el("div", null, {
+    class: "action-result",
+    role: "status",
+    "aria-label": "Export result",
+    "aria-live": "polite",
+  });
+  renderActionResult(exportStatus, "export", maintenanceState.export);
+  exportForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (maintenanceState.export.busy) return;
+    const at = epoch;
+    maintenanceState.export.destination = exportInput.value.trim();
+    maintenanceState.export.format = formatSelect.value;
+    maintenanceState.export.include_vectors = vecBox.checked;
+    maintenanceState.export.include_audit = auditPermitted && auditBox.checked;
+    maintenanceState.export.busy = true;
+    maintenanceState.export.error = null;
+    exportSubmit.disabled = true;
+    exportSubmit.textContent = "Exporting…";
+    try {
+      const res = await api(
+        {
+          op: "database_export",
+          destination: maintenanceState.export.destination,
+          format: maintenanceState.export.format,
+          include_vectors: maintenanceState.export.include_vectors,
+          include_audit: maintenanceState.export.include_audit,
+        },
+        false,
+      );
+      if (at === epoch) {
+        maintenanceState.export.result = res;
+        maintenanceState.export.error = null;
+      }
+    } catch (err) {
+      if (!err.silent) {
+        const msg = maintenanceErrorMessage(err.message);
+        if (at !== epoch) {
+          say(msg);
+        } else {
+          maintenanceState.export.result = null;
+          maintenanceState.export.error = msg;
+        }
+      }
+    } finally {
+      if (at === epoch) {
+        maintenanceState.export.busy = false;
+        if (exportStatus.isConnected) {
+          exportSubmit.disabled = false;
+          exportSubmit.textContent = "Export Archive (v2)";
+          renderActionResult(exportStatus, "export", maintenanceState.export);
+        } else if (view?.kind === "inventory") {
+          render();
+        }
+      }
+    }
+  });
+  exportForm.append(exportLabel, formatLabel, vecLabel, auditLabel);
+  if (!auditPermitted) {
+    exportForm.append(el("p", "Requires --show-erased launch policy.", { class: "muted" }));
+  }
+  exportForm.append(exportSubmit, exportStatus);
+
+  grid.append(backupForm, exportForm);
+  section.append(grid);
+  panel.append(section);
+}
 function renderInventory() {
   const data = view.data,
     { nav, panel } = shell();
@@ -696,7 +998,9 @@ function renderInventory() {
       ),
     );
   }
-  panel.append(counts, el("h3", "Operational collections"));
+  panel.append(counts);
+  renderDatabaseActions(panel);
+  panel.append(el("h3", "Operational collections"));
   for (const c of data.collections) {
     const label = `Collection ${c.name} (${c.mode})`;
     const b = button(label, () =>

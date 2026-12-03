@@ -540,7 +540,8 @@ pub(crate) fn finalize(c: &Connection, ids: &[ClosureOperationId]) -> Result<(),
     faultpoint("after_completion_commit")
 }
 
-#[cfg(any(test, feature = "test-hooks", feature = "operator"))]
+#[cfg(any(test, feature = "test-hooks", feature = "operator", feature = "logical-export-v2"))]
+#[cfg_attr(not(any(test, feature = "test-hooks", feature = "operator")), allow(dead_code))]
 pub(crate) fn has_diagnostics(c: &Connection) -> Result<bool, EngineError> {
     if root(c)?.is_some() {
         return Ok(true);
@@ -548,7 +549,7 @@ pub(crate) fn has_diagnostics(c: &Connection) -> Result<bool, EngineError> {
     Ok(state(c)?.phase != "clean")
 }
 
-#[cfg(any(test, feature = "test-hooks", feature = "operator"))]
+#[cfg(any(test, feature = "test-hooks", feature = "operator", feature = "logical-export-v2"))]
 pub(crate) fn mark_clean_in_tx(c: &Connection) -> Result<(), EngineError> {
     store(
         c,

@@ -25,10 +25,10 @@ sha256sum --check SHA256SUMS
 Omit the database path to select it in the local UI. Close the application before
 removing only its owned extraction folder/archive; preserve databases and caches.
 Stop all external writers before attach. Inspector builds against
-FathomDB `0.8.32` Engine source (compiled schema `39`, bundled SQLite,
+FathomDB `0.8.34` Engine source (compiled schema `40`, bundled SQLite,
 `TABLE_MANIFEST`-backed table/column admission and 8-column `vec0` `scope TEXT`
-shape validation) and admits closed Schema `39` databases; Schema `38`
-(`0.8.31`) and older or non-conforming layouts refuse cleanly without mutating
+shape validation) and admits closed Schema `40` databases; Schema `39`
+(`0.8.32`) and older or non-conforming layouts refuse cleanly without mutating
 the file. Normal owned Engine startup/background/shutdown can change files after
 admission.
 Missing/held lock, nonempty initial WAL/journal, unsupported schema/layout/encoding
@@ -81,9 +81,13 @@ records (including in historical `as_of` graph queries); `--show-erased` permits
 legitimately retained erasure content and narrow selected export;
 `--show-payloads` permits telemetry payloads. Every applicable gate must permit
 each read across `body`, `properties` (and `properties_bytes`/storage metadata),
-and historical graph targets/edges/origins. Physically absent content is
-unavailable. No general export, saved investigation, automatic rerun or shared
-snapshot.
+and historical graph targets/edges/origins. Physically absent content is unavailable. The Database inventory view also
+provides explicit whole-database **Backup DB** (verified SQLite snapshot +
+`.sha256` sidecar) and **Export Archive (v2)** (`fathomdb.logical-export/v2`
+directory or `.tar`, optional vectors, and `--show-erased`-gated audit) under
+strict non-overwrite, symlink, `D-01`, and `HITL-3` queued-erasure guards. No
+saved investigation, automatic rerun, shared snapshot, or in-place mutation
+control is included.
 
 Detach releases the owned session. Cancel expires it and requests termination;
 UI acknowledgement is separate from native quiescence. Close the native window

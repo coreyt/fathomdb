@@ -388,7 +388,8 @@ pub use export_manifest::{
     audit_schema_38_sqlite_master, audit_schema_39_sqlite_master, classify_schema_38_table,
     classify_schema_39_table, ExportClass,
 };
-#[cfg(any(test, feature = "test-hooks", feature = "operator"))]
+#[cfg(any(test, feature = "test-hooks", feature = "operator", feature = "logical-export-v2"))]
+#[cfg_attr(not(any(test, feature = "test-hooks", feature = "operator")), allow(dead_code))]
 mod logical_export;
 #[cfg(any(test, feature = "test-hooks", feature = "operator"))]
 pub use logical_export::{
@@ -399,9 +400,9 @@ pub use logical_export::{
     LogicalExportVectorRowV1, LogicalExportVectorsV1, LOGICAL_EXPORT_FORMAT_V1,
     LOGICAL_EXPORT_MAX_BYTES, LOGICAL_EXPORT_MAX_VECTOR_DIM,
 };
-#[cfg(any(test, feature = "test-hooks", feature = "operator"))]
+#[cfg(any(test, feature = "test-hooks", feature = "operator", feature = "logical-export-v2"))]
 mod logical_export_v2;
-#[cfg(any(test, feature = "test-hooks", feature = "operator"))]
+#[cfg(any(test, feature = "test-hooks", feature = "operator", feature = "logical-export-v2"))]
 pub use logical_export_v2::{
     decode_manifest_v2, export_logical_archive_v2, import_logical_archive_v2,
     verify_ustar_archive_bytes, ImportAutoVacuum, LogicalExportContainerKind, LogicalExportV2Error,

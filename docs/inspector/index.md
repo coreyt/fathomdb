@@ -28,6 +28,7 @@ A generic SQLite table browser does not cover this purpose.
 - Navigate a bounded interactive directed graph across current state or historical `as_of` snapshots (`as_of_write_cursor` or `as_of_epoch_ms`, mutually exclusive) in both stored-adjacency and native engine modes, and inspect nodes, edges, and their content.
 - Correlate observations across views without merging equal-content records or inventing missing provenance.
 - Pin two bounded observations in session (including distinct `as_of` graph snapshots) and compare identity membership, actual ranks and method-specific values with each original request/read context.
+- Perform explicit whole-database **Backup DB** (`VACUUM INTO` hot snapshot with streaming `64 KiB` SHA-256 + `.sha256` sidecar and `PRAGMA integrity_check`) and **Export Archive (v2)** (`fathomdb.logical-export/v2` directory or POSIX USTAR `.tar`, optional `include_vectors`, and `--show-erased`-gated `include_audit`) from the Database inventory view under strict destination, symlink, `D-01`, and `HITL-3` queued-erasure guards.
 
 Initial support is one existing local database at the selected build's current
 schema (schema 40 for FathomDB 0.8.34; schema 39 and older refuse cleanly),

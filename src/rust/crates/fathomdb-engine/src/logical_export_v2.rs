@@ -1,6 +1,6 @@
 //! Streaming Schema-40 logical export & import (`fathomdb.logical-export/v2`, `PR-01`).
 //!
-//! Gated behind `#[cfg(any(test, feature = "test-hooks", feature = "operator"))]`
+//! Gated behind `#[cfg(any(test, feature = "test-hooks", feature = "operator", feature = "logical-export-v2"))]`
 //! in `fathomdb-engine` and `#[cfg(feature = "operator")]` on the `fathomdb` facade.
 //! Supports both flat directory containers and zero-dependency streaming POSIX USTAR
 //! `.tar` archives with bounded streaming working memory (`<= 16 MiB` RSS overhead).
@@ -20,6 +20,7 @@ use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::connection_runtime::register_sqlite_vec_extension;
 use crate::dependency::load_dependency_generation;
 use crate::dependency_closure;
 use crate::erasure::ERASURE_PENDING_REDACTION_COLLECTION;
@@ -61,7 +62,7 @@ use crate::vector_storage::{
     resolve_source_type_on, vector_eligibility_and_scope_for_cursor, vector_partition_dimension,
     DEFAULT_VECTOR_PARTITION, DEFAULT_VECTOR_PROFILE,
 };
-use crate::{register_sqlite_vec_extension, PropertyMap, RowKind};
+use crate::{PropertyMap, RowKind};
 
 /// Canonical format discriminator for streaming `fathomdb.logical-export/v2` containers.
 pub const LOGICAL_EXPORT_FORMAT_V2: &str = "fathomdb.logical-export/v2";

@@ -80,8 +80,17 @@ content remains unavailable. An old observation cannot bypass a newly applicable
 restriction, and the tool cannot revoke an already copied/exported file.
 Export is limited to explicitly selected, still-retained erasure-pending content
 allowed by every gate, with bounded local output and honest partial/cancelled/
-failed outcomes. It does not add general result dumps, saved investigations or
-sharing. Session credentials and inspected content stay out of logs and URLs.
+failed outcomes, plus explicit whole-database **Backup DB** (`database_backup`)
+and **Export Archive (v2)** (`database_export`) controls in the Database
+inventory view. Whole-database backup and logical export v2 refuse when
+`--no-show-inactive` is active, refuse existing targets, companion staging/sidecar
+paths, symlinks, and `..` traversal, and enforce `HITL-3` non-terminal/queued
+erasure refusal (`database_export` always refuses non-terminal erasures;
+`database_backup` refuses them unless `--show-erased` is active). Logical export
+v2 defaults `include_audit` to `false` and requires `--show-erased` to enable
+`include_audit: true`. Inspector does not add saved investigations, sharing, or
+in-place mutation controls (`restore`, `compact`, `migrate`, `recover`).
+Session credentials and inspected content stay out of logs and URLs.
 Cancellation, limits and incomplete/unknown evidence remain explicit.
 
 The owner clarified on 2026-10-31 that retained-erasure display/export applies

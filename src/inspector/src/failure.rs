@@ -27,7 +27,8 @@ impl Failure {
                 | "invalid_range"
                 | "invalid_utf8_boundary"
                 | "invalid_destination"
-                | "invalid_as_of" => "refused",
+                | "invalid_as_of"
+                | "queued_erasure_pending" => "refused",
                 "unsupported_operation"
                 | "unsupported_constraint"
                 | "unsupported_field"
@@ -117,6 +118,9 @@ impl Failure {
             "unknown_classification",
             "invalid_destination",
             "destination_unavailable",
+            "queued_erasure_pending",
+            "backup_failed",
+            "export_failed",
             "null",
             "close_failed",
         ];

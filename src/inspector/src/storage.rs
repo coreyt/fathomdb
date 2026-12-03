@@ -1894,6 +1894,247 @@ impl Reader {
             json!({"status":result.status,"bytes_written":result.bytes_written.to_string(),"payload_bytes":result.payload_bytes.to_string(),"error":result.error,"scope":scope}),
         )
     }
+    fn has_pending_erasure(c: &crate::session::ReadConnection) -> Result<bool, &'static str> {
+        let map_err = |err: rusqlite::Error| {
+            if err.sqlite_error_code() == Some(rusqlite::ErrorCode::OperationInterrupted) {
+                "budget_exhausted"
+            } else {
+                "storage"
+            }
+        };
+        let pending_closures: bool = c
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM _fathomdb_dependency_closures WHERE cause IN ('purged','source_erased') AND phase!='complete')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(map_err)?;
+        if pending_closures {
+            return Ok(true);
+        }
+        let active_physical: bool = c
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM _fathomdb_open_state WHERE key='_fathomdb_physical_erasure' OR (key='_fathomdb_fts_sanitation' AND json_extract(value,'$.phase') IN ('cleaning','finalizing')))",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(map_err)?;
+        if active_physical {
+            return Ok(true);
+        }
+        let non_terminal_requests: bool = c
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM _fathomdb_erasure_requests WHERE phase NOT IN ('complete','withdrawn_before_removal'))",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(map_err)?;
+        if non_terminal_requests {
+            return Ok(true);
+        }
+        let pending_redactions: bool = c
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM operational_mutations WHERE collection_name='erasure_pending_redaction')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(map_err)?;
+        Ok(pending_redactions)
+    }
+    fn check_nonexistent_path(path: &std::path::Path) -> Result<(), &'static str> {
+        match std::fs::symlink_metadata(path) {
+            Ok(meta) if meta.file_type().is_symlink() => Err("invalid_destination"),
+            Ok(_) => Err("destination_unavailable"),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(_) => Err("invalid_destination"),
+        }
+    }
+    fn validate_maintenance_destination(
+        &self,
+        raw: &str,
+        companions: &[&str],
+        refuse_db_parent: bool,
+    ) -> Result<std::path::PathBuf, &'static str> {
+        if raw.is_empty()
+            || raw.contains('\0')
+            || raw.ends_with('/')
+            || raw.ends_with('\\')
+            || raw.split(['/', '\\']).any(|seg| seg == "." || seg == "..")
+        {
+            return Err("invalid_destination");
+        }
+        let raw_path = std::path::Path::new(raw);
+        if !raw_path.is_absolute() {
+            return Err("invalid_destination");
+        }
+        let file_name = raw_path.file_name().ok_or("invalid_destination")?;
+        Self::check_nonexistent_path(raw_path)?;
+        let parent = raw_path
+            .parent()
+            .ok_or("invalid_destination")?
+            .canonicalize()
+            .map_err(|_| "invalid_destination")?;
+        if !parent.is_dir() {
+            return Err("invalid_destination");
+        }
+        let destination = parent.join(file_name);
+        Self::check_nonexistent_path(&destination)?;
+        for suffix in companions {
+            let mut os = destination.as_os_str().to_os_string();
+            os.push(suffix);
+            Self::check_nonexistent_path(std::path::Path::new(&os))?;
+        }
+        let live_db =
+            self.session.path.canonicalize().unwrap_or_else(|_| self.session.path.clone());
+        let product = live_db.as_os_str().to_string_lossy();
+        if ["", ".lock", "-wal", "-shm", "-journal"]
+            .iter()
+            .any(|suffix| destination == std::path::Path::new(&format!("{product}{suffix}")))
+        {
+            return Err("invalid_destination");
+        }
+        if refuse_db_parent && live_db.parent().is_some_and(|p| destination == p) {
+            return Err("invalid_destination");
+        }
+        let components = destination
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().to_string())
+            .collect::<Vec<_>>();
+        if components.iter().any(|s| s == "huggingface")
+            || components.windows(2).any(|w| w == ["fathomdb", "embedders"])
+        {
+            return Err("invalid_destination");
+        }
+        let current_cache =
+            self.session.source_cache_hint.as_ref().and_then(|p| p.canonicalize().ok());
+        if self.session.private_root.as_ref().is_some_and(|p| destination.starts_with(p))
+            || self.session.source_cache.as_ref().is_some_and(|p| destination.starts_with(p))
+            || current_cache.as_ref().is_some_and(|p| destination.starts_with(p))
+        {
+            return Err("invalid_destination");
+        }
+        Ok(destination)
+    }
+    pub(crate) fn prepare_database_backup(
+        &mut self,
+        destination: &str,
+    ) -> Result<Value, &'static str> {
+        use std::os::unix::fs::MetadataExt;
+        if self.session.policy.no_show_inactive {
+            return Err("refused");
+        }
+        let destination = self.validate_maintenance_destination(
+            destination,
+            &[".part", ".sha256", ".sha256.part"],
+            false,
+        )?;
+        let c = self.session.connection()?;
+        if !self.session.policy.show_erased && Self::has_pending_erasure(&c)? {
+            return Err("queued_erasure_pending");
+        }
+        drop(c);
+        if !self.session.cached_cpu {
+            let report = self.session.engine()?.backup(&destination).map_err(|err| match err {
+                fathomdb_engine::EngineError::Closing => "attachment_expired",
+                _ => "backup_failed",
+            })?;
+            let sha256_path = format!("{}.sha256", report.path.display());
+            return Ok(json!({
+                "status": "complete",
+                "staged": false,
+                "path": report.path,
+                "sha256_path": sha256_path,
+                "sha256": report.sha256,
+                "bytes": report.bytes,
+                "schema_version": report.schema_version,
+            }));
+        }
+        let private_root = self.session.private_root.as_ref().ok_or("backup_failed")?;
+        let stage_dir = private_root.join("work").join(format!("backup-{}", nonce()));
+        std::fs::create_dir(&stage_dir).map_err(|_| "backup_failed")?;
+        let file_name = destination.file_name().ok_or("invalid_destination")?;
+        let stage_target = stage_dir.join(file_name);
+        let report = match self.session.engine()?.backup(&stage_target) {
+            Ok(report) => report,
+            Err(err) => {
+                let _ = std::fs::remove_dir_all(&stage_dir);
+                return Err(match err {
+                    fathomdb_engine::EngineError::Closing => "attachment_expired",
+                    _ => "backup_failed",
+                });
+            }
+        };
+        let parent = destination.parent().ok_or("invalid_destination")?;
+        let metadata = match parent.metadata() {
+            Ok(meta) => meta,
+            Err(_) => {
+                let _ = std::fs::remove_dir_all(&stage_dir);
+                return Err("invalid_destination");
+            }
+        };
+        let staged_sha256_path = format!("{}.sha256", report.path.display());
+        let final_sha256_path = format!("{}.sha256", destination.display());
+        Ok(json!({
+            "status": "complete",
+            "staged": true,
+            "stage_dir": stage_dir,
+            "staged_path": report.path,
+            "staged_sha256_path": staged_sha256_path,
+            "parent_device": metadata.dev().to_string(),
+            "parent_inode": metadata.ino().to_string(),
+            "path": destination,
+            "sha256_path": final_sha256_path,
+            "sha256": report.sha256,
+            "bytes": report.bytes,
+            "schema_version": report.schema_version,
+        }))
+    }
+    pub(crate) fn prepare_database_export(
+        &mut self,
+        destination: &str,
+        format: &str,
+        include_vectors: bool,
+        include_audit: bool,
+    ) -> Result<Value, &'static str> {
+        if !matches!(format, "dir" | "tar") {
+            return Err("invalid_range");
+        }
+        if self.session.policy.no_show_inactive {
+            return Err("refused");
+        }
+        if include_audit && !self.session.policy.show_erased {
+            return Err("refused");
+        }
+        let has_tar_ext =
+            std::path::Path::new(destination).extension().and_then(|e| e.to_str()) == Some("tar");
+        if (format == "tar") != has_tar_ext {
+            return Err("invalid_destination");
+        }
+        let companions: &[&str] = if format == "tar" { &[".part", ".stage.d"] } else { &[".part"] };
+        let destination = self.validate_maintenance_destination(destination, companions, true)?;
+        let c = self.session.connection()?;
+        if Self::has_pending_erasure(&c)? {
+            return Err("queued_erasure_pending");
+        }
+        drop(c);
+        self.session.release_engine()?;
+        Ok(json!({
+            "status": "complete",
+            "db_path": self.session.path,
+            "db_device": self.session.fingerprint.device.to_string(),
+            "db_inode": self.session.fingerprint.inode.to_string(),
+            "lock_device": self.session.lock_fingerprint.device.to_string(),
+            "lock_inode": self.session.lock_fingerprint.inode.to_string(),
+            "destination": destination,
+            "format": format,
+            "include_vectors": include_vectors,
+            "include_audit": include_audit,
+        }))
+    }
+    pub(crate) fn resume_engine(&mut self) -> Result<Value, &'static str> {
+        self.session.resume_engine()?;
+        Ok(json!({"status": "complete"}))
+    }
     fn detail_facts(&self, representation: &str, total: Option<usize>) -> Value {
         json!({
             "storage":{"state":if total.is_none(){"null"}else{"present"},"representation":representation,"bytes":total.map(|n|n.to_string()),"source":"inspector_current_layout","scope":"exact_representation","observation":"detail_context"},

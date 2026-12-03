@@ -1015,7 +1015,7 @@ fn mint_id(connection: &Connection) -> Result<ProjectionGenerationId, EngineErro
 /// transaction (`fathomdb.logical-export/v1`). Retires any pre-existing empty
 /// bootstrap generation, or mints the initial serving row directly when the
 /// target database was bootstrapped without opening an `Engine`.
-#[cfg(any(test, feature = "test-hooks", feature = "operator"))]
+#[cfg(any(test, feature = "test-hooks", feature = "operator", feature = "logical-export-v2"))]
 pub(crate) fn install_restored_generation(
     connection: &Connection,
 ) -> Result<ProjectionGenerationId, EngineError> {

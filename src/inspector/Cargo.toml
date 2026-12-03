@@ -12,7 +12,7 @@ fixture-control = []
 cached-cpu = ["fathomdb-engine/default-embedder"]
 
 [dependencies]
-fathomdb-engine = { path = "../rust/crates/fathomdb-engine", default-features = false }
+fathomdb-engine = { path = "../rust/crates/fathomdb-engine", default-features = false, features = ["logical-export-v2"] }
 fathomdb-schema.workspace = true
 rusqlite = { version = "0.41", features = ["bundled", "hooks", "blob"] }
 serde = { version = "1", features = ["derive"] }

@@ -212,7 +212,73 @@ impl Session {
         self.engine_scope = target_scope.to_string();
         Ok(())
     }
+    pub(crate) fn release_engine(&mut self) -> Result<(), &'static str> {
+        if let Some(previous) = self.engine.take() {
+            previous.close().map_err(|_| "attachment_expired")?;
+        }
+        Ok(())
+    }
+    pub(crate) fn resume_engine(&mut self) -> Result<(), &'static str> {
+        if self.engine.is_some() {
+            return Ok(());
+        }
+        let lock_path = PathBuf::from(format!("{}.lock", self.path.display()));
+        if fingerprint(&self.path).map_err(|_| "attachment_expired")? != self.fingerprint
+            || fingerprint(&lock_path).map_err(|_| "attachment_expired")? != self.lock_fingerprint
+        {
+            return Err("attachment_expired");
+        }
+        let scope_policy = if self.engine_scope.is_empty() {
+            ScopePolicy::Unscoped
+        } else {
+            ScopePolicy::read_only(vec![self.engine_scope.clone()])
+        };
+        let opened = Engine::open_with_choice_and_config(
+            &self.path,
+            if self.open_default_embedder { EmbedderChoice::Default } else { EmbedderChoice::None },
+            EngineConfig {
+                scheduler_runtime_threads: Some(1),
+                embedder_pool_size: Some(1),
+                embedder_call_timeout_ms: Some(25_000),
+                scope_policy,
+                ..EngineConfig::default()
+            },
+        )
+        .map_err(|_| "attachment_expired")?;
+        let current_fp = fingerprint(&self.path).map_err(|_| "attachment_expired")?;
+        let current_lock_fp = fingerprint(&lock_path).map_err(|_| "attachment_expired")?;
+        if current_fp != self.fingerprint || current_lock_fp != self.lock_fingerprint {
+            let _ = opened.engine.close();
+            return Err("attachment_expired");
+        }
+        let c = readonly(&self.path, false).map_err(|_| {
+            let _ = opened.engine.close();
+            "attachment_expired"
+        })?;
+        let id: String = match c.query_row(
+            "SELECT value FROM _fathomdb_open_state WHERE key='_fathomdb_database_id'",
+            [],
+            |r| r.get(0),
+        ) {
+            Ok(id) => id,
+            Err(_) => {
+                drop(c);
+                let _ = opened.engine.close();
+                return Err("attachment_expired");
+            }
+        };
+        drop(c);
+        if id != self.database_id {
+            let _ = opened.engine.close();
+            return Err("attachment_expired");
+        }
+        self.engine = Some(opened.engine);
+        Ok(())
+    }
     pub(crate) fn connection(&self) -> Result<ReadConnection, &'static str> {
+        if self.engine.is_none() {
+            return Err("attachment_expired");
+        }
         let started_epoch_ms = epoch_ms();
         if fingerprint(&self.path).map_err(|_| "attachment_expired")? != self.fingerprint
             || fingerprint(Path::new(&format!("{}.lock", self.path.display())))

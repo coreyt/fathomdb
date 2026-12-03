@@ -336,18 +336,22 @@ fn handle(mut stream: TcpStream, state: &State) -> std::io::Result<()> {
             &json!({"status":"cancelled","attachment":null,"execution":"session_termination_requested"}),
         );
     }
+    let timeout = match envelope.request.get("op").and_then(Value::as_str) {
+        Some("database_backup" | "database_export") => crate::process::MAINTENANCE_TIMEOUT,
+        _ => crate::process::DEFAULT_IPC_TIMEOUT,
+    };
     let (reply, receive) = mpsc::sync_channel(1);
     let job = Job {
         kind: JobKind::Read(envelope.request),
         attachment: envelope.attachment,
         epoch: state.epoch.load(Ordering::SeqCst),
-        deadline: Instant::now() + Duration::from_secs(30),
+        deadline: Instant::now() + timeout,
         reply,
     };
     if state.jobs.try_send(job).is_err() {
         return json_response(stream, 200, &json!({"status":"busy","error":"queue_full"}));
     }
-    let response = receive.recv_timeout(Duration::from_secs(30)).unwrap_or_else(|_| {
+    let response = receive.recv_timeout(timeout).unwrap_or_else(|_| {
         state.epoch.fetch_add(1, Ordering::SeqCst);
         state.core.lock().unwrap().attachment = None;
         kill_session(state);
@@ -462,8 +466,12 @@ fn execute(queue: mpsc::Receiver<Job>, state: &State, executable: &Path, scratch
             }
             "catalog" | "check" | "sample" | "page" | "detail" | "chunk" | "tree" | "graph"
             | "investigate" | "graph_serving" | "associations" | "indexed" | "lexical"
-            | "vectors" | "serving" | "neighborhood" | "export" => match worker.as_mut() {
-                Some(w) => w.call(request),
+            | "vectors" | "serving" | "neighborhood" | "export" | "database_backup"
+            | "database_export" => match worker.as_mut() {
+                Some(w) => w.call_with_cancel(request, || {
+                    job.epoch != state.epoch.load(Ordering::SeqCst)
+                        || state.stop.load(Ordering::SeqCst)
+                }),
                 None => Err(Failure::read("not_attached")),
             },
             _ => Err(Failure::read("unsupported_operation")),

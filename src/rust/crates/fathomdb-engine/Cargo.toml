@@ -54,7 +54,8 @@ migration-test-hooks = []
 # operator-exclusive private helpers) is gated behind this feature so the
 # DEFAULT engine surface is recovery-clean at the method level. Behavior is
 # identical with the feature on (gate, not delete). `fathomdb-cli` enables it.
-operator = []
+logical-export-v2 = []
+operator = ["logical-export-v2"]
 # EU-5b: turning on this feature causes `EmbedderChoice::Default` to
 # materialize a real `CandleBgeEmbedder` via the loader at `Engine::open`.
 # Without it, `EmbedderChoice::Default` returns a typed `EmbedderError`

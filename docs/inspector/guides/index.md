@@ -14,6 +14,7 @@ remains removed by owner decision.
 | Vectors | Profile/dimension/representation facts, custom enrolled vector kinds, serving scope selector, readiness, and a scope-isolated metric-faithful similarity neighborhood. | Inspect measured distances and candidate-selection scope, then open an origin. |
 | Graph | Directed nodes/edges within the seed's scope, kinds, selectable detail (including inline node/edge `properties` when permitted), current or historical `as_of` snapshot selector (`as_of_write_cursor` or `as_of_epoch_ms`), and bounded expansion/collapse. | Expand a current or historical `as_of` neighborhood (stored or native) and inspect an edge's own content and properties. |
 | Associations and results | Verified scope-qualified record-to-representation links (including node and edge `canonical_property_values`) and retained request observations. | Pin two bounded observations (including distinct `as_of` graph snapshots); compare typed membership and actual per-method rank/metric beside original requests/contexts. |
+| Database actions | Whole-database **Backup DB** (`VACUUM INTO` + `.sha256` sidecar) and **Export Archive (v2)** (`fathomdb.logical-export/v2` `dir` or `.tar`, optional vectors, `--show-erased`-gated audit). | Enter a non-existing absolute destination path, run backup or logical export, and verify the returned SHA-256 / manifest summary without losing the active inspection session. |
 
 The directed SVG graph has a synchronized relationship list for exact values
 and keyboard selection, expansion and collapse. The Graph view

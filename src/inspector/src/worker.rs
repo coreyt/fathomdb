@@ -135,6 +135,18 @@ enum Message {
     ExportSink {
         nonce: String,
     },
+    PrepareDatabaseBackup {
+        destination: String,
+    },
+    PrepareDatabaseExport {
+        destination: String,
+        format: String,
+        #[serde(default)]
+        include_vectors: bool,
+        #[serde(default)]
+        include_audit: bool,
+    },
+    ResumeEngine {},
     Read {
         request: Value,
     },
@@ -400,6 +412,40 @@ pub(crate) fn run() -> Result<(), &'static str> {
                                 .unwrap_or_else(|code| crate::failure::Failure::read(code).json()),
                             _ => crate::failure::Failure::read("invalid_sink").json(),
                         };
+                        send(&mut stream, &response)?;
+                        continue;
+                    }
+                    Message::PrepareDatabaseBackup { destination } => {
+                        pending_export = None;
+                        let response = reader
+                            .prepare_database_backup(&destination)
+                            .unwrap_or_else(|code| crate::failure::Failure::read(code).json());
+                        send(&mut stream, &response)?;
+                        continue;
+                    }
+                    Message::PrepareDatabaseExport {
+                        destination,
+                        format,
+                        include_vectors,
+                        include_audit,
+                    } => {
+                        pending_export = None;
+                        let response = reader
+                            .prepare_database_export(
+                                &destination,
+                                &format,
+                                include_vectors,
+                                include_audit,
+                            )
+                            .unwrap_or_else(|code| crate::failure::Failure::read(code).json());
+                        send(&mut stream, &response)?;
+                        continue;
+                    }
+                    Message::ResumeEngine {} => {
+                        pending_export = None;
+                        let response = reader
+                            .resume_engine()
+                            .unwrap_or_else(|code| crate::failure::Failure::read(code).json());
                         send(&mut stream, &response)?;
                         continue;
                     }
