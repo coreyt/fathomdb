@@ -1,7 +1,7 @@
 ---
 status: ACTIVE
 scope: post-0.8.32
-updated: 2026-11-29
+updated: 2026-12-04
 ---
 
 # FathomDB Roadmap
@@ -66,7 +66,7 @@ decision.
 | **Next public OSS release** | **Rolled forward** | Public OSS readiness, MkDocs overhaul, architecture guides, CI-tested recipes, and MSRV evaluation ([rolled-forward scope](plans/0.8.33/rolled-forward-public-oss-scope.md)). |
 | **`0.8.34`** | **Planned** | Tier 2 production foundations: full crash-resilient multi-version `fathomdb migrate` (`0.8.30+`) & streaming `fathomdb export`/`import` ([schema design](design/schema-management/design.md)), resumable 10k-bounded + offline `--unbounded` `doctor data-plane-integrity`, in-process `VACUUM INTO` hot backup & restore, online disk reclamation (`auto_vacuum = INCREMENTAL` + `incremental_vacuum(N)`), and local personal-agent enablement ([plan](plans/0.8.34/plan.md), [scope](plans/0.8.34/scope.md)). |
 | **`0.8.35`** | **Planned** | Publishable scale/latency benchmarking and competitive evaluations on a frozen feature surface ([plan](plans/0.8.35/plan.md)). |
-| **`0.8.36`** | **Proposed** | `cargo-nextest` evaluation for per-test OS process isolation in `fathomdb-engine/tests/` and retiring the `TC-74` serial `--test-threads=1` floor ([scope](plans/0.8.36/scope.md)). |
+| **`0.8.36`** | **Proposed** | Residual Rust integration-test binary consolidation (`fathomdb-engine/tests/` standalone-to-grouped cleanup after `cargo-nextest` adoption in `0.8.34` Slice 56; [scope](plans/0.8.36/scope.md)). |
 | **`0.8.37`** | **Proposed** | Live multi-process operations & replication: cross-process read-only coexistence (`Engine::open_readonly` / shared reader lock) enabling live out-of-process CLI `doctor safe-export` and concurrent `fathomdb-mcp` reads, plus opt-in Litestream-compatible WAL/checkpoint mode evaluation ([backup & reclamation decisions](notes/production-readiness/hot-backup-and-disk-reclamation-decisions.md)). |
 | **`0.9.0`** | **Planning only** | Post-`0.8.x` product identity and next major release; Vercel UI SDK research and agent data interfaces preserved in [0.9.0 backlog](plans/0.9.0/backlog.md) (`seq-404`). |
 | **Post-1.0, pre-2.1** | **Backlog** | ANN indexing (`HNSW`/`IVF`/`DiskANN`) for 100k/1M vector-latency tiers (re-evaluated with vector scale testing below). |
@@ -145,6 +145,24 @@ design, TDD, and verification:
   document`, `atomic facts → turn`, `summaries → episode`) collapse duplicate
   children by parent key and guarantee top-`K` distinct parents natively
   without callers having to guess an over-fetch multiplier.
+- **Tier C CI cadence & runner policy (requested `2026-12-04`, undefined release):**
+  introduce a 3-tier GitHub Actions execution cadence via GitHub Merge Queue
+  (`merge_group`) plus optional high-core / self-hosted runner routing once
+  Tier A and Tier B CI optimizations land in `0.8.34` Slice 56:
+  - **PR fast gate (`pull_request`, `< 15m` wall-clock):** governance,
+    `verify-fast`, sharded Linux `verify-rust`, `verify-python`, `verify-ts`,
+    `security` (`ubuntu-22.04`), and Linux-x64 native build + wheel-size + smoke.
+  - **Merge Queue / `main` / release candidate (`merge_group`, `push: main`,
+    `workflow_dispatch`):** full 5-platform `native-artifact-runtime-validation`
+    (macOS Intel/ARM64, Linux ARM64, Windows), `windows-wal-attribution`, and
+    4× `--release` heavy slice suites.
+  - **Nightly `schedule` (`cron`):** advisory `rust-workspace-race-report`,
+    `AGENT_LONG=1` workspace runs, and multi-iteration low-core concurrency
+    sweeps.
+  - **Runner routing:** evaluate routing non-fork `main` / Merge Queue heavy
+    builds onto the existing self-hosted `windchill3` Linux/Windows runner pool
+    (or an 8–16 core GitHub larger runner solely for the `nextest archive`
+    builder), keeping untrusted fork PRs strictly on GitHub-hosted runners.
 
 ## Parked work
 

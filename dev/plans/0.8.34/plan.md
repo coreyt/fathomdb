@@ -11,12 +11,12 @@ date: 2026-11-30
 > Tracked by [`dev/plans/release-state-0.8.34.json`](../release-state-0.8.34.json) and [`dev/plans/runs/STATUS-0.8.34.md`](../runs/STATUS-0.8.34.md). Separate publication authorization is required before any `v0.8.34` tag.
 
 <!-- BEGIN GENERATED release-state:0.8.34:plan-landed-roll-up -->
-**LANDED on `origin/main`, in full:** Slices 10 (`5b8e9d338`) · 20 (`e0b7a88e1`) · 30 (`4945e462a`) · 40 (`cd840f034`) · 50 (`f0547d5d2`) · 54 (`da82e9e99`) · 55 (`d4265f905`). SCHEMA is 40; remaining ladder = 60.<!-- END GENERATED release-state:0.8.34:plan-landed-roll-up -->
+**LANDED on `origin/main`, in full:** Slices 10 (`5b8e9d338`) · 20 (`e0b7a88e1`) · 30 (`4945e462a`) · 40 (`cd840f034`) · 50 (`f0547d5d2`) · 54 (`da82e9e99`) · 55 (`d4265f905`). SCHEMA is 40; remaining ladder = 56 → 60.<!-- END GENERATED release-state:0.8.34:plan-landed-roll-up -->
 
 <!-- BEGIN GENERATED release-state:0.8.34:plan-immediate-next -->
-**IMMEDIATE NEXT: Slice 60** (`DOCS-AND-PUBLICATION`) — Targeted 0.8.34 public docs lockstep, full-workspace qualification, and separately HITL-gated publication
+**IMMEDIATE NEXT: Slice 56** (`CI-SCALING-AND-EFFICIENCY`) — Tier A & Tier B CI scaling: wheel-size fold-in, verify split, rust-cache/uv/sccache, governance & Windows WAL consolidation, cargo-nextest archive sharding, and build-once native test artifacts
 
-**Remaining ladder:** 60.<!-- END GENERATED release-state:0.8.34:plan-immediate-next -->
+**Remaining ladder:** 56 → 60.<!-- END GENERATED release-state:0.8.34:plan-immediate-next -->
 
 ## 1. Goal & Theme
 
@@ -64,7 +64,10 @@ flowchart TD
     S20 --> S40["Slice 40: Day-2 Ops - Governed Hot Backup (PR-03A), Compaction (PR-05) & Integrity (PR-04)"]
     S30 --> S50["Slice 50: Fault Injection, dm-flakey, Wheel Smoke (SM-AC-14) & Postgres Exit / Multi-DB Combine"]
     S40 --> S50
-    S50 --> S60["Slice 60: Public Docs Lockstep, Full Qualification & Authorized 0.8.34 Publication"]
+    S50 --> S54["Slice 54: Inspector Whole-DB Hot Backup & Export v2"]
+    S54 --> S55["Slice 55: Pre-Tag SDK Smokes, Live Postgres+pgvector Parity & Test Plan"]
+    S55 --> S56["Slice 56: Tier A & Tier B CI Scaling, Deduplication & cargo-nextest Sharding"]
+    S56 --> S60["Slice 60: Public Docs Lockstep, Full Qualification & Authorized 0.8.34 Publication"]
 ```
 
 ### Feature Slice Ladder (Canonical `0–9` / `10` / `20+`)
@@ -77,7 +80,10 @@ flowchart TD
 | **30** | Streaming Logical Export & Import (`fathomdb.logical-export/v2`, `PR-01`) | `R34-04`, `SM-AC-12`, `SM-AC-13` | Slice 20 | Builds on Slice 20 Schema 40 + `auto_vacuum` bootstrap; if parallel with Slice 40, serialize shared `cli/args.rs`, `module-boundary-policy.txt`, `dev/interfaces/cli.md`, and `dev/design/recovery.md` merges | [slice-30/plan.md](slice-30/plan.md), [slice-30/design.md](slice-30/design.md) |
 | **40** | Tier-2 Day-2 Ops: Governed Hot Backup (`PR-03` Phase A), Online Compaction (`PR-05`) & Resumable/Unbounded Integrity (`PR-04`) | `R34-05`, `R34-06`, `R34-07`, `HITL-5` | Slice 20 | Full 7-layer governed SDK parity (`58 -> 60` ops, `97 -> 99` allowlist, `generate-public-docs.py --write`); `reader_pool` `VACUUM INTO` dispatch + `data_plane_integrity` redesign | [slice-40/plan.md](slice-40/plan.md), [slice-40/design.md](slice-40/design.md) |
 | **50** | Qualification Matrix: `dm-flakey` Mid-Migrate Cut, Packaged Wheel Smoke (`SM-AC-14`) & Postgres Exit / Multi-DB Combine Recipes | `R34-02..07`, `SM-AC-14` | Slices 30, 40 | Integrates end-to-end golden matrix, QEMU/KVM `dm-flakey`, `ci.yml`/`release.yml` wheel smoke, and `docs/operations/` exit/combine recipes | [slice-50/plan.md](slice-50/plan.md), [slice-50/design.md](slice-50/design.md) |
-| **60** | Public Docs Lockstep, Full-Workspace Qualification & Authorized `0.8.34` Publication | All (`R34-01..09`) | Slice 50 + separate HITL publish approval | `public_docs_target_release` + `check-public-doc-truth.py` flip, `npm` OIDC audit, `Swatinem/rust-cache` in `release.yml`, full `agent-verify.sh` + `check-low-core-concurrency.sh`, 5-target + CUDA + Orin smokes | [slice-60/plan.md](slice-60/plan.md), [slice-60/design.md](slice-60/design.md) |
+| **54** | Inspector Whole-Database Hot Backup & Streaming Logical Export v2 | `R34-04`, `R34-05` (Inspector surface) | Slices 30, 40, 50 | `op: "database_backup"` & `op: "database_export"`, narrow `logical-export-v2` feature gate, confined `cached-cpu` staging, Playwright `backup-export.mjs` | [slice-54/plan.md](slice-54/plan.md), [slice-54/design.md](slice-54/design.md) |
+| **55** | Pre-Tag SDK Smokes, Live Postgres+`pgvector` Parity Harness & Test Plan Refresh | `R34-02..06` consumer verification | Slices 50, 54 | Installed-package smokes (Rust/Py/TS), live `pgvector/pgvector:pg16` parity harness, `dev/test-plan.md` refresh incl. Inspector, `0.8.35` HITL verification backlog | [slice-55/plan.md](slice-55/plan.md), [slice-55/design.md](slice-55/design.md) |
+| **56** | Tier A & Tier B CI Scaling, Deduplication & `cargo-nextest` Sharding | `CI-REQ-01..08`, `CI-AC-01..09` | Slices 50, 54, 55 | `ci.yml` optimization (wheel-size fold-in, `verify` split + aggregator, `sccache`/`uv`/`rust-cache`, governance & Windows WAL consolidation, `cargo-nextest` archive sharding, build-once test artifacts) + lockstep CI contract tests | [slice-56/plan.md](slice-56/plan.md), [slice-56/design.md](slice-56/design.md) |
+| **60** | Public Docs Lockstep, Full-Workspace Qualification & Authorized `0.8.34` Publication | All (`R34-01..09`, `CI-REQ-01..08`) | Slices 50, 54, 55, 56 + separate HITL publish approval | `public_docs_target_release` + `check-public-doc-truth.py` flip, `npm` OIDC audit, `Swatinem/rust-cache` in `release.yml`, full `agent-verify.sh` + `check-low-core-concurrency.sh`, 5-target + CUDA + Orin smokes | [slice-60/plan.md](slice-60/plan.md), [slice-60/design.md](slice-60/design.md) |
 
 ## 5. HITL Gate 1 Rulings (Approved `2026-11-30`)
 
