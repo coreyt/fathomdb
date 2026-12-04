@@ -21,11 +21,14 @@ families summarized in [0.8.25 data-plane additions](#0825-data-plane-additions)
 ```ts
 import {
   Engine,
+  MigrationError,
   ScopePolicy,
   ScopeViolationError,
   admin,
   graph,
   read,
+  type BackupReport,
+  type CompactReport,
   type EngineConfig,
   type EngineOpenOptions,
   type EndpointValidationMode,
@@ -82,6 +85,13 @@ Open or create a FathomDB database at `path`.
   - `createIfMissing` (`boolean`, default `true`) — `true` creates a fresh
     database when `path` is absent or zero-length; `false` rejects missing or
     zero-length paths with `DatabaseNotFoundError` without creating a file.
+  - `migrate` (`boolean`, default `false`) — opt into standing offline
+    migration (`37 -> 38 -> 39 -> 40`) before opening an existing non-empty
+    Schema 37–39 database (`false` enforces strict `CurrentOnly` Schema 40
+    admission).
+  - `migrateBackupDir` (`string`) — required explicit backup directory when
+    `migrate: true` (must not equal the live database parent directory;
+    omitting or passing an empty path rejects before touching the store).
   - `engineConfig` (`EngineConfig`) — engine knobs in camelCase, including
     optional `scopePolicy?: ScopePolicy` (defaults to `ScopePolicy.unscoped()`
     for single-scope/single-agent databases) and optional
@@ -1078,18 +1088,30 @@ reject with `WriteValidationError` and cross-scope evidence tokens reject with
 ## Day-2 maintenance and opt-in open-time migration (0.8.34, Schema 40)
 
 - **Hot backup (`engine.backup(outPath): Promise<BackupReport>`):** Executes
-  SQLite `VACUUM INTO` under the engine lock and returns a typed `BackupReport`
-  (`path`, `bytes`, `schemaVersion`, `sha256`). Restore remains CLI-only.
-- **Online incremental compaction (`engine.compact(maxPages?): Promise<CompactReport>`):**
-  Runs `PRAGMA incremental_vacuum` and returns a typed `CompactReport`
-  (`pagesReclaimed`, `freelistBefore`, `freelistAfter`, `pageCountBefore`,
-  `pageCountAfter`, `autoVacuumMode`, `walBusy`, `walLog`, `walCheckpointed`).
+  SQLite `VACUUM INTO` on a pooled reader connection without acquiring the
+  writer mutex (under the open `.lock`), checks `PRAGMA integrity_check`,
+  writes `<outPath>.sha256`, refuses existing/symlink/colliding targets, and
+  returns a typed `BackupReport` (`path`, `bytes`, `schemaVersion`, `sha256`).
+  Restore remains CLI-only (`fathomdb doctor verify-export` verifies snapshots
+  read-only).
+- **Online incremental compaction (`engine.compact(maxPages?: number): Promise<CompactReport>`):**
+  Reclaims up to `maxPages` (`0..=4294967295`, defaulting to `4096` when
+  omitted) via chunked `PRAGMA incremental_vacuum` on `auto_vacuum =
+  INCREMENTAL` stores followed by `PRAGMA wal_checkpoint(PASSIVE)`, returning
+  a typed `CompactReport` (`pagesReclaimed`, `freelistBefore`, `freelistAfter`,
+  `pageCountBefore`, `pageCountAfter`, `autoVacuumMode`, `walBusy`, `walLog`,
+  `walCheckpointed`). Legacy Schema 37–39 stores upgraded in place retain
+  `auto_vacuum = NONE`, so `compact` skips vacuum (`autoVacuumMode === "none"`,
+  `pagesReclaimed === 0`) while still checkpointing WAL passively until rebuilt
+  via `fathomdb export` and `fathomdb import`.
 - **Opt-in open-time migration (`Engine.open(path, { migrate: true, migrateBackupDir })`):**
   Default `Engine.open` remains strictly `CurrentOnly` (Schema 40). Passing
-  `migrate: true` requires an explicit `migrateBackupDir` (fail-closed if
-  omitted) and upgrades committed Schema 37–39 stores atomically with a
-  SHA-256-verified backup. Failures reject with `MigrationError` carrying typed
-  `schemaVersionBefore`, `schemaVersionCurrent`, and `stepId` properties.
+  `migrate: true` requires an explicit `migrateBackupDir` distinct from the
+  database parent directory (fail-closed if omitted) and upgrades committed
+  Schema 37–39 stores atomically with a SHA-256-verified backup while
+  preserving `phase='queued'` erasure requests. Failures reject with
+  `MigrationError` carrying typed `schemaVersionBefore`,
+  `schemaVersionCurrent`, and `stepId` properties.
 
 ## See also
 

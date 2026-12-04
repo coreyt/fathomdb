@@ -70,4 +70,5 @@ apply. Inspector honors the stored policy and does not queue requests, activate
 maintenance, retain content, delay erasure or reconstruct erased bytes.
 Positive Engine end-to-end export is required only for a qualified supported
 Engine that legitimately exposes this state; other native-view positives remain
-required. This does not expand general export scope.
+required. Whole-database **Backup DB** and **Export Archive (v2)** actions are
+governed separately in [operating boundaries](operations/index.md#observations-and-disclosure).

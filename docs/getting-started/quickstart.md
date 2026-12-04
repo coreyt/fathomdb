@@ -194,6 +194,6 @@ sequence per AC-056.
 - [Reference — errors](../reference/errors.md) — the shared typed taxonomy
   and recovery hints.
 - [Reference — CLI](../reference/cli.md) — operator verbs (`doctor`,
-  `recover`, `migrate`) and `fathomdb[cli]` packaging.
+  `recover`, `migrate`, `export`, `import`) and `fathomdb[cli]` packaging.
 - [Erasure](../operations/erasure.md) — `erase_source` / `purge`, and
   what they do not reach.

@@ -55,15 +55,16 @@ participation for the same record. Returning to the earlier view preserves
 selection and request context. A missing association remains unknown/unavailable, never guessed. Comparison
 keeps distinct revisions and ambiguous origins visible; capped/policy-filtered,
 unsupported and unknown cases do not become absent rank zero or a proven cause.
-Pinning does not rerun a request, persist an experiment or permit general export.
+Pinning does not rerun a request, persist an experiment or export comparison sets.
 
 The UI exposes filters, limits, sampling, incomplete work and unknown facts.
 It does not manufacture a cause for an absent result or infer an origin from
 similar text. Apply [session disclosure rules](../operations/index.md#observations-and-disclosure)
-to every view, link, copy and export. Explicit local export of still-retained
-erasure-pending content is required under `--show-erased` and all other
-applicable gates. Broader saved investigations and general export remain
-roadmap work.
+to every view, link, copy, backup, and export. Explicit local export of
+still-retained erasure-pending content is required under `--show-erased` and all
+other applicable gates, alongside explicit whole-database **Backup DB** and
+**Export Archive (v2)** controls under Database actions. Broader saved
+investigations and ad-hoc subset/query export remain roadmap work.
 
 The owner clarified on 2026-10-31 that retained-erasure display/export applies
 **only if legitimate readable content exists**. Physical deletion remains
@@ -74,4 +75,5 @@ apply. Inspector honors the stored policy and does not queue requests, activate
 maintenance, retain content, delay erasure or reconstruct erased bytes.
 Positive Engine end-to-end export is required only for a qualified supported
 Engine that legitimately exposes this state; other native-view positives remain
-required. This does not expand general export scope.
+required. That retained-erasure rule remains distinct from the whole-database
+**Backup DB** and **Export Archive (v2)** controls added for `0.8.34`.

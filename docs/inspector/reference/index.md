@@ -14,7 +14,7 @@ qualified; no human-study validation is claimed.
 | --- | --- |
 | Interface | Browser GUI served by a local application/service on loopback. |
 | Database | One existing local database per session, at the build's current supported schema (schema 40 for FathomDB 0.8.34, validated via `TABLE_MANIFEST` + 8-column `vec0` guard; schema 39 and older refuse cleanly). |
-| Writes | No Inspector editing, bootstrap, migration, repair or rebuild controls; ordinary Engine lifecycle/worker effects are allowed and disclosed. |
+| Writes | No Inspector in-place editing, bootstrap, migration, restore, compaction, or repair controls; explicit non-mutating **Backup DB** (`VACUUM INTO` + `.sha256`) and **Export Archive (v2)** (`fathomdb.logical-export/v2` directory or `.tar`) write only to new user-chosen destinations under `D-01` and `HITL-3` guards, while ordinary Engine lifecycle/worker effects on the attached database are allowed and disclosed. |
 | Availability | External writers stopped; Inspector may own/start an Engine and its workers. No immutable as-found snapshot guarantee. |
 | Retrieval | Supported real lexical, vector, hybrid, direct-read, and current/historical `as_of` graph operations with their actual contexts. |
 | Models | Compatible already-cached query assets only; no implicit download or repair. |

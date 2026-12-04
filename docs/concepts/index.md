@@ -16,7 +16,9 @@ open → write / search / admin.configure / instrumentation → close → proces
    at `path`. The handle owns the primary SQLite connection, the reader pool with
    thread-affine workers, the scheduler, the op-store, and the
    embedder pool. A missing or zero-length database is initialized at schema
-   **40** in `0.8.34` (`39` in `0.8.32`) with `PRAGMA auto_vacuum = INCREMENTAL`.
+   **40** in `0.8.34` (`39` in `0.8.32`) with `PRAGMA auto_vacuum = INCREMENTAL`
+   (existing Schema 37–39 databases upgraded in place retain
+   `PRAGMA auto_vacuum = NONE` until rebuilt via `fathomdb export` / `import`).
    By default (`CurrentOnly`), a non-empty database must already have the
    compiled schema version; default open does not upgrade it and rejects a
    different version with a typed incompatibility error. Committed Schema 37,
@@ -31,7 +33,8 @@ open → write / search / admin.configure / instrumentation → close → proces
    opened Engine connection and may briefly take its connection lock; it neither
    mutates nor promises a separately opened read-only SQLite mode.
 3. **Close** — `engine.close()` shuts down the projection scheduler and reader workers,
-   releases SQLite handles, and releases the on-disk lock.
+   releases SQLite handles, and releases the on-disk lock (symlink/reparse-point
+   `.lock` sidecars are refused before acquisition in `0.8.34`).
    Idempotent.
    Closing an Engine does not release process CLS/cross-encoder caches. Use
    [`release_models` / `releaseModels`](../embedder.md#release-module-models)
@@ -100,13 +103,13 @@ dependency trace is bounded to the registered relationship graph, and
 `graph.expand` uses explicit work limits with deterministic ordering and
 degradation codes.
 
-## Single-scope default and caller isolation (0.8.32, Schema 39)
+## Single-scope default and caller isolation (0.8.32+, Schema 39/40)
 
 **By default a FathomDB database is single-scope / single-agent** (one agent per
 database, storing `scope = ""` under the default `ScopePolicy.unscoped()` /
-`ScopePolicy::Unscoped`). Schema **39** `scope` is the **opt-in** isolation
-layer for multi-agent or shared-store deployments (`S39-COMPOSITE` composite
-`(scope, ...)` keys and 8-column `vec0` index):
+`ScopePolicy::Unscoped`). Schema **39** (retained in Schema **40**) `scope` is
+the **opt-in** isolation layer for multi-agent or shared-store deployments
+(`S39-COMPOSITE` composite `(scope, ...)` keys and 8-column `vec0` index):
 
 - Single-agent applications do not need to pass a scope or change existing
   `Engine.open` calls.
@@ -188,23 +191,41 @@ activate it. Incomplete activated cleanup leaves durable write fences until its
 owed work completes. There is no deadline guarantee. See
 [erasure operations](../operations/erasure.md#schedule-an-explicit-maintenance-window).
 
-## Recovery surface
+## Recovery, migration, and day-2 maintenance surface
 
-The CLI exposes three roots:
+The CLI exposes five roots:
 
-- `fathomdb doctor <verb>` — read-only or artifact-producing
-  diagnostics. `check-integrity`, `data-plane-integrity`, `safe-export`, `verify-embedder`,
-  `trace`, `dump-schema`, `dump-row-counts`, `dump-profile`,
-  `dump-mutations`, `orphan-provenance`, `warm-cache`,
-  `recompute-mean`.
+- `fathomdb doctor <verb>` — read-only, maintenance, or artifact-producing
+  diagnostics (`20` verbs): `check-integrity`, `data-plane-integrity`
+  (bounded `--resume <CURSOR>` or full-store offline `--unbounded`),
+  `safe-export`, `verify-export`, `compact` (`PRAGMA incremental_vacuum` +
+  passive WAL checkpoint), `migration-history`, `verify-embedder`, `trace`,
+  `dump-schema`, `dump-row-counts`, `dump-profile`, `dump-mutations`,
+  `orphan-provenance`, `warm-cache`, `recompute-mean`, `gpu`, `reranker-gpu`,
+  `platform`, `cuda-allocator`, and `cuda-libraries`.
 - `fathomdb recover --accept-data-loss <sub-flag>` — the only lossy
-  root. `--truncate-wal`, `--rebuild-vec0`, `--rebuild-projections`,
+  root: `--truncate-wal`, `--rebuild-vec0`, `--rebuild-projections`,
   `--complete-erasures`, `--excise-source <id>`,
   `--excise-collection`/`--excise-record-key`.
-- `fathomdb migrate --backup-dir <dir> [--json] <db_path>` — explicit offline
-  Schema `38 -> 39` (and chained `37 -> 38 -> 39`) upgrade for quiescent
-  committed Schema 37/38 stores with no pending erasures; writes a
-  SHA-256-verified backup and runs post-upgrade `check-integrity --full`.
+- `fathomdb migrate` (`--backup-dir <dir> [--allow-current]`,
+  `--plan | --dry-run [--allow-current]`, or `--restore <backup>`) — explicit
+  offline Schema `37 -> 38 -> 39 -> 40` upgrade for quiescent committed Schema
+  37/38/39 stores; preserves `phase='queued'` erasure requests while failing
+  closed on active/incomplete erasure fences or dangling edges, writes a
+  SHA-256-verified backup, records steps in `_fathomdb_schema_migrations`, and
+  runs post-upgrade `check-integrity --full`.
+  Applications can also opt into the same verified upgrade at open via
+  `Engine.open(..., migrate=True, migrate_backup_dir=...)` (`OpenOptions::with_migrate`
+  in Rust), while default opens remain strictly `CurrentOnly` and restore
+  remains CLI-only.
+- `fathomdb export` / `fathomdb import` — streaming `fathomdb.logical-export/v2`
+  logical export (`dir` or POSIX USTAR `.tar`, `--include-vectors`,
+  `--include-audit`, refusing `phase='queued'` erasures) and import into a
+  fresh Schema 40 store (`--reuse-vectors`, `--auto-vacuum incremental|none`).
+
+In addition, all three application SDKs expose governed `backup`
+(`VACUUM INTO` hot snapshot + `.sha256` sidecar) and `compact` (bounded
+incremental freelist reclamation + passive WAL checkpoint).
 
 Engine errors from the SDK carry recovery hints (notably
 `CorruptionError.recovery_hint_code`); operators dispatch on the

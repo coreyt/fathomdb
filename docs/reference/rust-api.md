@@ -230,6 +230,32 @@ is built-in default or none, with no caller-provider injection.
   `ReadView { include_superseded: true, .. }` execute an indexed `SEARCH`-only
   SQL lookup without full-table scans.
 
+## 0.8.34 Day-2 maintenance, Schema 40 migration, and `.lock` hardening
+
+- **Schema 40 & opt-in open-time migration (`Engine::open_with_choice_config_create_and_migrate`):**
+  Fresh/empty stores bootstrap at Schema `40` (`_fathomdb_schema_migrations`
+  ledger + `PRAGMA auto_vacuum = INCREMENTAL`). Existing Schema 37–39 stores
+  upgraded in place retain `PRAGMA auto_vacuum = NONE` until rebuilt via
+  `fathomdb export` / `fathomdb import`. Default opens remain strictly
+  `CurrentOnly`; passing `migrate = true` with `Some(backup_dir)` upgrades
+  committed Schema `37..=39 -> 40` atomically with a SHA-256-verified backup
+  while preserving `phase='queued'` erasure requests, returning
+  `EngineOpenError::MigrationError { schema_version_before,
+  schema_version_current, step_id }` on DDL failure. Opening refuses symlink
+  and reparse-point `.lock` sidecars before lock acquisition.
+- **Hot backup (`Engine::backup`):** Executes `VACUUM INTO` on a pooled reader
+  connection without acquiring the writer mutex (under the open `.lock`),
+  verifies `PRAGMA integrity_check == "ok"`, writes a companion
+  `<out_path>.sha256` digest file, refuses existing targets/symlinks/live-DB
+  collisions, and returns `BackupReport` (`path`, `sha256`, `bytes`,
+  `schema_version`). Restore remains CLI-only.
+- **Online incremental compaction (`Engine::compact(&self, max_pages: u32) -> Result<CompactReport, EngineError>`):**
+  Reclaims up to `max_pages` freelist pages in chunked `PRAGMA
+  incremental_vacuum` passes on `auto_vacuum = INCREMENTAL` stores followed by
+  `PRAGMA wal_checkpoint(PASSIVE)`, returning `CompactReport` (legacy migrated
+  stores with `auto_vacuum = NONE` skip vacuum with `auto_vacuum_mode: "none"`
+  and `pages_reclaimed: 0` while still checkpointing WAL passively).
+
 ## Errors
 
 Methods return `EngineError` or `EngineOpenError` and preserve the typed
@@ -241,16 +267,18 @@ engine errors with a wildcard arm.
 
 ## Operator boundary
 
-Enable the `operator` feature only for diagnostics, migration, or recovery. It
-exposes report types and functions used by `fathomdb doctor`,
+Enable the `operator` feature only for diagnostics, migration, export/import,
+or recovery. It exposes report types and functions used by `fathomdb doctor`,
 `fathomdb recover`, `fathomdb export` / `import`, and offline `fathomdb migrate`
 (`migrate_37_to_38`, `migrate_38_to_39`, `migrate_to_current`,
-`plan_migration_chain`, `export_logical_archive_v2`,
-`import_logical_archive_v2`, `compact_offline`, `verify_export_file`,
-`read_migration_history`, `MigrateReport`), including the current
-data-plane-integrity report. Python and TypeScript do not expose an SDK
-equivalent of the doctor or recovery surface (while `backup`, `compact`, and
-opt-in open-time migration are governed SDK operations).
+`plan_migration_chain`, `read_migration_history`, `restore_migration_backup`,
+`export_logical_archive_v2`, `import_logical_archive_v2`, `compact_offline`,
+`verify_export_file`, `inspect_data_plane_integrity`, `MigrateReport`,
+`VerifyExportReport`, `LogicalExportV2Report`, `LogicalImportV2Report`),
+including the resumable and unbounded data-plane-integrity path. Python and
+TypeScript do not expose an SDK equivalent of the doctor or recovery surface
+(while `backup`, `compact`, and opt-in open-time migration are governed SDK
+operations).
 
 ## See also
 

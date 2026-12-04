@@ -24,31 +24,44 @@ explicit publication authorization; newest published release: `0.8.32`.
 - **Schema 40 standing multi-version migration (`ADR #104`, `HITL-1`, `HITL-3`):**
   Persistent `_fathomdb_schema_migrations` ledger, `fathomdb doctor
   migration-history`, fresh-database `PRAGMA auto_vacuum = INCREMENTAL`
-  bootstrap, un-gated `MigrationChainRunner` (`37 -> 38 -> 39 -> 40`)
-  preserving `phase='queued'` erasure requests, explicit offline CLI
-  `fathomdb migrate` (`--plan`, `--dry-run`, `--allow-current`, `--restore`),
-  and opt-in SDK `Engine.open(..., migrate=True, migrate_backup_dir=...)` across
-  Rust (`fathomdb-sdk`, `fathomdb`), Python, and TypeScript (default open and
-  `fathomdb-mcp` remain strictly `CurrentOnly` with no default automatic
-  migration). Exposes typed `MigrationError` attributes
-  (`schema_version_before`, `schema_version_current`, `step_id` / TypeScript
-  camelCase equivalents).
+  bootstrap (in-place migrated Schema 37–39 stores retain `auto_vacuum = NONE`
+  until rebuilt via `export`/`import`), un-gated `MigrationChainRunner`
+  (`37 -> 38 -> 39 -> 40`) preserving `phase='queued'` erasure requests,
+  explicit offline CLI `fathomdb migrate` (`--plan`, `--dry-run`,
+  `--allow-current`, `--restore`), and opt-in SDK `Engine.open(...,
+  migrate=True, migrate_backup_dir=...)` across Rust (`fathomdb-sdk`,
+  `fathomdb`), Python, and TypeScript (default open and `fathomdb-mcp` remain
+  strictly `CurrentOnly` with no default automatic migration). Exposes typed
+  `MigrationError` attributes (`schema_version_before`,
+  `schema_version_current`, `step_id` / TypeScript camelCase equivalents).
 - **Streaming logical export and import v2 (`PR-01`):**
-  `fathomdb export` and `fathomdb import` with `fathomdb.logical-export/v2`
-  bounded-RSS streaming container, mandatory closures, fail-closed refusal on
-  `phase='queued'` erasure requests, and import embedder-probe validation.
+  `fathomdb export` (`--out <dir-or-tar>`, `--include-vectors`,
+  `--include-audit`; flat directory or streaming POSIX USTAR `.tar` with
+  8 GiB - 1 byte USTAR per-member limit) and `fathomdb import` (`--in`,
+  `--reuse-vectors`, `--auto-vacuum <incremental|none>`, default `incremental`)
+  over checksummed `fathomdb.logical-export/v2` archives with mandatory
+  closures, fail-closed refusal on `phase='queued'` erasure requests, and
+  import embedder-probe validation.
 - **Governed Day-2 maintenance (`PR-03` Phase A, `PR-05`, `HITL-5`):**
-  `Engine::backup` (`BackupReport`, SQLite `VACUUM INTO` hot backup),
-  `fathomdb doctor verify-export` (read-only `.sha256` + `immutable=1`
-  `PRAGMA quick_check` verification of `backup` / `safe-export` SQLite
-  snapshots), and `Engine::compact` (`CompactReport`, `PRAGMA
-  incremental_vacuum` online compaction) across Rust (`fathomdb-sdk`,
-  `fathomdb`), Python, and TypeScript, plus offline `fathomdb doctor compact`,
-  expanding the governed surface to `60` live operations (`99` allowlist
-  members) and `20` `fathomdb doctor` verbs.
+  `Engine::backup` (`BackupReport`, SQLite `VACUUM INTO` hot backup on a
+  pooled reader connection without acquiring the writer mutex + `.sha256`
+  sidecar), `fathomdb doctor verify-export` (read-only `.sha256` +
+  `immutable=1` `PRAGMA quick_check` verification of `backup` / `safe-export`
+  SQLite snapshots), and `Engine::compact` (`CompactReport`, `PRAGMA
+  incremental_vacuum` online compaction + passive WAL checkpoint; reports
+  `auto_vacuum_mode: "none"` / `pages_reclaimed: 0` on legacy migrated stores)
+  across Rust (`fathomdb-sdk`, `fathomdb`), Python, and TypeScript, plus offline
+  `fathomdb doctor compact`, expanding the governed surface to `60` live
+  operations (`99` allowlist members) and `20` `fathomdb doctor` verbs.
 - **Resumable and unbounded data-plane integrity (`PR-04`):**
-  Cursor-resumable and unbounded full-store scans in
+  Resumable cursor continuation (`--resume <CURSOR>` from JSON `nextCursor`)
+  and unbounded offline full-store scans (`--unbounded`) in
   `fathomdb doctor data-plane-integrity`.
+- **FathomDB Inspector `0.3.0` (`0.8.34` / Schema `40`):**
+  Strict Schema `40` admission (refusing Schema `39` and older cleanly) plus
+  whole-database **Backup DB** (`VACUUM INTO` + `.sha256` sidecar) and
+  **Export Archive (v2)** (`fathomdb.logical-export/v2` directory or `.tar`)
+  actions in the Database inventory UI under `D-01` and `HITL-3` guards.
 - **Operational hardening and exit recipes (`PR-06`, `PR-07`, `HITL-2`, `HITL-6`):**
   Symlink/reparse-point refusal on `.lock` sidecars, weekly + PR
   `.github/workflows/security-audit.yml` supply-chain CI, QEMU/KVM `dm-flakey`

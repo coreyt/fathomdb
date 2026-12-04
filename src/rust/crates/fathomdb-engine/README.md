@@ -32,15 +32,21 @@ process model layered on top:
 - **Records have a lifecycle.** `transition` and `purge` move and hard-erase governed nodes;
   `ReadView` selects existence and world-time validity for the read verbs.
 
-Public open on the `0.8.32` target line creates missing/empty databases at
-schema **39** (published `0.8.31` used schema **38**) and accepts only that
-exact schema for nonempty stores. It rejects incompatible versions; there is no
-automatic migration on `Engine::open`. Committed Schema 38 stores (and chained
-Schema 37 stores) upgrade offline via explicit
-`fathomdb migrate --backup-dir <dir> <db-path>` in `fathomdb-cli` (`38 -> 39`
-and chained `37 -> 38 -> 39`); low-level migration helpers in `fathomdb-schema`
-serve internal/test/tooling uses, not an application-open upgrade contract.
-Schema 39 adds opt-in `ScopePolicy` caller isolation (single-scope default
+Public open in `0.8.34` creates missing/empty databases at schema **40**
+(`39` in `0.8.32`) with `PRAGMA auto_vacuum = INCREMENTAL` and defaults to
+accepting only committed Schema **40** for nonempty stores (no default
+automatic migration; symlink and reparse-point `.lock` sidecars are refused).
+Committed Schema 37, 38, and 39 stores upgrade in one chain
+(`37 -> 38 -> 39 -> 40`) via explicit offline `fathomdb migrate --backup-dir
+<dir> <db-path>` in `fathomdb-cli` or opt-in
+`Engine::open_with_choice_config_create_and_migrate` (`migrate = true` with an
+explicit `migrate_backup_dir`, failing closed if omitted; in-place migrated
+stores retain `PRAGMA auto_vacuum = NONE` until rebuilt via
+`fathomdb export`/`import`). Runtime `Engine::backup` (hot `VACUUM INTO`
+snapshot on a pooled reader connection without acquiring the writer mutex +
+`<out>.sha256` sidecar) and `Engine::compact` (bounded `PRAGMA
+incremental_vacuum` + passive WAL checkpoint) are un-gated on `Engine`.
+Schema 40 retains opt-in `ScopePolicy` caller isolation (single-scope default
 `scope = ""`) and partitioned frozen-read additive stability (`ADR #103`) so
 disjoint-kind, disjoint-scope, and operational-store writes do not drift
 unrelated frozen read contexts.
@@ -55,7 +61,7 @@ cargo add fathomdb-engine
 
 | Feature | Effect |
 | --- | --- |
-| `operator` | Un-gates the operator / recovery seam (`rebuild_*`, `excise_source`, `dump_*`, `trace_source_ref`, `truncate_wal`, `verify_embedder`, `check_integrity`, `safe_export`, `recompute_mean`). A gate, not a behaviour switch. |
+| `operator` | Un-gates the operator / migration / export-import / recovery seam (`rebuild_*`, `excise_source`, `dump_*`, `trace_source_ref`, `truncate_wal`, `verify_embedder`, `check_integrity`, `safe_export`, `verify_export_file`, `compact_offline`, `export_logical_archive_v2`, `import_logical_archive_v2`, `migrate_to_current`, `plan_migration_chain`, `read_migration_history`, `restore_migration_backup`, `recompute_mean`). A gate, not a behaviour switch. |
 | `default-embedder` | Lets the engine materialise its pinned default embedder at open time. Weights are fetched on first use and cached under `~/.cache/fathomdb/embedders/`. Without the feature, asking for the default embedder returns a typed error rather than touching the network. |
 | `default-reranker` | Enables the built-in cross-encoder reranker. |
 | `embed-cuda` / `embed-metal` | GPU acceleration for embedding (opt in at build time, select at runtime with `FATHOMDB_EMBED_DEVICE`). |

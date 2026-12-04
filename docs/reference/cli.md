@@ -10,12 +10,15 @@ recovery semantics owned by `dev/design/recovery.md`.
 
 ## Roots
 
+The CLI exposes five roots:
+
 - `fathomdb doctor <verb> ...` — read-only, maintenance, or artifact-producing
   diagnostics (`20` subcommands).
 - `fathomdb recover --accept-data-loss <sub-flag> ...` — the only
   lossy / non-bit-preserving root.
-- `fathomdb migrate --backup-dir <dir> [--plan | --dry-run] [--allow-current] [--restore <backup>] [--json] <db_path>` —
-  offline, backup-verified Schema `37 -> 38 -> 39 -> 40` upgrade root (`0.8.34`).
+- `fathomdb migrate` (`--backup-dir <dir> [--allow-current]`,
+  `--plan | --dry-run [--allow-current]`, or `--restore <backup>`) — offline,
+  backup-verified Schema `37 -> 38 -> 39 -> 40` upgrade root (`0.8.34`).
 - `fathomdb export` / `fathomdb import` — streaming `fathomdb.logical-export/v2`
   logical export and import roots (`0.8.34`).
 
@@ -50,7 +53,7 @@ recovery semantics owned by `dev/design/recovery.md`.
 | `orphan-provenance` | `fathomdb doctor orphan-provenance [--json] <db_path>`                        | `0` / `65` / `70` / `71` |
 | `warm-cache`      | `fathomdb doctor warm-cache ...` — pre-fetch + verify the pinned default-embedder weights so the next open runs offline | `0 / 70` |
 | `recompute-mean`  | `fathomdb doctor recompute-mean <db_path>` — re-derive and re-pin the corpus mean, re-quantizing every row in one transaction | `0 / 70 / 71` |
-| `compact`         | `fathomdb doctor compact [--max-pages <n>] [--json] <db_path>` — run offline `PRAGMA incremental_vacuum` compaction (`CompactReport`) | `0 / 65 / 70 / 71` |
+| `compact`         | `fathomdb doctor compact [--max-pages <n>] [--json] <db_path>` — run offline `PRAGMA incremental_vacuum` compaction (default `--max-pages 4096`) and passive WAL checkpoint (`CompactReport`; skips vacuum on legacy `auto_vacuum = NONE` stores while still running `wal_checkpoint(PASSIVE)`) | `0 / 65 / 70 / 71` |
 | `migration-history` | `fathomdb doctor migration-history [--json] <db_path>` — inspect `_fathomdb_schema_migrations` ledger rows | `0 / 70 / 71` |
 | `verify-export`   | `fathomdb doctor verify-export [--json] <snapshot_path>` — verify an `Engine::backup` / `safe-export` SQLite snapshot (`.sha256` sidecar + `immutable=1` `PRAGMA quick_check`) | `0 / 65 / 70` |
 
@@ -328,7 +331,9 @@ erasure reaches and what it does not.
 ## Migrate root
 
 ```text
-fathomdb migrate --backup-dir <dir> [--plan | --dry-run] [--allow-current] [--restore <backup>] [--json] <db_path>
+fathomdb migrate --backup-dir <dir> [--allow-current] [--json] <db_path>
+fathomdb migrate --plan | --dry-run [--allow-current] [--json] <db_path>
+fathomdb migrate --restore <backup> [--json] <db_path>
 ```
 
 Upgrades a quiescent committed Schema `37`, `38`, or `39` database offline to
@@ -372,16 +377,39 @@ held or busy WAL checkpoint).
 ## Export and import roots (`fathomdb.logical-export/v2`)
 
 ```text
-fathomdb export --out <archive> [--include-vectors] [--include-audit] [--json] <db_path>
-fathomdb import --in <archive> [--reuse-vectors] [--auto-vacuum <incremental|none>] [--json] <db_path>
+fathomdb export --out <dir_or_tar> [--include-vectors] [--include-audit] [--json] <db_path>
+fathomdb import --in <dir_or_tar> [--reuse-vectors] [--auto-vacuum <incremental|none>] [--json] <new_db_path>
 ```
 
 Streams canonical tables into a checksummed `fathomdb.logical-export/v2`
-archive with bounded RSS and mandatory closures. `fathomdb export` fails closed
-on `phase='queued'` erasure requests; `fathomdb import` validates embedder
-probes before ingesting into a fresh Schema `40` target store. (For SQLite
-snapshots produced by `Engine::backup` or `fathomdb doctor safe-export`, verify
-the snapshot and its `.sha256` sidecar with `fathomdb doctor verify-export`.)
+archive with bounded RSS and mandatory closures:
+
+- **Container format:** Ending `--out` / `--in` in `.tar` selects a streaming
+  POSIX USTAR `.tar` archive (`manifest.json` first); any other path selects a
+  flat directory of NDJSON/binary files plus `manifest.json`. Standard USTAR
+  enforces an **8 GiB - 1** byte (`8,589,934,591` bytes) limit per member
+  file, so use directory mode if any shard (such as `canonical_nodes.ndjson` or
+  `vectors.f32.bin`) reaches that limit.
+- **Export flags:** `--include-vectors` writes uncentered `float32` vectors
+  (`vectors.f32.bin`, `vector_rows.ndjson`, `vector_spans.ndjson`,
+  `embed_probe.ndjson`); `--include-audit` includes opt-in actuation receipts
+  and source refs. `fathomdb export` fails closed with `exit 70` whenever
+  active or `phase='queued'` erasure obligations exist
+  (`E_LOGICAL_EXPORT_PENDING_ERASURE`, `HITL-3`) or when `<db_path>.lock` is a
+  symlink / non-regular file (`E_LOGICAL_EXPORT_DATABASE_INVALID`), and refuses
+  pre-existing or symlinked `--out` paths (`exit 66`).
+- **Import flags:** `fathomdb import` validates every `manifest.json` SHA-256
+  and byte length, creates a fresh Schema `40` target store (refusing
+  pre-existing `<new_db_path>` or companion files with `exit 66`), defaults to
+  `--auto-vacuum incremental` (enabling online `compact`; pass `none` to keep
+  `PRAGMA auto_vacuum = NONE`), and optionally reuses exported vectors via
+  `--reuse-vectors` after verifying embedder identity and the 45-probe baseline.
+  Use `export` + `import` to convert an in-place migrated legacy database from
+  `auto_vacuum = NONE` to `INCREMENTAL` or to exit/combine databases — see
+  [Postgres exit & multi-DB combine](../operations/postgres-exit-and-combine.md).
+- **SQLite snapshots (`backup` / `safe-export`):** Verify standalone SQLite
+  snapshots created by SDK `Engine::backup` or `fathomdb doctor safe-export`
+  and their companion `.sha256` sidecars with `fathomdb doctor verify-export`.
 
 ## Exit-code classes
 

@@ -145,7 +145,9 @@ qualified classic Jetson route keep their existing scope.
 The **0.8.34** release sets `SCHEMA_VERSION` to **40** (`0.8.32` used
 **39**). A missing or
 zero-length path bootstraps directly at schema 40 with
-`PRAGMA auto_vacuum = INCREMENTAL`. By default (`CurrentOnly`), a non-empty
+`PRAGMA auto_vacuum = INCREMENTAL`. Existing Schema 37–39 stores upgraded in
+place retain `PRAGMA auto_vacuum = NONE` until rebuilt via `fathomdb export` and
+`fathomdb import` (which defaults to `--auto-vacuum incremental`). By default (`CurrentOnly`), a non-empty
 database opens only when its effective committed `PRAGMA user_version` is
 exactly 40; older, future, and non-empty zero-version databases are rejected
 before product mutation. There is no default automatic migration on

@@ -12,6 +12,8 @@ families summarized in [0.8.25 data-plane additions](#0825-data-plane-additions)
 
 ```python
 from fathomdb import (
+    BackupReport,
+    CompactReport,
     DenseReadiness,
     EndpointValidationMode,
     Engine,
@@ -58,7 +60,7 @@ terminal CUDA generation loss still requires process restart. See
 
 ## `Engine`
 
-### `Engine.open(path, *, config=None, use_default_embedder=False, create_if_missing=True, **engine_config) -> Engine`
+### `Engine.open(path, *, config=None, use_default_embedder=False, create_if_missing=True, migrate=False, migrate_backup_dir=None, **engine_config) -> Engine`
 
 Open or create a FathomDB database at `path`. Returns the engine
 handle.
@@ -73,6 +75,13 @@ handle.
 - `create_if_missing` (`bool`, default `True`) — `True` creates a fresh
   database when `path` is absent or zero-length; `False` refuses missing or
   zero-length paths with `DatabaseNotFoundError` without creating a file.
+- `migrate` (`bool`, default `False`) — opt into standing offline migration
+  (`37 -> 38 -> 39 -> 40`) before opening an existing non-empty Schema 37–39
+  database (`False` enforces strict `CurrentOnly` Schema 40 admission).
+- `migrate_backup_dir` (`str | os.PathLike[str] | None`, default `None`) —
+  required explicit backup directory when `migrate=True` (must not equal the
+  live database parent directory; omitting or passing an empty path fails
+  closed before touching the store).
 - `**engine_config` — per-knob keyword arguments (see
   [config](config.md)), including `scope_policy: ScopePolicy | None = None`
   (defaults to `ScopePolicy.unscoped()` for single-scope/single-agent
@@ -1102,19 +1111,33 @@ raise `WriteValidationError` and cross-scope evidence tokens raise
 ## Day-2 maintenance and opt-in open-time migration (0.8.34, Schema 40)
 
 - **Hot backup (`engine.backup(out_path) -> BackupReport`):** Executes SQLite
-  `VACUUM INTO` under the engine lock and returns a typed `BackupReport`
-  (`path`, `bytes`, `schema_version`, `sha256`). Restore remains CLI-only.
-- **Online incremental compaction (`engine.compact(max_pages=None) -> CompactReport`):**
-  Runs `PRAGMA incremental_vacuum` and returns a typed `CompactReport`
-  (`pages_reclaimed`, `freelist_before`, `freelist_after`, `page_count_before`,
-  `page_count_after`, `auto_vacuum_mode`, `wal_busy`, `wal_log`,
-  `wal_checkpointed`).
+  `VACUUM INTO` on a pooled reader connection without acquiring the writer
+  mutex (under the open `.lock`), verifies `PRAGMA integrity_check == "ok"`,
+  writes a companion `<out_path>.sha256` digest file, and returns a top-level
+  typed `BackupReport` (`path`, `bytes`, `schema_version`, `sha256`). Refuses
+  existing destination/companion files, symlinks, or live DB/sidecar
+  collisions. Restore remains CLI-only (`fathomdb doctor verify-export` verifies
+  snapshots read-only).
+- **Online incremental compaction (`engine.compact(max_pages: int = 4096) -> CompactReport`):**
+  Reclaims up to `max_pages` (`0..=4294967295`; passing `None` raises
+  `TypeError`) via chunked `PRAGMA incremental_vacuum` on `auto_vacuum =
+  INCREMENTAL` stores (fresh Schema `40` and `fathomdb import --auto-vacuum
+  incremental` defaults), followed by `PRAGMA wal_checkpoint(PASSIVE)`,
+  returning a top-level typed `CompactReport` (`pages_reclaimed`,
+  `freelist_before`, `freelist_after`, `page_count_before`, `page_count_after`,
+  `auto_vacuum_mode`, `wal_busy`, `wal_log`, `wal_checkpointed`). Legacy
+  Schema 37–39 stores upgraded in place retain `auto_vacuum = NONE`, so
+  `compact` skips `incremental_vacuum` (`auto_vacuum_mode == "none"`,
+  `pages_reclaimed == 0`) while still checkpointing WAL passively until rebuilt
+  via `fathomdb export` and `fathomdb import`.
 - **Opt-in open-time migration (`Engine.open(..., migrate=True, migrate_backup_dir=...)`):**
   Default `Engine.open` remains strictly `CurrentOnly` (Schema 40). Passing
-  `migrate=True` requires an explicit `migrate_backup_dir` (fail-closed if
-  omitted) and upgrades committed Schema 37–39 stores atomically with a
-  SHA-256-verified backup. Failures raise `MigrationError` carrying typed
-  `schema_version_before`, `schema_version_current`, and `step_id` attributes.
+  `migrate=True` requires an explicit `migrate_backup_dir` distinct from the
+  database parent directory (fail-closed if omitted) and upgrades committed
+  Schema 37–39 stores atomically with a SHA-256-verified backup while
+  preserving `phase='queued'` erasure requests. Failures raise `MigrationError`
+  carrying typed `schema_version_before`, `schema_version_current`, and
+  `step_id` attributes.
 
 ## See also
 

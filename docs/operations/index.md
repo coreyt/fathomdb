@@ -115,17 +115,32 @@ copying only the main SQLite file**. Release `0.8.34` provides three governed
 maintenance tools:
 
 - **Online hot backup (`Engine::backup`):** In-process `VACUUM INTO` snapshot
-  under the engine lock returning a typed `BackupReport` (available in Rust
-  `fathomdb-sdk`, Python `engine.backup(out_path)`, and TypeScript
-  `engine.backup(outPath)`), paired with `fathomdb doctor verify-export` for
-  read-only `.sha256` + `immutable=1` `PRAGMA quick_check` verification of
-  `backup` / `safe-export` SQLite snapshots. Restore remains CLI-only.
+  on a pooled reader connection without acquiring the writer mutex (under the
+  open `.lock`), checking `PRAGMA integrity_check == "ok"`, writing a companion
+  `<out_path>.sha256` file, and returning a typed `BackupReport` (available in
+  Rust `fathomdb-sdk` / `fathomdb`, Python `engine.backup(out_path)`, and
+  TypeScript `engine.backup(outPath)`), paired with `fathomdb doctor
+  verify-export` for read-only `.sha256` + `immutable=1` `PRAGMA quick_check`
+  verification of `backup` / `safe-export` SQLite snapshots. Restore remains
+  CLI-only.
 - **Incremental compaction (`Engine::compact` / offline `fathomdb doctor compact`):**
-  Reclaims freelist pages on `PRAGMA auto_vacuum = INCREMENTAL` stores
-  returning a typed `CompactReport`.
+  Reclaims up to `max_pages` freelist pages (`4096` default in Python,
+  TypeScript, and CLI; explicit `u32` in Rust) on
+  `PRAGMA auto_vacuum = INCREMENTAL` stores (fresh Schema `40` and
+  `fathomdb import --auto-vacuum incremental`) followed by `PRAGMA
+  wal_checkpoint(PASSIVE)`, returning a typed `CompactReport`. On in-place
+  migrated legacy stores retaining `auto_vacuum = NONE`, `compact` skips
+  `incremental_vacuum` (`auto_vacuum_mode = "none"`, `pages_reclaimed = 0`) and
+  still runs the passive WAL checkpoint; rebuild via `fathomdb export` and
+  `fathomdb import` to enable incremental page reclamation.
 - **Portable streaming logical export/import (`fathomdb export` / `fathomdb import`):**
-  Produces a checksummed `fathomdb.logical-export/v2` archive for portable
-  backup, embedder switches, and cross-database migration.
+  Streams canonical tables into a checksummed `fathomdb.logical-export/v2`
+  directory or POSIX USTAR `.tar` archive (`.tar` enforces the 8 GiB - 1 byte
+  USTAR per-member limit; use directory mode for larger shards) with optional
+  vectors (`--include-vectors`), `--reuse-vectors`, `--auto-vacuum
+  <incremental|none>`, and `phase='queued'` erasure refusal on export — for
+  portable backup, embedder switches, and cross-database migration. See
+  [Postgres exit & multi-DB combine](postgres-exit-and-combine.md).
 
 For offline SQLite-level snapshot and rebuild, use `fathomdb doctor safe-export` to
 create a self-contained logical snapshot (`VACUUM INTO`) with a SHA-256
@@ -163,10 +178,11 @@ invocations when needed:
 5. **Re-materialize dense vectors (if the store uses embeddings):** Reopen
    `./restored.sqlite` with its matching embedder enabled
    (`use_default_embedder=True` in Python, `useDefaultEmbedder: true` in
-   TypeScript, or `OpenOptions::default().with_default_embedder(true)` in Rust),
-   call `drain(...)` until dense projections finish catching up, and close the
-   handle cleanly. If FTS sanitation debt remains after rebuild, discharge it
-   offline before integrity verification:
+   TypeScript, or `OpenOptions { use_default_embedder: true,
+   ..Default::default() }` in Rust `fathomdb-sdk`), call `drain(...)` until
+   dense projections finish catching up, and close the handle cleanly. If FTS
+   sanitation debt remains after rebuild, discharge it offline before integrity
+   verification:
 
    ```bash
    fathomdb recover --accept-data-loss --complete-erasures --json ./restored.sqlite

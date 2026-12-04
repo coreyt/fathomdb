@@ -163,7 +163,7 @@ checkout (for example under `/mnt/data/worktrees/`):
 bash scripts/run-dmflakey-campaign.sh --self-test
 cargo test -p fathomdb-tc5-benchmark --bin fathomdb-dmflakey-harness
 
-# Run all 11 live power-loss scenarios against a staged VM directory:
+# Run all 13 live power-loss scenarios (11 durability + 2 mid-migrate) against a staged VM directory:
 bash scripts/run-dmflakey-campaign.sh \
   --vm-dir /mnt/data/worktrees/fathomdb-0.8.32-dmflakey-vm \
   --scenarios all

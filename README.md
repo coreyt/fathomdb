@@ -31,16 +31,16 @@ business, knowledge management and personal agent examples.
   windows, and source-based erasure across records and their derived indexes.
 - **Provenance and dependencies:** versioned sources, immutable dependency
   edges, bounded dependency tracing, and atomic caller-decided actuation.
-- **Consistent reads:** authenticated frozen contexts with Schema 39 partitioned
-  additive stability (`ADR #103`), stable pagination, source evidence
-  resolution, and constrained graph expansion.
+- **Consistent reads:** authenticated frozen contexts with Schema 39/40
+  partitioned additive stability (`ADR #103`), stable pagination, source
+  evidence resolution, and constrained graph expansion.
 - **Derived projections:** declarative text, vector, filter, and ranking
   configuration with readiness and runtime diagnostics.
 - **Bulk loading:** strict endpoint validation remains the
   default on `write` and `actuate`; opt-in `write_with_options` /
   `writeWithOptions` (`bulk_non_strict`) supports out-of-order ingestion with
   truthful `dangling_edge_endpoints` counts and read-only integrity verification.
-- **Scope isolation (Schema 39):** By default a FathomDB
+- **Scope isolation (Schema 39/40):** By default a FathomDB
   database is single-scope / single-agent (`scope = ""`,
   `ScopePolicy.unscoped`); multi-agent or shared-store deployments can opt into
   engine-enforced `ScopePolicy` read and write boundaries.
@@ -52,7 +52,9 @@ business, knowledge management and personal agent examples.
   integrity inspection, logical backup/restore/rebuild, schema upgrade, and
   explicit recovery, paired with governed SDK `backup` / `compact`, opt-in SDK
   open-time migration, and declared `SyncMode` (`"normal"` default / `"full"`
-  opt-in) WAL durability across writer and projection connections.
+  opt-in) WAL durability across writer and projection connections. Fresh
+  Schema 40 stores bootstrap with `PRAGMA auto_vacuum = INCREMENTAL` (in-place
+  migrated legacy stores retain `NONE` until rebuilt via `export` / `import`).
 
 The three application SDKs share governed operations and option defaults with
 language-specific naming, calling conventions, and error handling. Rust uses

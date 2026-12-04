@@ -227,8 +227,10 @@ is added.
   `HintMode`, `HintArm`, `HintCause`) without altering hit rankings.
 - **`OpenReport` capability booleans:** `OpenReport` exposes
   `reranker_compiled`, `cuda_compiled`, and `rerank_available` with zero
-  network I/O and zero GPU allocation during `Engine::open`. Offline `38 -> 39`
-  and chained `37 -> 38 -> 39` migrations remain CLI-only (`fathomdb migrate`).
+  network I/O and zero GPU allocation during `Engine::open`. Default
+  `Engine::open` remains strictly `CurrentOnly` (Schema 40); Schema
+  `37 -> 38 -> 39 -> 40` upgrades are available offline via `fathomdb migrate`
+  or opt-in via `OpenOptions::with_migrate` (restore remains CLI-only).
 
 ## Caller scope isolation and `search_expand` view (0.8.32, Schema 39)
 
@@ -315,13 +317,33 @@ is added.
 
 ## Day-2 maintenance and opt-in open-time migration (0.8.34, Schema 40)
 
-- **Hot backup (`Engine::backup`):** Executes SQLite `VACUUM INTO` under the
-  engine lock and returns a typed `BackupReport`. Restore remains CLI-only.
-- **Online incremental compaction (`Engine::compact`):** Runs
-  `PRAGMA incremental_vacuum` and returns a typed `CompactReport`.
+- **Hot backup (`Engine::backup<P: AsRef<Path>>(&self, out_path: P) -> Result<BackupReport>`):**
+  Executes SQLite `VACUUM INTO` on a pooled reader connection without acquiring
+  the writer mutex (under the open `.lock`), checks `PRAGMA integrity_check ==
+  "ok"`, writes a companion `<out_path>.sha256` digest file, refuses existing
+  targets/symlinks/live-DB collisions, and returns a top-level typed
+  `BackupReport` (`path`, `bytes`, `schema_version`, `sha256`). Restore remains
+  CLI-only (`fathomdb doctor verify-export` verifies snapshots read-only).
+- **Online incremental compaction (`Engine::compact(&self, max_pages: u32) -> Result<CompactReport>`):**
+  Reclaims up to `max_pages` freelist pages in chunked `PRAGMA
+  incremental_vacuum` passes on `auto_vacuum = INCREMENTAL` stores (fresh Schema
+  `40` and `fathomdb import --auto-vacuum incremental` defaults), followed by
+  `PRAGMA wal_checkpoint(PASSIVE)`, returning a top-level typed `CompactReport`
+  (`auto_vacuum_mode`, `page_count_before`, `page_count_after`,
+  `freelist_before`, `freelist_after`, `pages_reclaimed`, `wal_busy`,
+  `wal_log`, `wal_checkpointed`). Legacy Schema 37–39 stores upgraded in place
+  retain `auto_vacuum = NONE`, so `compact` skips vacuum (`auto_vacuum_mode ==
+  "none"`, `pages_reclaimed == 0`) while still running the passive checkpoint
+  until rebuilt via `fathomdb export` and `fathomdb import`.
 - **Opt-in open-time migration (`OpenOptions::with_migrate`):**
-  Default `Engine::open` remains strictly `CurrentOnly` (Schema 40). Opt-in
-  migration upgrades committed Schema 37–39 stores atomically with a
-  SHA-256-verified backup; failures classify as `ErrorKind::Migration`, with
-  typed `schema_version_before`, `schema_version_current`, and `step_id`
-  fields on `Error::Open(EngineOpenError::MigrationError { ... })`.
+  Default `Engine::open` remains strictly `CurrentOnly` (Schema 40). Calling
+  `OpenOptions::default().with_migrate(backup_dir)` (or setting `migrate = true`
+  and `migrate_backup_dir = Some(dir)`) requires a non-empty backup directory
+  distinct from the database parent directory and upgrades committed Schema
+  37–39 stores atomically with a SHA-256-verified backup while preserving
+  `phase='queued'` erasure requests; failures classify as
+  `ErrorKind::Migration`, with typed `schema_version_before`,
+  `schema_version_current`, and `step_id` fields on
+  `Error::Open(EngineOpenError::MigrationError { ... })`. (To enable the
+  pinned default embedder on `OpenOptions`, set field `use_default_embedder:
+  true` with `..Default::default()`.)

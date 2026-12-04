@@ -82,8 +82,10 @@ Read this list before making a deletion promise to anyone downstream.
 - **It does not reach anything outside the live database file.** Enumerated,
   not implied — each of these has to be re-generated or destroyed separately
   after any erasure:
-  - **`safe_export` archives** produced by `fathomdb doctor safe-export`.
-    They are point-in-time copies and are never revisited by an erasure.
+  - **`safe_export` and `Engine.backup` snapshots, plus `fathomdb export` archives**
+    produced by `fathomdb doctor safe-export`, SDK `Engine::backup`, or
+    `fathomdb export` (`fathomdb.logical-export/v2`). They are point-in-time
+    copies and are never revisited by a later live erasure.
   - **Operator backups and snapshots**, including anything your host or
     volume manager took.
   - **Curated gold / evaluation files** derived from the corpus — fixtures,

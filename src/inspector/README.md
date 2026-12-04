@@ -9,13 +9,15 @@ qualified BM25F retrieval. Slice 40 adds stored vectors, exact L2 and cached CPU
 hybrid serving. Slice 50 adds directed stored graph exploration, recorded
 dependency/source investigation, retained history and actual frozen graph evidence
 (adopted in Inspector 0.2.0).
-Slice 60 adds bounded A/B observation comparison and complete person investigation.
-The source package targets FathomDB `0.8.32` (compiled Schema `39`, validated
+Slice 60 adds bounded A/B observation comparison and complete person investigation,
+and `0.8.34` adds whole-database hot backup and streaming logical export v2.
+The source package targets FathomDB `0.8.34` (compiled Schema `40`, validated
 from `fathomdb_schema::TABLE_MANIFEST` plus the 8-column `vec0` `scope TEXT`
 shape guard) on native Ubuntu 24.04 (`glibc 2.39`) with outside-`body` node/edge
 `properties` inspection, an active-`scope` switcher and per-view scope filters
 strictly subordinate to `D-01` nondisclosure, historical `as_of` stored and
-native graph exploration, default `local-ci.sh --scoped` checks, hosted
+native graph exploration, whole-database **Backup DB** and **Export Archive (v2)**
+actions, default `local-ci.sh --scoped` checks, hosted
 `inspector-browser-smoke` CI coverage in `.github/workflows/ci.yml`, and GitHub
 Release artifact delivery via the `build-inspector` job in
 `.github/workflows/release.yml`. See the
@@ -25,9 +27,9 @@ local candidate distributions promote to ignored `dist/inspector/0.3.0/`
 (`dist/inspector/0.2.1/` and `dist/inspector/0.2.0/` remain separate). No
 human-validation claim is made.
 
-This branch targets the `0.8.32` Engine/schema (compiled format `39`).
-Inspector admits Schema `39` stores and cleanly refuses Schema `38`
-(`0.8.31`) and older or missing-layout stores without mutating files.
+This branch targets the `0.8.34` Engine/schema (compiled format `40`).
+Inspector admits Schema `40` stores and cleanly refuses Schema `39`
+(`0.8.32`) and older or missing-layout stores without mutating files.
 
 Active-`scope` inspection discovers scopes strictly from rows visible under the
 active disclosure policy (`--no-show-inactive` and default erased/telemetry
@@ -67,7 +69,12 @@ the Autonomous Engine fixture deletes atomically. Existing ExplicitMaintenance
 stores can have legitimately queued exact-cursor targets: their content obeys
 `--show-erased`, without changing persisted Engine policy or starting maintenance.
 Queued intent does not itself mark an active record inactive or removed.
-No general database export is provided.
+The Database inventory view also provides explicit whole-database **Backup DB**
+(`op: "database_backup"`, `VACUUM INTO` snapshot with streaming `64 KiB` SHA-256
+and `.sha256` sidecar plus `PRAGMA integrity_check`) and **Export Archive (v2)**
+(`op: "database_export"`, `fathomdb.logical-export/v2` directory or `.tar` with
+optional `include_vectors` and `--show-erased`-gated `include_audit`) under
+strict non-overwrite, symlink, `D-01`, and `HITL-3` queued-erasure guards.
 
 The UI uses a one-use private bootstrap file, then a local credential bound to
 the exact launch/build/protocol/attachment. Database paths and credentials do
@@ -259,4 +266,4 @@ absence cause or shared snapshot. Open original observation restores admitted
 native evidence without rerunning; an evicted source is labeled separately.
 Pins share ordinary FIFO/byte/object limits and current disclosure checks; they
 can evict and never preserve content through invalidation. No saved experiments
-or general export is added.
+or in-place database mutation controls are added.

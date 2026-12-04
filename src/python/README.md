@@ -9,22 +9,24 @@ fetch verified weights on a cold cache, as described below.
 
 ## Status: pre-1.0, beta
 
-The 0.8.x line is under active development (published release: 0.8.31). The
-public surface can change between minor releases, and scale/stability guarantees
-are staged for 0.9.x and later.
+Release **0.8.34** is the current release candidate (publication pending; newest
+published release: `0.8.32`). The public surface can change between minor
+releases, and scale/stability guarantees are staged for 0.9.x and later.
 
 ## Install
 
 ```bash
-pip install fathomdb==0.8.31
+pip install fathomdb==0.8.34
 ```
 
 Requires Python 3.10 or newer. Wheels are `abi3`, so one wheel per platform serves every supported
 interpreter. The package is a PyO3 binding to the FathomDB Rust engine and has no Python
-dependencies of its own. Starting in `0.8.31`, the optional `fathomdb[cli]`
-extra (`pip install 'fathomdb[cli]==0.8.31'`) installs the lockstep
-`fathomdb-cli` binary wheel alongside the SDK while keeping the base `fathomdb`
-wheel free of console scripts.
+dependencies of its own. The optional `fathomdb[cli]` extra
+(`pip install 'fathomdb[cli]==0.8.34'`) installs the lockstep `fathomdb-cli`
+binary wheel alongside the SDK, and `fathomdb[mcp]`
+(`pip install 'fathomdb[mcp]==0.8.34'`) installs the lockstep `fathomdb-mcp`
+stdio MCP server wheel, while keeping the base `fathomdb` wheel free of
+console scripts.
 
 ## Quick start
 
@@ -52,13 +54,15 @@ engine.close()
 
 ## What is on the surface
 
-- **Engine lifecycle** — `Engine.open` (plus `0.8.32` target
-  `create_if_missing=False` / `DatabaseNotFoundError` and opt-in `ScopePolicy`
-  caller isolation defaulting to `ScopePolicy.unscoped()`), `engine.close`,
+- **Engine lifecycle** — `Engine.open` (including `create_if_missing=False` /
+  `DatabaseNotFoundError`, opt-in `ScopePolicy` caller isolation defaulting to
+  `ScopePolicy.unscoped()`, and opt-in `migrate=True` + explicit
+  `migrate_backup_dir` for Schema `37 -> 38 -> 39 -> 40` upgrades; default open
+  requires Schema 40 with no automatic migration), `engine.close`,
   `engine.drain`, `engine.counters()`, `engine.open_report()` (including
   `reranker_compiled`, `cuda_compiled`, and `rerank_available` capability
   booleans), and a logging-subscriber seam.
-- **Writes** — `engine.write(batch)` (plus `0.8.32` target opt-in
+- **Writes** — `engine.write(batch)` (plus opt-in
   `engine.write_with_options(batch, WriteOptions.bulk_non_strict())` and
   `ActuationOperationV1.put_latest_state`) of canonical nodes
   (`{"kind", "body", "source_id", "logical_id"?, "state"?, "reason"?, "valid_from"?,
@@ -72,18 +76,32 @@ engine.close()
   `engine.resolve_evidence_many` (`1..=50` refs with per-slot partial-result outcomes).
 - **Reads** — the `fathomdb.read` module: `read.get`, `read.get_many`, `read.list`,
   `read.collection`, `read.operational_collections`, `read.operational_collection`,
-  `read.mutations`, `read.visibility_state` (`0.8.32` target),
-  `read.projections`, `read.crossed_boundary_since`. Each takes a `ReadView`
-  selecting existence state and world-time validity where applicable.
+  `read.mutations`, `read.visibility_state`, `read.projections`,
+  `read.crossed_boundary_since`. Each takes a `ReadView` selecting existence
+  state and world-time validity where applicable.
 - **Graph** — `fathomdb.graph.neighbors`, `fathomdb.graph.search_expand` for bounded BFS
   expansion from search hits, and `fathomdb.graph.expand` with predicates and optional
   historical `as_of_write_cursor` / `as_of_epoch_ms` coordinates.
 - **Record lifecycle** — `engine.transition`, `engine.purge`, `engine.erase_source`.
 - **Projections** — `engine.configure_projections`, declaring which fields are filterable,
   searchable or rankable. The engine owns every derived index; you never maintain one by hand.
-- **Typed errors** — a single-rooted hierarchy under `fathomdb.errors.EngineError` with typed
-  payload attributes, so you branch on `DatabaseLockedError` or `EmbedderNotConfiguredError`
-  instead of parsing message strings.
+- **Day-2 maintenance (Schema 40)** — `engine.backup(out_path)` (`BackupReport`,
+  SQLite `VACUUM INTO` snapshot on a pooled reader connection without acquiring
+  the writer lock + companion `<out_path>.sha256` digest),
+  `engine.compact(max_pages=4096)` (`CompactReport`, `PRAGMA incremental_vacuum`
+  on fresh `auto_vacuum = INCREMENTAL` stores + passive WAL checkpoint; legacy
+  migrated stores retain `auto_vacuum = NONE` with `pages_reclaimed = 0` until
+  rebuilt via `fathomdb export` / `import`), and opt-in
+  `Engine.open(path, migrate=True, migrate_backup_dir=...)`.
+- **Caller scope isolation (Schema 39/40)** — single-scope / single-agent
+  default (`ScopePolicy.unscoped()`), with opt-in `ScopePolicy.single` /
+  `read_only` / `read_write` for multi-agent or shared stores
+  (`ScopeViolationError` on unauthorized writes).
+- **Typed errors** — a single-rooted hierarchy under `fathomdb.errors.EngineError`
+  with typed payload attributes, so you branch on `DatabaseLockedError`,
+  `ScopeViolationError`, `DatabaseNotFoundError`, `MigrationError`
+  (`schema_version_before`, `schema_version_current`, `step_id`), or
+  `EmbedderNotConfiguredError` instead of parsing message strings.
 
 ## Embeddings
 
@@ -101,7 +119,7 @@ admitted model work finishes. Loading, cache waits, inference or another release
 raises `OverloadedError` immediately and clears neither cache. Empty/repeated
 release constructs nothing; later healthy calls reload on demand. Engine-owned
 Mean providers close separately with their Engine. Terminal CUDA loss still
-requires process restart. See [model lifetime and examples](https://github.com/fathomadb/fathomdb/blob/release/0.8.31/docs/embedder.md#release-module-models).
+requires process restart. See [model lifetime and examples](https://github.com/fathomadb/fathomdb/blob/release/0.8.34/docs/embedder.md#release-module-models).
 
 ## Erasing data
 
@@ -109,7 +127,7 @@ Every canonical row carries a `source_id`, and that is deliberate: it is what ma
 erasable. Under the default autonomous policy, `engine.erase_source(source_id)` removes every row written under that provenance together
 with its full-text, vector and secondary-index shadows, and finishes the erasure at rest.
 `engine.purge(logical_id)` does the same for a single governed record while preserving actuation
-receipts for surviving sibling entities that share the same `source_id` bucket (`0.8.32` target).
+receipts for surviving sibling entities that share the same `source_id` bucket.
 Both are idempotent, so an interrupted erasure obligation can simply be retried.
 
 A store configured with `physical_erasure_policy="explicit_maintenance"`
@@ -117,14 +135,14 @@ requires an exclusive maintenance window for physical erasure; direct
 erase/purge outside that window raises `MaintenanceError`. Queueing an erasure
 intent does not delete or hide records. Completion is certified by the
 maintenance result, while incomplete cleanup retains its durable fences. See
-the [maintenance guide](https://github.com/fathomadb/fathomdb/blob/release/0.8.31/docs/operations/erasure.md).
+the [maintenance guide](https://github.com/fathomadb/fathomdb/blob/release/0.8.34/docs/operations/erasure.md).
 
 ## Other SDKs
 
 The same engine is available as a Node.js package (`npm install fathomdb`). The Rust
-application peer is `fathomdb-sdk` (import `fathomdb_sdk`), available in
-0.8.31; use the
-[Rust SDK installation guide](https://github.com/fathomadb/fathomdb/blob/release/0.8.31/docs/install/rust.md).
+application peer is `fathomdb-sdk` (import `fathomdb_sdk`), targeting
+`0.8.34`; use the
+[Rust SDK installation guide](https://github.com/fathomadb/fathomdb/blob/release/0.8.34/docs/install/rust.md).
 The [`fathomdb` crate](https://crates.io/crates/fathomdb) remains the
 separate lower-level engine facade.
 

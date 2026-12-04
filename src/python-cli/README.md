@@ -31,7 +31,7 @@ fathomdb doctor platform --json
 ## Root commands
 
 - `fathomdb doctor <verb> [--json] [<db_path>]` — diagnostics, integrity checks (including resumable/unbounded `data-plane-integrity`, `compact`, `migration-history`, `verify-export`), exports, and maintenance
-- `fathomdb migrate --backup-dir <dir> [--plan | --dry-run] [--allow-current] [--restore <backup>] [--json] <db_path>` — explicit offline Schema `37 -> 38 -> 39 -> 40` upgrade with SHA-256-verified backup and full post-upgrade integrity check
+- `fathomdb migrate` (`--backup-dir <dir> [--allow-current]`, `--plan | --dry-run [--allow-current]`, or `--restore <backup>`) — explicit offline Schema `37 -> 38 -> 39 -> 40` upgrade with SHA-256-verified backup and full post-upgrade integrity check
 - `fathomdb export` / `fathomdb import` — streaming `fathomdb.logical-export/v2` logical export and import
 - `fathomdb recover --accept-data-loss [flags] <db_path>` — explicit lossy recovery operations
 

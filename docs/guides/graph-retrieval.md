@@ -71,8 +71,8 @@ remain refused on `graph.expand`).
   JSON so superseded revisions remain filterable.
 - **Epoch lookup and pre-upgrade stores:** `as_of_epoch_ms` resolves once per
   reader transaction against Schema 38+ commit-timestamp indexing
-  (`_fathomdb_commit_timestamps_ms_idx`), retained across Schema `38 -> 39`
-  and chained `37 -> 38 -> 39` upgrades. A cursor of `0` — including
+  (`_fathomdb_commit_timestamps_ms_idx`), retained across Schema
+  `37 -> 38 -> 39 -> 40` upgrades. A cursor of `0` — including
   `as_of_epoch_ms` before the first Schema-38+ commit on a fresh or migrated
   store — yields empty query seeds and `graph_seed_unavailable`
   for explicit seeds; pre- and post-upgrade revisions remain directly

@@ -15,31 +15,35 @@ If you are writing a Rust application against FathomDB, depend on this crate.
 
 ## Status: pre-1.0, beta
 
-The newest published crates.io release is **0.8.31**. The `0.8.32` development
-target on `dev/0.8.32` adds Schema 39 opt-in `ScopePolicy` caller isolation
-(single-scope default), declared WAL durability `SyncMode::{Normal, Full}`
-(`OpenOptions::with_sync_mode`), opt-in `Engine::write_with_options`
-(`bulk_non_strict`), `read::visibility_state`, `OpenOptions.create_if_missing`
-(`DatabaseNotFound`), `ActuationOperationV1::PutLatestState`, and partitioned
-frozen-read additive stability (`ADR #103`). Public contracts may change between
-micro releases.
+Release **0.8.34** is the current release candidate (publication pending; newest
+published release: `0.8.32`). It introduces store format **40** (`PRAGMA
+auto_vacuum = INCREMENTAL` on fresh databases), standing multi-version
+migration (`37 -> 38 -> 39 -> 40`) via explicit offline `fathomdb migrate` and
+opt-in `OpenOptions::with_migrate`, governed Day-2 maintenance
+(`Engine::backup` and `Engine::compact`), typed `MigrationError` attributes
+(`schema_version_before`, `schema_version_current`, `step_id`), `.lock`
+symlink/reparse hardening, and carries forward Schema 39 opt-in `ScopePolicy`
+caller isolation (single-scope default), `SyncMode::{Normal, Full}` WAL
+durability, `write_with_options`, `read::visibility_state`,
+`OpenOptions.create_if_missing`, `ActuationOperationV1::PutLatestState`, and
+partitioned frozen-read additive stability (`ADR #103`). Public contracts may
+change between micro releases.
 
 ## Install
 
 ```bash
-cargo add fathomdb-sdk@=0.8.31
+cargo add fathomdb-sdk@=0.8.34
 ```
 
 To enable the pinned default embedder, add `--features default-embedder` to
 that command. Model use can download weights; the example below requires no
 model feature. See the
-[Rust install guide](https://github.com/fathomadb/fathomdb/blob/release/0.8.31/docs/install/rust.md).
+[Rust install guide](https://github.com/fathomadb/fathomdb/blob/release/0.8.34/docs/install/rust.md).
 
 ## Example
 
 Save this complete program as `src/main.rs`, then run `cargo run` in the
-application project (on the `0.8.31` source surface, `PreparedWrite::Node`
-includes `properties: None`):
+application project (`PreparedWrite::Node` accepts optional `properties`):
 
 ```rust
 use fathomdb_sdk::{read, Engine, InitialState, OpenOptions, PreparedWrite,
@@ -71,9 +75,10 @@ fn main() -> fathomdb_sdk::Result<()> {
 identity under the default autonomous policy. Stores using explicit-maintenance
 policy require the exclusive maintenance API; queued intents do not delete or
 hide rows, and only a Complete result certifies cleanup. See the
-[maintenance guide](https://github.com/fathomadb/fathomdb/blob/release/0.8.31/docs/operations/erasure.md)
-and the [SDK reference](https://github.com/fathomadb/fathomdb/blob/release/0.8.31/docs/reference/rust-sdk.md)
-for hybrid search, graph operations, and option defaults.
+[maintenance guide](https://github.com/fathomadb/fathomdb/blob/release/0.8.34/docs/operations/erasure.md)
+and the [SDK reference](https://github.com/fathomadb/fathomdb/blob/release/0.8.34/docs/reference/rust-sdk.md)
+for hybrid search, graph operations, Day-2 `backup` / `compact`, opt-in
+`OpenOptions::with_migrate`, and option defaults.
 
 ## How it maps to Python and TypeScript
 
@@ -108,11 +113,13 @@ cross-encoder caches before success. Loading, cache waits, inference or another
 release returns `ErrorKind::Overloaded` immediately and changes neither cache.
 Empty/repeated calls construct nothing; healthy later calls reload on demand.
 Engine-owned Mean providers close separately with their Engine. Terminal CUDA
-loss still requires process restart. See [model lifetime](https://github.com/fathomadb/fathomdb/blob/release/0.8.31/docs/embedder.md#release-module-models).
+loss still requires process restart. See [model lifetime](https://github.com/fathomadb/fathomdb/blob/release/0.8.34/docs/embedder.md#release-module-models).
 
 ## Not in this crate
 
-Custom embedder injection, the operator/recovery/migration seam (`fathomdb doctor`,
-`fathomdb recover`, and `fathomdb migrate` in `fathomdb-cli`), raw SQL, and test
-hooks are not reachable here.
+Custom embedder injection, the operator/recovery/export-import seam
+(`fathomdb doctor`, `fathomdb recover`, `fathomdb export` / `import`, and
+offline `fathomdb migrate` / `--restore` in `fathomdb-cli`), raw SQL, and test
+hooks are not reachable here. Governed `Engine::backup`, `Engine::compact`,
+and opt-in `OpenOptions::with_migrate` *are* included in `fathomdb-sdk`.
 The lower-level `fathomdb` crate remains available as the engine facade.

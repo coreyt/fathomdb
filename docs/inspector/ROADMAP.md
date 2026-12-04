@@ -8,14 +8,21 @@ record-keyed FTS/BM25, stored vectors/L2, cache-only CPU hybrid, interactive
 directed graph, whole-body and partial UTF-8 source/dependency/history
 inspection, and in-session comparison of two actual observations. It adds:
 
-- **Schema `39` `TABLE_MANIFEST`-backed admission & active-`scope` UI:** Strict
-  Schema `39` admission (`compiled_schema = 39`, driven by
+- **Schema `40` `TABLE_MANIFEST`-backed admission & active-`scope` UI:** Strict
+  Schema `40` admission (`compiled_schema = 40`, driven by
   `fathomdb_schema::TABLE_MANIFEST` plus the 8-column `vec0` `scope TEXT` shape
-  guard), refusing Schema `38` (`0.8.31`) and older cleanly; active-`scope`
+  guard), refusing Schema `39` (`0.8.32`) and older cleanly; active-`scope`
   Inventory switcher and per-view scope filters across list, lexical, serving,
   and graph views (uncluttered on single-scope `""` stores; strictly
   subordinate to `D-01` nondisclosure so hidden-only scopes never appear in
   `catalog().scopes`, counts, or dropdowns).
+- **Whole-database Backup DB & Logical Export `v2` (`0.8.34`):**
+  Explicit **Backup DB** (`op: "database_backup"`, `Engine::backup` `VACUUM INTO`
+  snapshot + `.sha256` sidecar) and **Export Archive (v2)** (`op:
+  "database_export"`, `fathomdb.logical-export/v2` directory or POSIX USTAR
+  `.tar`, optional `include_vectors`, `--show-erased`-gated `include_audit`) in
+  the Database inventory view under non-overwrite, symlink, `D-01`, and `HITL-3`
+  queued-erasure guards.
 - **Hosted CI browser smoke:** `inspector-browser-smoke` job in
   `.github/workflows/ci.yml` running tooling, JS unit, and live headless
   Playwright checks (`api.mjs`, `ux.mjs`, `scope.mjs`).
@@ -62,11 +69,12 @@ unbounded newer-platform matrix. Inspector versions are independent of the
 FathomDB database release numbering.
 
 The current release excludes Engine/SDK/MCP/schema/ranker changes,
-editing/admin/repair, remote/multiuser or extra platforms, live-app attachment
+in-place editing/admin/repair (`restore`, `compact`, `migrate`, `recover`),
+remote/multiuser or extra platforms, live-app attachment,
 and historical-schema readers. Saved
-queries/workspaces, general export, richer facets/statistics, advanced vector
-maps/ANN/relevance experiments and graph analytics remain later candidates. No
-tutorials, model training, GPU acceleration or plugin framework is added.
+queries/workspaces, reproducible sessions, richer facets/statistics, advanced
+vector maps/ANN/relevance experiments and graph analytics remain later
+candidates. No tutorials, model training, GPU acceleration or plugin framework is added.
 
 `0.3.0` qualifies the selected Engine's supported single head-window vectors.
 Multiple emitted windows from one source revision are deferred; exact
@@ -83,7 +91,7 @@ metadata/origins, metric and cached CPU semantic/hybrid remain required.
 | Summaries and analysis | Role-distribution dashboards, broader field/distribution discovery, and bounded anomaly analysis. |
 | Compatibility | Older-schema read adapters and historical-file qualification. |
 | Availability | Initially WAL-present or forensic immutable inspection and, separately, attachment to an already-running application. |
-| Investigation workflows | Saved investigations, reproducible sessions, and general export/share beyond the narrow erasure-pending export. |
+| Investigation workflows | Saved investigations, reproducible shareable sessions, and ad-hoc subset/query export. |
 | Optional presentation | Explicitly labeled vector dimension or sampled reduced-dimension views. |
 | Implementation consolidation | Further snippet/shared-session reuse where the carried reuse assessment demonstrates value. |
 
@@ -101,4 +109,5 @@ apply. Inspector honors the stored policy and does not queue requests, activate
 maintenance, retain content, delay erasure or reconstruct erased bytes.
 Positive Engine end-to-end export is required only for a qualified supported
 Engine that legitimately exposes this state; other native-view positives remain
-required. This does not expand general export scope.
+required. That retained-erasure rule remains distinct from the whole-database
+**Backup DB** and **Export Archive (v2)** controls added for `0.8.34`.
