@@ -1630,14 +1630,7 @@ fn run_active_searchable_orphans(
                     .map_err(|_| EngineError::Storage)?
             } else {
                 connection
-                    .prepare_cached(
-                        "SELECT entity_class, write_cursor, attr_name \
-                         FROM canonical_property_values \
-                         WHERE (entity_class > ?1) \
-                            OR (entity_class = ?1 AND write_cursor > ?2) \
-                            OR (entity_class = ?1 AND write_cursor = ?2 AND attr_name > ?3) \
-                         ORDER BY entity_class, write_cursor, attr_name LIMIT 1",
-                    )
+                    .prepare_cached(CPV_KEYSET_NEXT_SQL)
                     .map_err(|_| EngineError::Storage)?
                     .query_row(rusqlite::params![&last_ec, last_wc, &last_an], |row| {
                         Ok((text_value(row, 0), integer_value(row, 1), text_value(row, 2)))
@@ -2719,4 +2712,41 @@ pub(super) fn execute_streaming(
         complete,
         next_cursor,
     })
+}
+
+/// Composite row-value keyset query for `canonical_property_values` (`WITHOUT ROWID`,
+/// `PRIMARY KEY(entity_class, write_cursor, attr_name)` — all three columns `NOT NULL`).
+/// Row-value syntax compiles to an `O(log N)` primary-key B-tree seek instead of
+/// `MULTI-INDEX OR` + `USE TEMP B-TREE FOR ORDER BY`.
+const CPV_KEYSET_NEXT_SQL: &str = "\
+SELECT entity_class, write_cursor, attr_name \
+FROM canonical_property_values \
+WHERE (entity_class, write_cursor, attr_name) > (?1, ?2, ?3) \
+ORDER BY entity_class, write_cursor, attr_name LIMIT 1";
+
+#[cfg(test)]
+#[test]
+fn cpv_keyset_next_query_uses_primary_key_seek_without_temp_btree() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("cpv-plan.sqlite");
+    let engine = crate::Engine::open(&db_path).unwrap().engine;
+    engine.close().unwrap();
+
+    let conn = rusqlite::Connection::open(&db_path).unwrap();
+    let explain_sql = format!("EXPLAIN QUERY PLAN {CPV_KEYSET_NEXT_SQL}");
+    let mut stmt = conn.prepare(&explain_sql).unwrap();
+    let details: Vec<String> = stmt
+        .query_map(rusqlite::params!["node", 1_i64, "region"], |row| row.get::<_, String>(3))
+        .unwrap()
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .unwrap();
+    let joined = details.join(" | ");
+    assert!(
+        joined.contains("SEARCH canonical_property_values USING PRIMARY KEY"),
+        "expected PRIMARY KEY seek, got: {joined}"
+    );
+    assert!(
+        !joined.contains("TEMP B-TREE") && !joined.contains("MULTI-INDEX OR"),
+        "unexpected O(N^2) temp B-tree or MULTI-INDEX OR plan: {joined}"
+    );
 }

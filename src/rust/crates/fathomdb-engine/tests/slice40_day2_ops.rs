@@ -671,3 +671,52 @@ fn slice50_step40_backfill_handles_all_schema37_shapes_and_preserves_corruption(
         false,
     );
 }
+
+#[test]
+fn compact_and_compact_offline_reclaim_full_chunk_budget_per_call() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("compact-budget.sqlite");
+    let engine = Engine::open(&db_path).unwrap().engine;
+
+    let payload = "x".repeat(2048);
+    let batch: Vec<PreparedWrite> =
+        (0..600).map(|i| node_write(&format!("cb-{i}"), &payload, "src-compact-budget")).collect();
+    engine.write(&batch).unwrap();
+    engine.drain(10_000).unwrap();
+    engine.erase_source("src-compact-budget").unwrap();
+
+    let pre = engine.compact(0).unwrap();
+    assert_eq!(pre.auto_vacuum_mode, "incremental");
+    assert!(
+        pre.freelist_before >= 600,
+        "precondition: need >= 600 freelist pages to test two 256-page chunks, got {}",
+        pre.freelist_before
+    );
+
+    // Online compact(256) must reclaim ~256 pages in a single call, not 1 page.
+    let online = engine.compact(256).unwrap();
+    assert!(
+        online.pages_reclaimed >= 200,
+        "Engine::compact(256) must reclaim full 256-page chunk (got {} of {} freelist)",
+        online.pages_reclaimed,
+        online.freelist_before
+    );
+    assert!(
+        online.freelist_after + 200 <= online.freelist_before,
+        "freelist must drop by >= 200 pages in one compact(256) call: {online:?}"
+    );
+    engine.close().unwrap();
+
+    // Offline compact_offline(256) must likewise reclaim ~256 pages in a single call.
+    let offline = fathomdb_engine::compact_offline(&db_path, 256).unwrap();
+    assert!(
+        offline.pages_reclaimed >= 200,
+        "compact_offline(256) must reclaim full 256-page chunk (got {} of {} freelist)",
+        offline.pages_reclaimed,
+        offline.freelist_before
+    );
+    assert!(
+        offline.freelist_after + 200 <= offline.freelist_before,
+        "offline freelist must drop by >= 200 pages in one compact_offline(256) call: {offline:?}"
+    );
+}

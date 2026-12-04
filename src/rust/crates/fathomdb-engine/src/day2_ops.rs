@@ -6,6 +6,7 @@ use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 
 use crate::connection_runtime::internal_debt_probe;
@@ -19,8 +20,6 @@ use std::time::{Duration, SystemTime};
 
 #[cfg(feature = "operator")]
 use fathomdb_schema::SCHEMA_VERSION;
-#[cfg(feature = "operator")]
-use rusqlite::Connection;
 
 #[cfg(feature = "operator")]
 use crate::errors::{map_open_sqlite_error, EngineOpenError, OpenStage};
@@ -35,6 +34,20 @@ use crate::{configure_runtime_for_open, register_sqlite_vec_extension};
 
 const STREAM_HASH_BUF_BYTES: usize = 64 * 1024;
 const INCREMENTAL_VACUUM_CHUNK_PAGES: u32 = 256;
+
+/// Execute `PRAGMA incremental_vacuum(N)` by stepping all returned rows to completion.
+///
+/// SQLite yields one result row per freed page; calling `execute_batch` without
+/// draining all rows stops after reclaiming a single page.
+fn run_incremental_vacuum_chunk(conn: &Connection, chunk: u32) -> rusqlite::Result<()> {
+    if chunk == 0 {
+        return Ok(());
+    }
+    let mut stmt = conn.prepare(&format!("PRAGMA incremental_vacuum({chunk})"))?;
+    let mut rows = stmt.query([])?;
+    while rows.next()?.is_some() {}
+    Ok(())
+}
 
 /// Outcome of a hot in-process backup produced by [`Engine::backup`].
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -406,10 +419,8 @@ impl Engine {
                     if fl_before_chunk == 0 {
                         break;
                     }
-                    internal_debt_probe(|| {
-                        conn.execute_batch(&format!("PRAGMA incremental_vacuum({chunk});"))
-                    })
-                    .map_err(|_| EngineError::Storage)?;
+                    internal_debt_probe(|| run_incremental_vacuum_chunk(conn, chunk))
+                        .map_err(|_| EngineError::Storage)?;
                     let (_, pc_after_chunk, fl_after_chunk) = read_page_stats(conn)?;
                     (
                         fl_before_chunk.saturating_sub(fl_after_chunk),
@@ -935,7 +946,7 @@ pub fn compact_offline(
             if fl_before_chunk == 0 {
                 break;
             }
-            conn.execute_batch(&format!("PRAGMA incremental_vacuum({chunk});"))
+            run_incremental_vacuum_chunk(&conn, chunk)
                 .map_err(|err| map_open_sqlite_error(err, OpenStage::WalReplay))?;
             let (_, pc_after_chunk, fl_after_chunk) = read_page_stats(&conn).map_err(|_| {
                 EngineOpenError::Io { message: "failed to read SQLite freelist count".to_string() }
