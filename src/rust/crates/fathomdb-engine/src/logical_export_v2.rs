@@ -3164,7 +3164,9 @@ fn build_and_verify_staged_db(
     // Unlink WAL/SHM sidecars of `.import.part` and fsync `.import.part`.
     let _ = fs::remove_file(sidecar_path(part_path, "-wal"));
     let _ = fs::remove_file(sidecar_path(part_path, "-shm"));
-    let part_file = File::open(part_path)
+    // Open with write access (required by Windows FlushFileBuffers / File::sync_all)
+    // and nofollow so a swapped symlink cannot be synced.
+    let part_file = crate::open::open_regular_file_nofollow(part_path, true, false)
         .map_err(|err| LogicalExportV2Error::io("open staged db for fsync", err))?;
     part_file.sync_all().map_err(|err| LogicalExportV2Error::io("fsync staged db", err))?;
 

@@ -546,7 +546,8 @@ jobs:
           node --test --test-concurrency=1 \
             src/inspector/tests/browser/api.mjs \
             src/inspector/tests/browser/ux.mjs \
-            src/inspector/tests/browser/scope.mjs
+            src/inspector/tests/browser/scope.mjs \
+            src/inspector/tests/browser/backup-export.mjs
 
   # TC-74 diagnostic only: retain the parallel workspace run as an artifact
   # without allowing its known scheduling-sensitive failures to gate a release.

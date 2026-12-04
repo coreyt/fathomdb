@@ -1422,14 +1422,17 @@ pub(crate) trait PoolDriver {
     }
 
     #[cfg(any(test, feature = "cuda-pool-observer"))]
+    #[cfg_attr(not(feature = "cuda-pool-observer"), allow(dead_code))]
     fn pool_identity(&self, _pool: &Self::Pool) -> Option<String> {
         None
     }
     #[cfg(any(test, feature = "cuda-pool-observer"))]
+    #[cfg_attr(not(feature = "cuda-pool-observer"), allow(dead_code))]
     fn context_uuid(&self, _ordinal: usize) -> Option<String> {
         None
     }
     #[cfg(any(test, feature = "cuda-pool-observer"))]
+    #[cfg_attr(not(feature = "cuda-pool-observer"), allow(dead_code))]
     fn cached_observation_error(
         &self,
         ordinal: usize,
@@ -1601,6 +1604,7 @@ fn read_private_pool_counters_unsynchronized<D: PoolDriver>(
 }
 
 #[cfg(any(test, feature = "cuda-pool-observer"))]
+#[cfg_attr(not(feature = "cuda-pool-observer"), allow(dead_code))]
 fn observation_with_driver<D: PoolDriver>(
     decision: Option<&Decision<D::Pool, D::Context>>,
     driver: &D,

@@ -111,6 +111,7 @@ pub(crate) fn libraries(ordinal: usize) -> Vec<String> {
     result
 }
 #[cfg(any(test, feature = "cuda-pool-observer"))]
+#[cfg_attr(not(feature = "cuda-pool-observer"), allow(dead_code))]
 pub(crate) fn uuid(ordinal: usize) -> Option<String> {
     let slot = slot(ordinal, false)?;
     let result = slot.state.lock().unwrap_or_else(|p| p.into_inner()).uuid.clone();
@@ -127,6 +128,7 @@ pub(crate) fn record_operation(ordinal: usize, operation: &str) {
     }
 }
 #[cfg(any(test, feature = "cuda-pool-observer"))]
+#[cfg_attr(not(feature = "cuda-pool-observer"), allow(dead_code))]
 pub(crate) fn first_operation(ordinal: usize) -> Option<String> {
     let slot = slot(ordinal, false)?;
     let result = slot.state.lock().unwrap_or_else(|p| p.into_inner()).first_operation.clone();
