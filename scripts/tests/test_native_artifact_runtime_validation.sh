@@ -193,6 +193,25 @@ run_contains_invocation() {
 block="$(job_block)" || fail 'missing native-artifact-runtime-validation job'
 matrix_target="\${{ matrix.target }}"
 
+if grep -qE '^  wheel-size-gate:$' "$CI_YML"; then
+  fail 'standalone wheel-size-gate job must be folded into native-artifact-runtime-validation'
+fi
+grep -Fq 'BUDGET=$((20 * 1024 * 1024))' <<<"$block" \
+  || fail 'inline wheel-size gate must enforce 20 MB regression budget'
+baseline_count="$(grep -cE '^[[:space:]]+baseline_bytes:[[:space:]]+7400000$' <<<"$block" || true)"
+[ "$baseline_count" -eq 5 ] \
+  || fail "all 5 native-artifact-runtime-validation matrix rows must carry baseline_bytes: 7400000 (got $baseline_count)"
+nofeature_step="$(named_step 'Build wheel (no default-embedder feature; informational)')" \
+  || fail 'missing linux-x64-gnu informational no-feature wheel build step'
+grep -Fqx "        if: matrix.label == 'linux-x64-gnu'" <<<"$nofeature_step" \
+  || fail 'informational no-feature wheel build must run strictly on linux-x64-gnu'
+grep -Fqx '      - name: Restore ARM64 manylinux Cargo target cache' <<<"$block" \
+  || fail 'ARM64 manylinux Docker build must restore a keyed Cargo target cache'
+grep -Fq -- '--user "$(id -u):$(id -g)"' <<<"$block" \
+  || fail 'ARM64 manylinux Docker build must run with host UID:GID when bind-mounting target cache'
+grep -Fq 'CARGO_TARGET_DIR=/tmp/fathomdb-cargo-target' <<<"$block" \
+  || fail 'ARM64 manylinux Docker build must set CARGO_TARGET_DIR to the bind-mounted cache directory'
+
 grep -Fq 'node-version: "26.13.1"' <<<"$block" \
   || fail 'local native artifact validation must use the development Node candidate'
 grep -Fq -- "--node '26.13.1'" <<<"$block" \

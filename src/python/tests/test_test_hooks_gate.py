@@ -28,13 +28,19 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+import pytest
+
 from _test_hooks_gate import (
     ALL_HOOK_SYMBOL_NAMES,
     CONTRADICTORY,
     DEGRADED,
+    LINUX_TEST_ARTIFACTS_SCHEMA,
+    PREBUILT,
+    PREBUILT_WHEEL_ENV,
     PROCEED,
     REBUILD,
     REBUILD_OPT_IN,
+    REBUILD_OPT_OUT,
     TEST_HOOK_SYMBOLS,
     candidate_wheel_command,
     clean_candidate_sha,
@@ -47,6 +53,7 @@ from _test_hooks_gate import (
     hook_surface_drift,
     read_binding_source,
     venv_belongs_to_source_tree,
+    verify_prebuilt_wheel_manifest,
     write_candidate_receipt_atomic,
 )
 
@@ -219,25 +226,137 @@ def test_contradictory_opt_in_and_opt_out_is_an_error() -> None:
 
 
 def test_no_input_combination_yields_an_unsafe_rebuild() -> None:
-    """Exhaustive sweep of the 32-cell decision table: REBUILD requires a source
-    tree, absent hooks, explicit authorization, no opt-out, AND an owned venv."""
+    """Exhaustive sweep of the 64-cell decision table: REBUILD and PREBUILT require
+    a source tree, explicit non-contradictory authorization, AND an owned venv."""
 
-    for bits in range(32):
+    for bits in range(64):
         obs = {
             "is_source_tree": bool(bits & 1),
             "hooks_present": bool(bits & 2),
             "allow_rebuild": bool(bits & 4),
             "forbid_rebuild": bool(bits & 8),
             "venv_owned_by_source_tree": bool(bits & 16),
+            "prebuilt_wheel": bool(bits & 32),
         }
         decision = decide(**obs)
         assert decision.reason, f"every verdict must carry a reason: {obs}"
-        if decision.action != REBUILD:
-            continue
-        assert obs["is_source_tree"]
-        assert obs["allow_rebuild"]
-        assert not obs["forbid_rebuild"]
-        assert obs["venv_owned_by_source_tree"]
+        if decision.action == REBUILD:
+            assert obs["is_source_tree"]
+            assert obs["allow_rebuild"]
+            assert not obs["forbid_rebuild"]
+            assert not obs["prebuilt_wheel"]
+            assert obs["venv_owned_by_source_tree"]
+        elif decision.action == PREBUILT:
+            assert obs["is_source_tree"]
+            assert obs["prebuilt_wheel"]
+            assert not obs["allow_rebuild"]
+            assert not obs["forbid_rebuild"]
+            assert obs["venv_owned_by_source_tree"]
+
+
+def test_prebuilt_wheel_contradictions_and_ownership() -> None:
+    assert _decide(allow_rebuild=True, prebuilt_wheel=True).action == CONTRADICTORY
+    assert _decide(allow_rebuild=False, forbid_rebuild=True, prebuilt_wheel=True).action == CONTRADICTORY
+    foreign = _decide(allow_rebuild=False, prebuilt_wheel=True, venv_owned_by_source_tree=False)
+    assert foreign.action == DEGRADED
+    assert PREBUILT_WHEEL_ENV in foreign.reason
+    owned = _decide(allow_rebuild=False, prebuilt_wheel=True)
+    assert owned.action == PREBUILT
+
+
+def test_prebuilt_wheel_manifest_verification_fails_closed(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / "src.txt").write_text("clean\n")
+    subprocess.run(["git", "-C", str(repo), "add", "src.txt"], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=Gate Test",
+            "-c",
+            "user.email=gate@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "fixture",
+        ],
+        check=True,
+    )
+    head = clean_candidate_sha(repo)
+
+    staging = tmp_path / "runner-temp"
+    staging.mkdir()
+    wheel = staging / "fathomdb-0.8.34-cp310-abi3-manylinux.whl"
+    wheel_bytes = b"wheel-payload"
+    wheel.write_bytes(wheel_bytes)
+    manifest = staging / "manifest.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "schema": LINUX_TEST_ARTIFACTS_SCHEMA,
+                "candidate_sha": head,
+                "wheel": {
+                    "filename": wheel.name,
+                    "sha256": hashlib.sha256(wheel_bytes).hexdigest(),
+                },
+            }
+        )
+    )
+    assert verify_prebuilt_wheel_manifest(wheel, repo) == (head, wheel.resolve())
+
+    # Tampered wheel digest must fail closed.
+    wheel.write_bytes(b"tampered")
+    try:
+        verify_prebuilt_wheel_manifest(wheel, repo)
+    except RuntimeError as exc:
+        assert "SHA-256 mismatch" in str(exc)
+    else:
+        raise AssertionError("tampered wheel passed manifest verification")
+    wheel.write_bytes(wheel_bytes)
+
+    # Wrong candidate SHA must fail closed.
+    manifest.write_text(
+        json.dumps(
+            {
+                "schema": LINUX_TEST_ARTIFACTS_SCHEMA,
+                "candidate_sha": "0" * 40,
+                "wheel": {
+                    "filename": wheel.name,
+                    "sha256": hashlib.sha256(wheel_bytes).hexdigest(),
+                },
+            }
+        )
+    )
+    try:
+        verify_prebuilt_wheel_manifest(wheel, repo)
+    except RuntimeError as exc:
+        assert "candidate_sha" in str(exc)
+    else:
+        raise AssertionError("stale candidate_sha passed manifest verification")
+
+
+def test_xdist_worker_skips_mutation_and_receipt_write(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import conftest
+
+    monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw0")
+    monkeypatch.setenv(REBUILD_OPT_IN, "1")
+    monkeypatch.setenv(PREBUILT_WHEEL_ENV, str(tmp_path / "missing.whl"))
+    monkeypatch.delenv(REBUILD_OPT_OUT, raising=False)
+    monkeypatch.setattr(conftest, "_probe_missing_test_hook_symbols", lambda: ())
+    decision = conftest._ensure_test_hooks_binding(is_worker=conftest._is_xdist_worker())
+    assert decision.action == PROCEED
+
+    monkeypatch.setattr(conftest, "_probe_missing_test_hook_symbols", lambda: ("force_panic_for_test",))
+    degraded = conftest._ensure_test_hooks_binding(is_worker=conftest._is_xdist_worker())
+    assert degraded.action == DEGRADED
+    assert "force_panic_for_test" in degraded.reason
 
 
 def test_in_tree_venv_is_owned() -> None:

@@ -189,20 +189,30 @@ const runs = (name) => (jobs[name].steps || []).map((step) => String(step.run ||
 const changeSteps = jobs.changes.steps || [];
 const filterStep = changeSteps.find((step) => step.id === "filter") || {};
 const filters = String((filterStep.with || {}).filters || "");
-const verifyRuns = runs("verify");
+const heavyJobs = ["build-linux-test-artifacts", "verify-python", "verify-ts", "verify-heavy-slices", "verify"];
+const heavyRuns = heavyJobs.flatMap((name) => runs(name));
+const venvJobs = ["build-linux-test-artifacts", "verify-python", "verify-heavy-slices"];
 const fastRuns = runs("verify-fast");
 
-console.log(`heavy=${verifyRuns.filter((run) => run.includes("bash scripts/bootstrap-heavy.sh")).length}`);
-console.log(`heavy-full=${verifyRuns.filter((run) => run.includes("bash scripts/bootstrap.sh")).length}`);
+const uvVenvAll = venvJobs.every((name) =>
+  runs(name).some((run) => run.includes("uv venv --seed --python 3.12 .venv") && run.includes("uv pip install --python .venv/bin/python"))
+);
+const verifyPythonPrebuilt = runs("verify-python").some((run) =>
+  run.includes("FATHOMDB_TESTS_PREBUILT_WHEEL") && run.includes("uv pip install --python .venv/bin/python --no-deps")
+);
+
+console.log(`heavy-uv-venv=${uvVenvAll}`);
+console.log(`heavy-prebuilt-wheel=${verifyPythonPrebuilt}`);
+console.log(`heavy-full=${heavyRuns.filter((run) => run.includes("bash scripts/bootstrap.sh")).length}`);
 console.log(`fast-tools=${fastRuns.filter((run) => run === "bash scripts/bootstrap.sh --tools-only").length}`);
 console.log(`fast-full=${fastRuns.filter((run) => run === "bash scripts/bootstrap.sh").length}`);
 console.log(`routed=${filters.includes("'scripts/bootstrap-heavy.sh'")}`);
 JS
 
-  if grep -Fxq 'heavy=1' "$CONTRACT" && grep -Fxq 'heavy-full=0' "$CONTRACT"; then
-    pass "verify uses only the heavy bootstrap"
+  if grep -Fxq 'heavy-uv-venv=true' "$CONTRACT" && grep -Fxq 'heavy-prebuilt-wheel=true' "$CONTRACT" && grep -Fxq 'heavy-full=0' "$CONTRACT"; then
+    pass "split heavy CI jobs provision checkout .venv via uv and prebuilt wheel without full bootstrap"
   else
-    fail "verify uses only the heavy bootstrap"
+    fail "split heavy CI jobs must provision checkout .venv via uv and prebuilt wheel without full bootstrap"
   fi
   if grep -Fxq 'fast-full=0' "$CONTRACT" && grep -Fxq 'fast-tools=1' "$CONTRACT"; then
     pass "verify-fast provisions tools without constructing the heavy production wheel"

@@ -67,10 +67,34 @@ const upload = reporterSteps.find((step) => (step.uses || "").startsWith("action
 const artifactTemplate = "rust-workspace-parallel-${{ github.run_id }}-${{ github.run_attempt }}";
 const artifactAssignment = 'artifact_name="rust-workspace-parallel-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"';
 
+const rustBuildJob = jobs["verify-rust-build"] || {};
+const rustShardJob = jobs["verify-rust-shard"] || {};
+const rustDoctestJob = jobs["verify-rust-doctests"] || {};
+const verifyJob = jobs["verify"] || {};
+const shardNeeds = Array.isArray(rustShardJob.needs) ? rustShardJob.needs : [];
+const shardMatrix = (((rustShardJob.strategy || {}).matrix) || {}).shard || [];
+const verifyNeeds = Array.isArray(verifyJob.needs) ? verifyJob.needs : [];
+const requiredVerifyNeeds = [
+  "changes",
+  "verify-rust-build",
+  "verify-rust-shard",
+  "verify-rust-doctests",
+  "build-linux-test-artifacts",
+  "verify-python",
+  "verify-ts",
+  "verify-heavy-slices",
+];
+
 console.log(JSON.stringify({
-  verify_indirect: runs("verify").some((body) => body.includes("bash scripts/agent-verify.sh")),
+  rust_build_uses_archive: runs("verify-rust-build").some((body) => body.includes("scripts/test-rust-workspace.sh") && body.includes("--archive")),
+  rust_shard_needs_build: shardNeeds.includes("verify-rust-build") && String(rustShardJob.if || "").includes("needs.verify-rust-build.result == 'success'"),
+  rust_shard_matrix_4: JSON.stringify(shardMatrix) === JSON.stringify([1, 2, 3, 4]),
+  rust_shard_uses_run_archive: runs("verify-rust-shard").some((body) => body.includes("scripts/test-rust-workspace.sh") && body.includes("--run-archive") && body.includes("--partition") && body.includes("--workspace-remap")),
+  rust_shard_zero_cargo: !runs("verify-rust-shard").some((body) => /\bcargo\b/.test(body)),
+  rust_doctests_runs_doc_and_cargo_spawners: runs("verify-rust-doctests").some((body) => body.includes("cargo test --locked --workspace --doc") && body.includes("compile_fail_provenance") && body.includes("slice55_explanation_hook_surface") && body.includes("ac32_fuzz_01_shipping_crates_have_zero_fuzz_dependencies") && body.includes("test_check_low_core_concurrency.sh")),
+  verify_aggregator_truth_table: requiredVerifyNeeds.every((n) => verifyNeeds.includes(n)) && runs("verify").some((body) => body.includes("verify-truth-table")),
   deferred_native_jobs_absent: !jobs["rust-windows"] && !jobs["rust-macos"],
-  gating_direct_workspace_cargo: ["verify"].some(directWorkspaceCargo),
+  gating_direct_workspace_cargo: ["verify", "verify-rust-build", "verify-rust-shard"].some(directWorkspaceCargo),
   reporter_linux: reporter["runs-on"] === "ubuntu-latest",
   reporter_timeout: Boolean(reporter["timeout-minutes"]),
   reporter_run: reporterRun,
@@ -111,12 +135,18 @@ assert_true() {
   fi
 }
 
-assert_true verify_indirect "verify retains agent-verify as its indirect serial route"
+assert_true rust_build_uses_archive "verify-rust-build produces archive through canonical wrapper"
+assert_true rust_shard_needs_build "verify-rust-shard gates explicitly on verify-rust-build success"
+assert_true rust_shard_matrix_4 "verify-rust-shard fans out cleanly across shards 1..4"
+assert_true rust_shard_uses_run_archive "verify-rust-shard executes pure binaries with partition and workspace-remap"
+assert_true rust_shard_zero_cargo "verify-rust-shard executes zero Cargo commands"
+assert_true rust_doctests_runs_doc_and_cargo_spawners "verify-rust-doctests runs workspace doctests, cargo-spawners, and low-core guard"
+assert_true verify_aggregator_truth_table "verify aggregator enforces the split-job truth table"
 assert_true deferred_native_jobs_absent "deferred macOS/Windows jobs are absent from 0.8.20 CI"
 if [ "$(contract_value gating_direct_workspace_cargo)" = "false" ]; then
-  pass "the parsed Linux gating Rust-workspace job avoids direct Cargo"
+  pass "the parsed Linux gating Rust-workspace jobs avoid direct cargo test --workspace"
 else
-  fail "the parsed Linux gating Rust-workspace job retains a direct cargo test --workspace call"
+  fail "the parsed Linux gating Rust-workspace jobs retain a direct cargo test --workspace call"
 fi
 assert_true reporter_linux "parallel reporter is a distinct Linux job"
 assert_true reporter_timeout "parallel reporter has a finite timeout"

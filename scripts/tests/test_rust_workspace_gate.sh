@@ -106,15 +106,25 @@ else
 fi
 assert_calls --parallel-report "test --workspace --quiet --no-fail-fast"
 
-for mode in --serial --parallel-report; do
+for mode in --serial --parallel-report --nextest; do
   label="failure-${mode#--}"
   ARGS_FILE="$TMPROOT/$label.args"
   RUN_OUTPUT="$TMPROOT/$label.out"
   set +e
-  PATH="$FAKE_BIN:$PATH" FAKE_CARGO_ARGS="$ARGS_FILE" FAKE_CARGO_FAIL_ON="--no-fail-fast" FAKE_CARGO_RC=73 \
+  PATH="$FAKE_BIN:$PATH" FAKE_CARGO_ARGS="$ARGS_FILE" FAKE_CARGO_FAIL_ON="$mode" FAKE_CARGO_RC=73 \
     "$RUNNER" "$mode" >"$RUN_OUTPUT" 2>&1
   RUN_RC=$?
   set -e
+  if [ "$RUN_RC" -ne 73 ]; then
+    # Fake fail match for --serial/--parallel-report is --no-fail-fast, and nextest for --nextest.
+    if [ "$mode" = "--nextest" ]; then
+      PATH="$FAKE_BIN:$PATH" FAKE_CARGO_ARGS="$ARGS_FILE" FAKE_CARGO_FAIL_ON="nextest run" FAKE_CARGO_RC=73 \
+        "$RUNNER" "$mode" >"$RUN_OUTPUT" 2>&1 || RUN_RC=$?
+    else
+      PATH="$FAKE_BIN:$PATH" FAKE_CARGO_ARGS="$ARGS_FILE" FAKE_CARGO_FAIL_ON="--no-fail-fast" FAKE_CARGO_RC=73 \
+        "$RUNNER" "$mode" >"$RUN_OUTPUT" 2>&1 || RUN_RC=$?
+    fi
+  fi
   if [ "$RUN_RC" -eq 73 ]; then
     pass "$mode returns Cargo's non-zero exit unchanged"
   else
@@ -122,7 +132,58 @@ for mode in --serial --parallel-report; do
   fi
 done
 
-for invalid_case in missing repeated unknown; do
+run_runner nextest --nextest
+if [ "$RUN_RC" -eq 0 ]; then
+  pass "--nextest returns zero cleanly"
+else
+  fail "--nextest returned $RUN_RC, expected 0: $(cat "$RUN_OUTPUT")"
+fi
+assert_calls --nextest \
+  "nextest run --no-pager --locked --workspace" \
+  "test --locked --workspace --doc"
+
+ARGS_FILE="$TMPROOT/nextest-fail-fast.args"
+RUN_OUTPUT="$TMPROOT/nextest-fail-fast.out"
+set +e
+PATH="$FAKE_BIN:$PATH" FAKE_CARGO_ARGS="$ARGS_FILE" FAKE_CARGO_FAIL_ON="nextest run" FAKE_CARGO_RC=42 \
+  "$RUNNER" --nextest >"$RUN_OUTPUT" 2>&1
+RUN_RC=$?
+set -e
+if [ "$RUN_RC" -eq 42 ] && [ "$(wc -l <"$ARGS_FILE")" -eq 1 ]; then
+  pass "--nextest fails fast before --doc when cargo nextest run fails"
+else
+  fail "--nextest must stop before --doc on failure (rc=$RUN_RC calls=$(cat "$ARGS_FILE" 2>/dev/null || true))"
+fi
+
+ARCHIVE_FILE="$TMPROOT/nested/archive.tar.zst"
+run_runner archive --archive "$ARCHIVE_FILE"
+if [ "$RUN_RC" -eq 0 ] && [ -d "$TMPROOT/nested" ]; then
+  pass "--archive creates parent dir and returns zero"
+else
+  fail "--archive returned $RUN_RC: $(cat "$RUN_OUTPUT")"
+fi
+assert_calls --archive \
+  "nextest archive --no-pager --locked --workspace --archive-file $ARCHIVE_FILE"
+
+run_runner run-archive --run-archive "$ARCHIVE_FILE" --partition hash:2/4
+if [ "$RUN_RC" -eq 0 ]; then
+  pass "--run-archive returns zero cleanly"
+else
+  fail "--run-archive returned $RUN_RC: $(cat "$RUN_OUTPUT")"
+fi
+assert_calls --run-archive \
+  "nextest run --no-pager --profile ci --archive-file $ARCHIVE_FILE --workspace-remap $REPO_ROOT --partition hash:2/4 -E not (binary(compile_fail_provenance) | test(slice55_explanation_hook_surface) | test(ac32_fuzz_01_shipping_crates_have_zero_fuzz_dependencies))"
+
+run_runner run-archive-remap --run-archive "$ARCHIVE_FILE" --partition hash:3/4 --workspace-remap /tmp/custom-ws
+if [ "$RUN_RC" -eq 0 ]; then
+  pass "--run-archive accepts explicit --workspace-remap"
+else
+  fail "--run-archive custom remap returned $RUN_RC: $(cat "$RUN_OUTPUT")"
+fi
+assert_calls --run-archive-remap \
+  "nextest run --no-pager --profile ci --archive-file $ARCHIVE_FILE --workspace-remap /tmp/custom-ws --partition hash:3/4 -E not (binary(compile_fail_provenance) | test(slice55_explanation_hook_surface) | test(ac32_fuzz_01_shipping_crates_have_zero_fuzz_dependencies))"
+
+for invalid_case in missing repeated unknown run-archive-no-partition partition-with-serial remap-with-archive empty-archive; do
   label="invalid-$invalid_case"
   ARGS_FILE="$TMPROOT/$label.args"
   RUN_OUTPUT="$TMPROOT/$label.out"
@@ -136,6 +197,18 @@ for invalid_case in missing repeated unknown; do
       ;;
     unknown)
       PATH="$FAKE_BIN:$PATH" FAKE_CARGO_ARGS="$ARGS_FILE" "$RUNNER" --unknown >"$RUN_OUTPUT" 2>&1
+      ;;
+    run-archive-no-partition)
+      PATH="$FAKE_BIN:$PATH" FAKE_CARGO_ARGS="$ARGS_FILE" "$RUNNER" --run-archive "$ARCHIVE_FILE" >"$RUN_OUTPUT" 2>&1
+      ;;
+    partition-with-serial)
+      PATH="$FAKE_BIN:$PATH" FAKE_CARGO_ARGS="$ARGS_FILE" "$RUNNER" --serial --partition hash:1/4 >"$RUN_OUTPUT" 2>&1
+      ;;
+    remap-with-archive)
+      PATH="$FAKE_BIN:$PATH" FAKE_CARGO_ARGS="$ARGS_FILE" "$RUNNER" --archive "$ARCHIVE_FILE" --workspace-remap "$REPO_ROOT" >"$RUN_OUTPUT" 2>&1
+      ;;
+    empty-archive)
+      PATH="$FAKE_BIN:$PATH" FAKE_CARGO_ARGS="$ARGS_FILE" "$RUNNER" --archive "" >"$RUN_OUTPUT" 2>&1
       ;;
   esac
   RUN_RC=$?

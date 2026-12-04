@@ -1,0 +1,24 @@
+[profile.default]
+retries = 0
+slow-timeout = { period = "60s", terminate-after = 6 }
+fail-fast = false
+
+[test-groups]
+# Tests that contend on shared OS resources, timing budgets, or external processes.
+serial-contended = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = 'binary(slice100_interruption) | binary(hints_overhead) | binary(perf_gates) | binary(erasure_completeness) | test(low_core) | test(tc29) | test(tc72) | test(rss_delta_bounded) | test(correction_erasure_postcommit_incomplete_retry_is_truthful_and_audit_idempotent) | test(source_erasure_records_blocker_and_exact_retry_completes_closure) | test(slice38_w12_) | test(slice82_telemetry) | test(slice83_availability) | test(physical_maintenance::tests::) | test(other_readers_keep_their_page_caches_after_a_heavy_read) | test(wire_token_size_legacy_compat_and_validate_latency_budget) | test(timed_out_) | test(stored_coverage_rebuild_and_erasure_invalidate_committed_facts) | test(configured_projection_) | test(wal_attribution_) | test(projection_runtime_startup_) | test(projection_runtime_idle_probe)'
+test-group = 'serial-contended'
+threads-required = "num-cpus"
+priority = 100
+
+[[profile.default.overrides]]
+filter = 'test(slice50_bounded_scans_match_shipped_scan) | test(prop_valid_scope_policies)'
+priority = 90
+
+[profile.ci]
+retries = 0
+fail-fast = false
+status-level = "pass"
+final-status-level = "flaky"

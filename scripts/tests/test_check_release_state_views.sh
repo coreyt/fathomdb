@@ -1455,35 +1455,36 @@ fi
 # excludes by construction. A currency gate that cannot run on the push that
 # invalidates the fact is decorative.
 CI_JOB_BLOCK="$(awk '
-  /^  release-state-views:/ { inblock = 1; print; next }
+  /^  governance-history:/ { inblock = 1; print; next }
   inblock && /^  [A-Za-z0-9_-]+:/ { inblock = 0 }
   inblock { print }
 ' "$CI_YML")"
 
 if [ -n "$CI_JOB_BLOCK" ]; then
-  pass "ci.yml defines a release-state-views job"
+  pass "ci.yml defines a governance-history job housing release-state-views"
 else
-  fail "ci.yml has no release-state-views job"
+  fail "ci.yml has no governance-history job"
 fi
-if printf '%s' "$CI_JOB_BLOCK" | grep -q 'scripts/check-release-state-views.sh'; then
-  pass "the CI job runs the SHARED scripts/check-release-state-views.sh"
+if printf '%s' "$CI_JOB_BLOCK" | grep -q 'scripts/check-release-state-views.sh' \
+  && printf '%s' "$CI_JOB_BLOCK" | grep -q 'scripts/tests/test_check_release_state_views.sh'; then
+  pass "governance-history runs the SHARED scripts/check-release-state-views.sh and its recurrence guard"
 else
-  fail "the CI job must invoke scripts/check-release-state-views.sh, not a reimplementation"
+  fail "governance-history must invoke scripts/check-release-state-views.sh and test_check_release_state_views.sh"
 fi
 if printf '%s' "$CI_JOB_BLOCK" | grep -qE '^\s*(if|needs):'; then
-  fail "the release-state-views job must be ALWAYS-ON (no if:/needs: gate); block: $CI_JOB_BLOCK"
+  fail "governance-history (release-state-views) must be ALWAYS-ON (no if:/needs: gate); block: $CI_JOB_BLOCK"
 else
-  pass "the release-state-views job is always-on (no if:, no needs:, not docs_only-gated)"
+  pass "governance-history (release-state-views) is always-on (no if:, no needs:, not docs_only-gated)"
 fi
 if printf '%s\n' "$CI_JOB_BLOCK" | grep -qE '^[[:space:]]+fetch-depth:[[:space:]]*0([[:space:]]|$)'; then
-  pass "the release-state-views job checks out full history for origin/main ancestry"
+  pass "governance-history checks out full history for origin/main ancestry"
 else
-  fail "the release-state-views job must set checkout fetch-depth: 0; block: $CI_JOB_BLOCK"
+  fail "governance-history must set checkout fetch-depth: 0; block: $CI_JOB_BLOCK"
 fi
 if printf '%s\n' "$CI_JOB_BLOCK" | grep -qF 'refs/heads/release/*:refs/remotes/origin/release/*'; then
-  pass "the release-state-views job fetches generic release completion refs"
+  pass "governance-history fetches generic release completion refs"
 else
-  fail "the release-state-views job must fetch generic origin/release/* completion refs; block: $CI_JOB_BLOCK"
+  fail "governance-history must fetch generic origin/release/* completion refs; block: $CI_JOB_BLOCK"
 fi
 
 # --- Arm R (remote-landing guard) ------------------------------------------

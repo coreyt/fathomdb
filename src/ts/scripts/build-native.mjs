@@ -17,15 +17,17 @@ const temporaryDirectory = requestedTemporaryDirectory
     ? resolve(tmpdir(), "fathomdb-napi-production-<allocated-at-execution>")
     : mkdtempSync(resolve(tmpdir(), "fathomdb-napi-production-"));
 
-const clean = [
-  "cargo",
-  "clean",
-  "--manifest-path",
-  "../../Cargo.toml",
-  "-p",
-  "fathomdb-napi",
-  "--release",
-];
+const clean = process.env.FATHOMDB_NAPI_CLEAN === "1"
+  ? [
+      "cargo",
+      "clean",
+      "--manifest-path",
+      "../../Cargo.toml",
+      "-p",
+      "fathomdb-napi",
+      "--release",
+    ]
+  : null;
 const napiArguments = [
   "build",
   "--platform",
@@ -87,7 +89,7 @@ function run(command) {
 }
 
 try {
-  if (run(clean)) {
+  if (!clean || run(clean)) {
     run(build);
   }
 } finally {

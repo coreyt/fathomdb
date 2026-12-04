@@ -2350,15 +2350,15 @@ fi
 # job exists, runs the SHARED script, carries the recurrence guard, and has no
 # `if:` and no `needs:` at all.
 CI_JOB_BLOCK="$(awk '
-  /^  c1-contract-conformance:/ { inblock = 1; print; next }
+  /^  governance-tree:/ { inblock = 1; print; next }
   inblock && /^  [A-Za-z0-9_-]+:/ { inblock = 0 }
   inblock { print }
 ' "$CI_YML")"
 
 if [ -n "$CI_JOB_BLOCK" ]; then
-  pass "ci.yml defines a c1-contract-conformance job"
+  pass "ci.yml defines a governance-tree job housing c1-contract-conformance"
 else
-  fail "ci.yml has no c1-contract-conformance job"
+  fail "ci.yml has no governance-tree job"
 fi
 if printf '%s' "$CI_JOB_BLOCK" | grep -q 'scripts/check-c1-conformance.sh'; then
   pass "the CI job runs the SHARED scripts/check-c1-conformance.sh (one predicate, two callers)"
@@ -2371,14 +2371,14 @@ else
   fail "the CI job must also run scripts/tests/test_check_c1_conformance.sh"
 fi
 if printf '%s' "$CI_JOB_BLOCK" | grep -qE '^\s*if:'; then
-  fail "the c1-contract-conformance job must be ALWAYS-ON (no if:/docs_only gate); block: $CI_JOB_BLOCK"
+  fail "governance-tree (c1-contract-conformance) must be ALWAYS-ON (no if:/docs_only gate); block: $CI_JOB_BLOCK"
 else
-  pass "the c1-contract-conformance job is always-on (no if: condition, not docs_only-gated)"
+  pass "governance-tree (c1-contract-conformance) is always-on (no if: condition, not docs_only-gated)"
 fi
 if printf '%s' "$CI_JOB_BLOCK" | grep -qE '^\s*needs:'; then
-  fail "the c1-contract-conformance job must not depend on the changes job; block: $CI_JOB_BLOCK"
+  fail "governance-tree (c1-contract-conformance) must not depend on the changes job; block: $CI_JOB_BLOCK"
 else
-  pass "the c1-contract-conformance job has no needs: (does not ride the changes/docs_only fast path)"
+  pass "governance-tree (c1-contract-conformance) has no needs: (does not ride the changes/docs_only fast path)"
 fi
 if printf '%s' "$CI_JOB_BLOCK" | grep -q 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'; then
   pass "the CI job pins actions/checkout to the same SHA as its sibling jobs"

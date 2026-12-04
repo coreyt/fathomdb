@@ -29,20 +29,41 @@ PATHS_FILTER_PIN = "fbd0ab8f3e69293af611ebaee6363fc25e6d187d"
 
 SCOPED_DRIVERS = {
     "verify": ("rust", "python", "typescript", "inspector", "verify_harness", "rust_test_harness"),
+    "verify-rust-build": ("rust", "inspector", "verify_harness", "rust_test_harness"),
+    "verify-rust-shard": ("rust", "inspector", "verify_harness", "rust_test_harness"),
+    "verify-rust-doctests": ("rust", "inspector", "verify_harness", "rust_test_harness"),
+    "build-linux-test-artifacts": ("rust", "python", "typescript", "verify_harness"),
+    "verify-python": ("rust", "python", "verify_harness"),
+    "verify-ts": ("rust", "typescript", "verify_harness"),
+    "verify-heavy-slices": ("rust", "verify_harness", "rust_test_harness"),
     "inspector-browser-smoke": ("inspector",),
     "rust-workspace-race-report": ("rust", "rust_test_harness"),
     "security": ("rust", "python", "typescript", "security_harness"),
     "default-embedder-tests": ("rust", "python", "typescript"),
-    "wheel-size-gate": ("rust", "python"),
+    "windows-wal-attribution": ("rust", "python", "windows"),
     "native-artifact-runtime-validation": (
         "rust",
         "python",
         "typescript",
         "native_artifact_harness",
     ),
-    "windows-wal-checkpoint-diagnosis": ("rust",),
-    "windows-wal-attribution": ("rust", "python", "windows"),
 }
+BUILDER_DEPS = {
+    "verify-rust-shard": "verify-rust-build",
+    "verify-python": "build-linux-test-artifacts",
+    "verify-ts": "build-linux-test-artifacts",
+    "default-embedder-tests": "build-linux-test-artifacts",
+}
+VERIFY_WORKER_NEEDS = [
+    "changes",
+    "verify-rust-build",
+    "verify-rust-shard",
+    "verify-rust-doctests",
+    "build-linux-test-artifacts",
+    "verify-python",
+    "verify-ts",
+    "verify-heavy-slices",
+]
 CATEGORIES = (
     "inspector",
     "rust",
@@ -265,11 +286,14 @@ class Expression:
         return self.context.get(token, "")
 
 
-def expected_scoped_condition(categories: tuple[str, ...]) -> str:
+def expected_scoped_condition(categories: tuple[str, ...], *, builder: str | None = None) -> str:
     drivers = " || ".join(f"needs.changes.outputs.{name} == 'true'" for name in categories)
+    prefix = "!cancelled() && needs.changes.result == 'success'"
+    if builder is not None:
+        prefix = f"{prefix} && needs.{builder}.result == 'success'"
     return " ".join(
         (
-            "!cancelled() && needs.changes.result == 'success' && (",
+            f"{prefix} && (",
             "needs.changes.outputs.release_qualification == 'true' ||",
             "needs.changes.outputs.ci_workflow == 'true' || (",
             "needs.changes.outputs.docs_only != 'true' &&",
@@ -288,13 +312,41 @@ def evaluate_routes(
     *,
     run_cancelled: bool = False,
     event: str = "push",
+    failed_builders: set[str] | None = None,
 ) -> set[str]:
     context = {f"needs.changes.outputs.{key}": value for key, value in outputs.items()}
     context["github.event_name"] = event
     context["needs.changes.result"] = result
     context["run.cancelled"] = "true" if run_cancelled else "false"
+    for builder in sorted(set(BUILDER_DEPS.values())):
+        context[f"needs.{builder}.result"] = "skipped"
+
     selected: set[str] = set()
+    # Evaluate wave-1 jobs first (all jobs without builder dependencies).
     for job_name, condition in conditions.items():
+        if job_name in BUILDER_DEPS:
+            continue
+        try:
+            if Expression(condition, context).evaluate():
+                selected.add(job_name)
+        except ValueError as error:
+            checks.require(False, f"{label}: cannot evaluate {job_name}: {error}")
+
+    failed = failed_builders or set()
+    for builder in sorted(set(BUILDER_DEPS.values())):
+        if run_cancelled:
+            context[f"needs.{builder}.result"] = "cancelled"
+        elif builder in failed:
+            context[f"needs.{builder}.result"] = "failure"
+        elif builder in selected:
+            context[f"needs.{builder}.result"] = "success"
+        else:
+            context[f"needs.{builder}.result"] = "skipped"
+
+    # Evaluate downstream builder-dependent jobs.
+    for job_name, condition in conditions.items():
+        if job_name not in BUILDER_DEPS:
+            continue
         try:
             if Expression(condition, context).evaluate():
                 selected.add(job_name)
@@ -443,26 +495,106 @@ def main() -> int:
             conditions["verify-fast"] = condition
         checks.require(re.search(r"^    needs:\s*changes\s*$", verify_fast, re.MULTILINE) is not None, "verify-fast lost needs: changes")
 
+    for retired_job in ("wheel-size-gate", "windows-wal-checkpoint-diagnosis"):
+        checks.require(
+            job_block(ci, retired_job) is None,
+            f"retired standalone job {retired_job} must remain absent from ci.yml",
+        )
+
     for job_name, categories in SCOPED_DRIVERS.items():
         block = job_block(ci, job_name)
         if block is None:
             checks.require(False, f"ci.yml is missing scoped job {job_name}")
             continue
+        builder = BUILDER_DEPS.get(job_name)
         condition = normalized_condition(block)
-        expected = expected_scoped_condition(categories)
+        expected = expected_scoped_condition(categories, builder=builder)
         checks.require(condition == expected, f"{job_name} does not use its dependency-accurate condition")
-        checks.require(re.search(r"^    needs:\s*changes\s*$", block, re.MULTILINE) is not None, f"{job_name} lost needs: changes")
+        if job_name == "verify":
+            for dep in VERIFY_WORKER_NEEDS:
+                checks.require(
+                    re.search(rf"^      - {re.escape(dep)}\s*$", block, re.MULTILINE) is not None,
+                    f"verify aggregator lost dependency {dep}",
+                )
+        elif builder is not None:
+            checks.require(
+                re.search(rf"^    needs:\s*\[changes,\s*{re.escape(builder)}\]\s*$", block, re.MULTILINE)
+                is not None,
+                f"{job_name} lost needs: [changes, {builder}]",
+            )
+        else:
+            checks.require(re.search(r"^    needs:\s*changes\s*$", block, re.MULTILINE) is not None, f"{job_name} lost needs: changes")
         if condition is not None:
             conditions[job_name] = condition
+
+    # Verify fail-closed builder-gated fanout: if build-linux-test-artifacts or
+    # verify-rust-build fails, downstream consumers must NOT run.
+    rust_full_outputs = {category: "false" for category in CATEGORIES}
+    rust_full_outputs.update(rust="true", docs_only="false", ci_mode="normal")
+    failed_builder_routes = evaluate_routes(
+        conditions,
+        rust_full_outputs,
+        "success",
+        checks,
+        "failed-builders",
+        failed_builders={"build-linux-test-artifacts", "verify-rust-build"},
+    )
+    for consumer in BUILDER_DEPS:
+        checks.require(
+            consumer not in failed_builder_routes,
+            f"{consumer} ran despite failed upstream builder",
+        )
 
     checks.require(
         "inspector: ${{ steps.filter.outputs.inspector }}" in changes,
         "changes does not export the Inspector path classification",
     )
+    rust_harness_jobs = {
+        "verify",
+        "verify-rust-build",
+        "verify-rust-shard",
+        "verify-rust-doctests",
+        "verify-heavy-slices",
+        "rust-workspace-race-report",
+    }
+    verify_harness_jobs = {
+        "verify",
+        "verify-rust-build",
+        "verify-rust-shard",
+        "verify-rust-doctests",
+        "build-linux-test-artifacts",
+        "verify-python",
+        "verify-ts",
+        "verify-heavy-slices",
+    }
+    python_jobs = {
+        "verify",
+        "build-linux-test-artifacts",
+        "verify-python",
+        "security",
+        "default-embedder-tests",
+        "native-artifact-runtime-validation",
+        "windows-wal-attribution",
+    }
+    ts_jobs = {
+        "verify",
+        "build-linux-test-artifacts",
+        "verify-ts",
+        "security",
+        "default-embedder-tests",
+        "native-artifact-runtime-validation",
+    }
+    inspector_jobs = {
+        "verify",
+        "verify-rust-build",
+        "verify-rust-shard",
+        "verify-rust-doctests",
+        "inspector-browser-smoke",
+    }
     scenarios = (
-        ("inspector-source", ("src/inspector/src/worker.rs",), {"inspector": "true", "rust": "false"}, {"verify", "inspector-browser-smoke"}, True),
-        ("inspector-assets", ("src/inspector/assets/app.js",), {"inspector": "true", "rust": "false", "typescript": "false"}, {"verify", "inspector-browser-smoke"}, True),
-        ("inspector-package", ("src/inspector/tools/package.sh",), {"inspector": "true", "rust": "false"}, {"verify", "inspector-browser-smoke"}, True),
+        ("inspector-source", ("src/inspector/src/worker.rs",), {"inspector": "true", "rust": "false"}, inspector_jobs, True),
+        ("inspector-assets", ("src/inspector/assets/app.js",), {"inspector": "true", "rust": "false", "typescript": "false"}, inspector_jobs, True),
+        ("inspector-package", ("src/inspector/tools/package.sh",), {"inspector": "true", "rust": "false"}, inspector_jobs, True),
         ("inspector-markdown", ("src/inspector/README.md",), {"inspector": "true", "rust": "false"}, set(), False),
         ("inspector-source-lite", ("src/inspector/src/worker.rs",), {"inspector": "true", "rust": "false"}, set(), True),
         ("release-state", ("dev/plans/release-state-0.8.30.json",), {}, set(), False),
@@ -482,7 +614,7 @@ def main() -> int:
         (
             "owned-python-setup",
             ("scripts/setup-python-owned.sh",),
-            {"verify_harness": "true"}, {"verify"}, True,
+            {"verify_harness": "true"}, verify_harness_jobs, True,
         ),
         ("rust-markdown", ("src/rust/crates/fathomdb/README.md",), {"rust": "true"}, set(), False),
         ("python-markdown", ("src/python/README.md",), {"python": "true"}, set(), False),
@@ -501,14 +633,7 @@ def main() -> int:
                 "src/python/fathomdb/database.py",
             ),
             {"windows": "true", "python": "true"},
-            {
-                "verify",
-                "security",
-                "default-embedder-tests",
-                "wheel-size-gate",
-                "native-artifact-runtime-validation",
-                "windows-wal-attribution",
-            },
+            python_jobs,
             True,
         ),
         ("root-npm-tooling", ("package.json", "package-lock.json"), {"typescript": "false"}, set(), True),
@@ -523,29 +648,30 @@ def main() -> int:
             "python-source",
             ("src/python/fathomdb/database.py",),
             {"python": "true"},
-            {
-                "verify",
-                "security",
-                "default-embedder-tests",
-                "wheel-size-gate",
-                "native-artifact-runtime-validation",
-                "windows-wal-attribution",
-            },
+            python_jobs,
             True,
         ),
         (
             "typescript-source",
             ("src/ts/tests/embed-batch-cls.test.ts",),
             {"typescript": "true"},
-            {"verify", "security", "default-embedder-tests", "native-artifact-runtime-validation"},
+            ts_jobs,
             True,
         ),
-        ("verify-harness", ("scripts/agent-test.sh",), {"verify_harness": "true"}, {"verify"}, True),
+        ("verify-harness", ("scripts/agent-test.sh",), {"verify_harness": "true"}, verify_harness_jobs, True),
+        ("configure-sccache", ("scripts/configure-sccache.sh",), {"verify_harness": "true"}, verify_harness_jobs, True),
         (
             "rust-test-harness",
             ("scripts/test-rust-workspace.sh",),
             {"rust_test_harness": "true"},
-            {"verify", "rust-workspace-race-report"},
+            rust_harness_jobs,
+            True,
+        ),
+        (
+            "nextest-config",
+            (".config/nextest.toml",),
+            {"rust_test_harness": "true"},
+            rust_harness_jobs,
             True,
         ),
         (
@@ -592,8 +718,8 @@ def main() -> int:
         ),
         ("installed-type-helper", ("scripts/release/smoke/check-installed-types.mjs",), {"native_artifact_harness": "true"}, {"native-artifact-runtime-validation"}, True),
         ("installed-type-fixture", ("scripts/release/smoke/installed-graph-evidence.mts",), {"native_artifact_harness": "true"}, {"native-artifact-runtime-validation"}, True),
-        ("heavy-actionlint-installer", ("scripts/install-actionlint.sh",), {"verify_harness": "true"}, {"verify"}, True),
-        ("heavy-shellcheck-installer", ("scripts/install-shellcheck.sh",), {"verify_harness": "true"}, {"verify"}, True),
+        ("heavy-actionlint-installer", ("scripts/install-actionlint.sh",), {"verify_harness": "true"}, verify_harness_jobs, True),
+        ("heavy-shellcheck-installer", ("scripts/install-shellcheck.sh",), {"verify_harness": "true"}, verify_harness_jobs, True),
         (
             "ci-workflow-lite",
             (".github/workflows/ci.yml",),
@@ -723,10 +849,38 @@ def main() -> int:
     smoke = SMOKE_PATH.read_text()
     checks.require("cp310-abi3" in smoke, "native artifact smoke does not assert the shipped ABI3 wheel tag")
 
-    gitleaks = job_block(ci, "gitleaks") or ""
-    checks.require("gitleaks-current.sh" in gitleaks, "per-push Gitleaks lost current-tree scanning")
-    checks.require("gitleaks-history.sh" not in gitleaks, "per-push Gitleaks still scans full history")
-    checks.require("fetch-depth: 0" not in gitleaks, "per-push Gitleaks still fetches full history it no longer scans")
+    governance_tree = job_block(ci, "governance-tree") or ""
+    checks.require("gitleaks-current.sh" in governance_tree, "governance-tree lost current-tree Gitleaks scanning")
+    checks.require("gitleaks-history.sh" not in governance_tree, "governance-tree still scans full Gitleaks history")
+    checks.require("fetch-depth: 0" not in governance_tree, "governance-tree still fetches full history")
+    gitleaks_step = step_block(governance_tree, name="Scan current tracked tree (gitleaks)") or ""
+    checks.require("continue-on-error: true" in gitleaks_step, "gitleaks step in governance-tree lost step-level continue-on-error")
+
+    # CI-AC-05 runner wave concurrency caps: wave 1 after changes <= 16, peak concurrent <= 22.
+    instances = {
+        "verify-fast": 1,
+        "verify-rust-build": 1,
+        "verify-rust-shard": 4,
+        "verify-rust-doctests": 1,
+        "build-linux-test-artifacts": 1,
+        "verify-python": 1,
+        "verify-ts": 1,
+        "verify-heavy-slices": 1,
+        "inspector-browser-smoke": 1,
+        "rust-workspace-race-report": 1,
+        "security": 1,
+        "default-embedder-tests": 1,
+        "windows-wal-attribution": 1,
+        "native-artifact-runtime-validation": 5,
+    }
+    full_push_selected = evaluate_routes(conditions, rust_full_outputs, "success", checks, "concurrency-bound")
+    wave1_jobs = [j for j in full_push_selected if j not in BUILDER_DEPS and j != "verify"]
+    wave1_count = sum(instances[j] for j in wave1_jobs)
+    wave2_jobs = [j for j in full_push_selected if j in BUILDER_DEPS]
+    # Builders complete before wave-2 dependents start.
+    peak_overlap = wave1_count - sum(instances[b] for b in set(BUILDER_DEPS.values()) if b in wave1_jobs) + sum(instances[j] for j in wave2_jobs)
+    checks.require(wave1_count <= 16, f"CI-AC-05 initial post-changes wave ({wave1_count}) exceeds 16: {wave1_jobs}")
+    checks.require(peak_overlap <= 22, f"CI-AC-05 peak concurrent wave ({peak_overlap}) exceeds 22")
     checks.require(HISTORY_PATH.exists(), "dispatchable full-history Gitleaks workflow is missing")
     if HISTORY_PATH.exists():
         history = HISTORY_PATH.read_text()

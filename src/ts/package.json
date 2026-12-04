@@ -28,7 +28,8 @@
     "build": "npm run build:native && tsc -p tsconfig.build.json",
     "build:debug": "npm run build:native:debug && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "npm run build:native:debug && tsc -p tsconfig.json && node --test dist/tests/*.test.js"
+    "test": "npm run build:native:debug && tsc -p tsconfig.json && node --test dist/tests/*.test.js",
+    "test:prebuilt": "tsc -p tsconfig.json && node --test dist/tests/*.test.js"
   },
   "devDependencies": {
     "@napi-rs/cli": "^2.18.4",

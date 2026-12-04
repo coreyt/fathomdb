@@ -646,6 +646,40 @@ def check_workflow(ci_text: str, rec: Recorder) -> None:
         "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
         "artifact uploader is pinned",
     )
+    rec.assert_contains(
+        code,
+        "tests::local_canonical_path_does_not_strand_idle_wal_readers",
+        "job retains canonical Windows path control unconditionally",
+    )
+    rec.assert_contains(
+        code,
+        "tests::unpatched_sqlite_refuses_unsimplifiable_local_verbatim_paths",
+        "job retains verbatim Windows path control unconditionally",
+    )
+    rec.assert_contains(
+        code,
+        "cargo test --locked -p fathomdb-cli --test migrate_cli",
+        "job retains Windows migrate CLI smoke unconditionally",
+    )
+    rec.assert_contains(
+        code,
+        "slice60-windows-wal-diagnostic.log",
+        "job retains Slice 60 cross-process WAL diagnostic log",
+    )
+    for step_name in (
+        "Run cross-process WAL checkpoint diagnosis",
+        "Execute real Windows canonical and verbatim path controls",
+        "Run Windows fathomdb migrate 37-to-38 CLI smoke tests",
+    ):
+        step_match = re.search(
+            rf"^      - name: {re.escape(step_name)}\n(.*?)(?=^      - |\Z)",
+            code,
+            re.M | re.S,
+        )
+        if step_match and not re.search(r"^\s*if:", step_match.group(1), re.M):
+            rec.pass_(f"{step_name} runs unconditionally outside slice65-source gating")
+        else:
+            rec.fail(f"{step_name} must run unconditionally outside slice65-source gating")
     rec.assert_before_in_text(
         code,
         "--control serial",
@@ -2063,7 +2097,7 @@ def run_mutations(
     # 39. missing attribution job
     expect_mut(
         *run_workflow_mut(
-            sed_delete_range(ci_text, r"^  windows-wal-attribution:", r"^  wheel-size-gate:")
+            sed_delete_range(ci_text, r"^  windows-wal-attribution:", r"^  native-artifact-runtime-validation:")
         ),
         ("ci.yml has no windows-wal-attribution job",),
         "mutation proves attribution job assertion is load-bearing",

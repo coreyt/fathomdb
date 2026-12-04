@@ -262,14 +262,16 @@ fi
 # The publisher still chooses Node's bundled npm.
 NODE_PIN_FAILED=0
 setup_node_total=0
-# 0.8.32 Slice 30 adds `inspector-browser-smoke` as a sixth CI consumer of Node
-# (pinned to Node 26.13.1), alongside fifteen pinned setup-node steps in
-# release.yml for a cross-workflow total of twenty-one. The wrong-order control
-# below re-enters this same assertion, so these constants deliberately govern
-# both its primary and fixture paths.
-EXPECTED_CI_SETUP_NODE_COUNT=6
+# 0.8.34 Slice 56 splits `verify` into parallel `verify-*` jobs and consolidates
+# Node 26.13.1 usage to 8 CI steps (`verify-fast`, `build-linux-test-artifacts`,
+# `verify-python`, `verify-ts`, `inspector-browser-smoke`,
+# `default-embedder-tests`, `native-artifact-runtime-validation`, `markdownlint`),
+# alongside 15 pinned setup-node steps in release.yml for a cross-workflow total
+# of 23. The wrong-order control below re-enters this same assertion, so these
+# constants deliberately govern both its primary and fixture paths.
+EXPECTED_CI_SETUP_NODE_COUNT=8
 EXPECTED_RELEASE_SETUP_NODE_COUNT=15
-EXPECTED_SETUP_NODE_TOTAL=21
+EXPECTED_SETUP_NODE_TOTAL=23
 for workflow in "$CI_YML" "$RELEASE_YML"; do
   setup_node_count="$(grep -c 'uses: actions/setup-node@' "$workflow" || true)"
   case "$workflow" in

@@ -30,7 +30,7 @@ dependencies = []
 [project.optional-dependencies]
 cli = ["fathomdb-cli==0.8.34"]
 mcp = ["fathomdb-mcp==0.8.34"]
-test = ["pytest>=8", "hypothesis>=6", "maturin>=1.9,<2", "pyyaml>=6", "numpy>=1.24", "scipy>=1.11", "networkx>=3.0"]
+test = ["pytest>=8", "pytest-xdist>=3.8", "hypothesis>=6", "maturin>=1.9,<2", "pyyaml>=6", "numpy>=1.24", "scipy>=1.11", "networkx>=3.0"]
 # Clean-clone quality gate: Ruff 0.15.17 is the reviewed version that passes
 # `ruff check src/python`. Upgrades require an explicit reproducibility review,
 # a clean-clone run, and an intentional update to this pin and its contract test.
@@ -54,7 +54,7 @@ typecheck = ["pyright==1.1.410"]
 # and scripts/check-pinned-override-rot.py use under Python <3.11 (Ubuntu 22.04
 # and every Jetson ship 3.10). A dev environment on an older interpreter needs
 # it to run those gates at all; a >=3.11 environment never imports it.
-dev = ["pytest>=8", "hypothesis>=6", "ruff==0.15.17", "pyright==1.1.410", "maturin>=1.9,<2", "pyyaml>=6", "numpy>=1.24", "scipy>=1.11", "networkx>=3.0", "tomli>=2.0; python_version < '3.11'"]
+dev = ["pytest>=8", "pytest-xdist>=3.8", "hypothesis>=6", "ruff==0.15.17", "pyright==1.1.410", "maturin>=1.9,<2", "pyyaml>=6", "numpy>=1.24", "scipy>=1.11", "networkx>=3.0", "tomli>=2.0; python_version < '3.11'"]
 
 [tool.maturin]
 manifest-path = "../rust/crates/fathomdb-py/Cargo.toml"

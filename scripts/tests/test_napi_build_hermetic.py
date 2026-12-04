@@ -40,6 +40,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="fathomdb-napi-contract-") as directory:
         requested_tmp = Path(directory)
         environment = dict(os.environ)
+        environment.pop("FATHOMDB_NAPI_CLEAN", None)
         environment["FATHOMDB_NAPI_BUILD_TMPDIR"] = str(requested_tmp)
         completed = subprocess.run(
             ["node", str(WRAPPER), "--print-plan"],
@@ -49,10 +50,22 @@ def main() -> None:
             capture_output=True,
             text=True,
         )
+        clean_environment = dict(environment)
+        clean_environment["FATHOMDB_NAPI_CLEAN"] = "1"
+        clean_completed = subprocess.run(
+            ["node", str(WRAPPER), "--print-plan"],
+            cwd=TS_ROOT,
+            env=clean_environment,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
     plan = json.loads(completed.stdout)
     assert plan["temporary_directory"] == str(requested_tmp.resolve())
-    assert plan["clean"][:2] == ["cargo", "clean"]
-    assert "fathomdb-napi" in plan["clean"] and "--release" in plan["clean"]
+    assert plan["clean"] is None
+    clean_plan = json.loads(clean_completed.stdout)
+    assert clean_plan["clean"][:2] == ["cargo", "clean"]
+    assert "fathomdb-napi" in clean_plan["clean"] and "--release" in clean_plan["clean"]
     expected_napi_args = [
         "build",
         "--platform",
@@ -90,7 +103,8 @@ def main() -> None:
     assert set(plan["environment"]) == {"TMPDIR", "TMP", "TEMP"}
 
     if "--execute" in sys.argv[1:]:
-        subprocess.run(["npm", "run", "build:native:debug"], cwd=TS_ROOT, check=True)
+        if os.environ.get("FATHOMDB_NAPI_PREBUILT_DEBUG") != "1":
+            subprocess.run(["npm", "run", "build:native:debug"], cwd=TS_ROOT, check=True)
         debug_declarations = (TS_ROOT / "index.d.ts").read_text()
         for hook in ("forcePanicForTest", "forcePanicInAccessorForTest"):
             assert hook in debug_declarations

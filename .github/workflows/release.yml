@@ -808,6 +808,7 @@ jobs:
         working-directory: src/ts
         env:
           CARGO_BUILD_TARGET: ${{ matrix.target }}
+          FATHOMDB_NAPI_CLEAN: "1"
         run: npm run build:native
       - name: Provision napi manylinux image
         if: ${{ matrix.label == 'linux-arm64-gnu' }}
@@ -827,6 +828,7 @@ jobs:
             -e CARGO_BUILD_TARGET=${{ matrix.target }} \
             -e HOME=/tmp -e npm_config_cache=/tmp/npm-cache \
             -e CARGO_HOME=/tmp/fathomdb-cargo -e CARGO_TARGET_DIR=/tmp/fathomdb-cargo-target \
+            -e FATHOMDB_NAPI_CLEAN=1 \
             -e NAPI_RUST_VERSION -e NAPI_NODE_VERSION -e NAPI_RUSTUP_TOOLCHAIN \
             -e "RUSTUP_TOOLCHAIN=$NAPI_RUSTUP_TOOLCHAIN" \
             "$NAPI_MANYLINUX_IMAGE" \

@@ -1,6 +1,6 @@
 ---
 title: FathomDB 0.8.34 Slice 56 Plan — Tier A & Tier B CI Scaling, Deduplication & cargo-nextest Sharding
-status: DRAFT
+status: APPROVED
 target_release: 0.8.34
 slice: 56
 date: 2026-12-04
@@ -63,15 +63,19 @@ security checks, and cross-OS gates continue to run on every qualifying push/PR)
   - `verify-rust-build` (build-once `cargo nextest archive` with `sccache`);
   - `verify-rust-shard` (4 parallel Linux shards running `--partition hash:k/4`);
   - `verify-rust-doctests` (depends directly on `changes`, NOT `verify-rust-build`;
-    runs `cargo test --locked --workspace --doc`, the 2 cargo-spawning workspace tests
-    `compile_fail_provenance` and `slice55_explanation_hook_surface`, and
+    runs `cargo test --locked --workspace --doc`, the 3 cargo-spawning workspace tests
+    `compile_fail_provenance`, `slice55_explanation_hook_surface`, and
+    `ac32_fuzz_01_shipping_crates_have_zero_fuzz_dependencies`, and
     `test-check-low-core-concurrency`);
-  - `build-linux-test-artifacts` (builds candidate `--release` PyO3 `test-hooks` wheel
-    and debug `fathomdb-napi` addon + `index.d.ts` once under `$RUNNER_TEMP`);
+  - `build-linux-test-artifacts` (builds candidate `--release` PyO3 `test-hooks` wheel,
+    debug `fathomdb` CLI and `fathomdb-inspector` binaries, and debug `fathomdb-napi`
+    addon + `index.d.ts` once under `$RUNNER_TEMP`);
   - `verify-python` (consumes prebuilt `test-hooks` wheel via explicit
-    `FATHOMDB_TESTS_PREBUILT_WHEEL`, runs `pytest -n auto` via `pytest-xdist` with
-    controller-only binding/receipt setup in `pytest_configure`, and verifies
-    `test-python-native-receipt` on a clean worktree);
+    `FATHOMDB_TESTS_PREBUILT_WHEEL` and verified `fathomdb`/`fathomdb-inspector`
+    binaries staged under `$RUNNER_TEMP/fathomdb-test-bin` + `$GITHUB_PATH`, installs
+    root `npm ci` for `test_md_generator_hygiene.py`, runs `pytest -n auto` via
+    `pytest-xdist` with controller-only binding/receipt setup in `pytest_configure`,
+    and verifies `test-python-native-receipt` on a clean worktree);
   - `verify-ts` (consumes prebuilt debug `.node` + `index.d.ts`, runs `test:prebuilt`
     and `test-napi-build-hermetic-executable` without redundant debug rebuilds and with
     `cargo clean -p fathomdb-napi --release` gated on `FATHOMDB_NAPI_CLEAN=1`, explicitly
@@ -153,25 +157,28 @@ security checks, and cross-OS gates continue to run on every qualifying push/PR)
     (never running `--doc` inside `--archive` or `--run-archive`).
   - In CI `verify-rust-shard` (`1/4..4/4`): run
     `scripts/test-rust-workspace.sh --run-archive ... --partition hash:${{ matrix.shard }}/4`
-    filtering out the 2 cargo-spawning tests (`compile_fail_provenance`,
-    `slice55_explanation_hook_surface`), which run alongside `cargo test --locked --workspace --doc`
-    and `test_check_low_core_concurrency.sh` inside `verify-rust-doctests`.
+    filtering out the 3 cargo-spawning tests (`compile_fail_provenance`,
+    `slice55_explanation_hook_surface`,
+    `ac32_fuzz_01_shipping_crates_have_zero_fuzz_dependencies`), which run alongside
+    `cargo test --locked --workspace --doc` and `test_check_low_core_concurrency.sh`
+    inside `verify-rust-doctests`.
   - Preserve exact bijection over the `232` workspace-unified targets verified by
     `scripts/check-test-target-coverage.py` (with the `35` feature-complete-only
     targets remaining owned by `scripts/test-feature-complete.sh` / `test-heavy-*-slice-suites`)
     and zero silent skips outside `scripts/test-skip-allowlist.toml`.
 - **`CI-REQ-07` (`sccache` for Rust + C/C++ compilation reuse):**
-  Wire pinned `mozilla-actions/sccache-action` with `RUSTC_WRAPPER=sccache`,
-  `CARGO_INCREMENTAL=0`, and `SCCACHE_GHA_ENABLED=true` across all multi-feature
-  Rust+C (`rusqlite` + `sqlite-vec`) jobs in `ci.yml`: `verify-fast`,
-  `verify-rust-build`, `verify-rust-doctests`, `build-linux-test-artifacts`,
-  `verify-ts`, `verify-heavy-slices`, and `default-embedder-tests`. Fail open
-  gracefully on fork PRs where the Actions cache is read-only, and log
+  Wire pinned `mozilla-actions/sccache-action` (`version: "v0.20.1"`) with
+  `RUSTC_WRAPPER=sccache`, `CARGO_INCREMENTAL=0`, and `SCCACHE_GHA_ENABLED=true`
+  across all multi-feature Rust+C (`rusqlite` + `sqlite-vec`) jobs in `ci.yml`:
+  `verify-fast`, `verify-rust-build`, `verify-rust-doctests`,
+  `build-linux-test-artifacts`, `verify-ts`, `verify-heavy-slices`, `security`, and
+  `default-embedder-tests` (with prebuilt `nextest` and cached `lychee` on `security`).
+  Fail open gracefully on fork PRs where the Actions cache is read-only, and log
   `sccache --show-stats` (`if: always()`).
 - **`CI-REQ-08` (Build-once Linux test artifacts preserving `default-embedder-tests` shipped parity):**
   In `build-linux-test-artifacts`, build under `$RUNNER_TEMP/fathomdb-test-artifacts/`:
   1. the candidate `--release` PyO3 wheel (`--features test-hooks,default-embedder,default-reranker`)
-     for `verify-python`, and
+     plus `fathomdb` CLI and `fathomdb-inspector` binaries for `verify-python`, and
   2. the debug `fathomdb-napi` addon (`fathomdb.linux-x64-gnu.node` + `index.d.ts`)
      for `verify-ts` and `default-embedder-tests`,
   with a SHA-256 + candidate-SHA manifest verified fail-closed by consumers.
@@ -214,7 +221,7 @@ security checks, and cross-OS gates continue to run on every qualifying push/PR)
     durability/lock failures; `dev/design/release.md` records the phased `TC-74`
     transition (keeping `rust-workspace-race-report` and local `--serial` until `>= 5`
     green sharded CI runs on `main`).
-  - Local `cargo nextest archive` + 4-shard `--partition hash:1/4..4/4` (with the 2
+  - Local `cargo nextest archive` + 4-shard `--partition hash:1/4..4/4` (with the 3
     cargo-spawning tests filtered to `verify-rust-doctests`) executes with `0` failures
     and exact union of tests.
 - **`CI-AC-04` (Python `pytest-xdist` receipt & TS N-API hermetic parity):**

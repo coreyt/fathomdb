@@ -26,24 +26,31 @@ use_checkout_venv_python_path "$PWD"
 # ---------------------------------------------------------------------------
 usage() {
   cat >&2 <<'USAGE'
-Usage: agent-test.sh [--tier=fast|heavy|all] [--exclude-suite=LABEL ...]
+Usage: agent-test.sh [--tier=fast|heavy|all] [--group=rust|python|ts|heavy-slices] [--exclude-suite=LABEL ...]
 
-  --tier=fast|heavy|all  Run the requested mechanically-total suite tier.
-                         Defaults to all, which runs every registered suite.
+  --tier=fast|heavy|all              Run the requested mechanically-total suite tier.
+                                     Defaults to all, which runs every registered suite.
 
-  --exclude-suite=LABEL   Exclude the suite registered under LABEL from this
-                          run. Repeatable. A demonstration/debugging flag
-                          only, NEVER read from an environment variable and
-                          NEVER a default — every ordinary run executes
-                          every registered suite.
+  --group=rust|python|ts|heavy-slices
+                                     Run only the named partition of --tier=heavy
+                                     (requires --tier=heavy; cannot combine with --exclude-suite).
+
+  --exclude-suite=LABEL              Exclude the suite registered under LABEL from this
+                                     run. Repeatable. A demonstration/debugging flag
+                                     only, NEVER read from an environment variable and
+                                     NEVER a default — every ordinary run executes
+                                     every registered suite.
 
 No positional arguments are accepted.
 USAGE
 }
 
 agent_test_tier="all"
+agent_test_heavy_group="all"
+_AGENT_NEXT_SUITE_GROUP=""
 _exclude_args=()
 _seen_tier=0
+_seen_group=0
 for _arg in "$@"; do
   case "$_arg" in
     --tier=*)
@@ -54,6 +61,22 @@ for _arg in "$@"; do
       fi
       agent_test_tier="$_val"
       _seen_tier=1
+      ;;
+    --group=*)
+      _val="${_arg#--group=}"
+      if [ "$_seen_group" -ne 0 ]; then
+        usage
+        exit 2
+      fi
+      case "$_val" in
+        rust|python|ts|heavy-slices) ;;
+        *)
+          usage
+          exit 2
+          ;;
+      esac
+      agent_test_heavy_group="$_val"
+      _seen_group=1
       ;;
     --exclude-suite=*)
       _val="${_arg#--exclude-suite=}"
@@ -69,7 +92,12 @@ for _arg in "$@"; do
       ;;
   esac
 done
-unset _arg _val _seen_tier
+unset _arg _val _seen_tier _seen_group
+
+if [ "$agent_test_heavy_group" != "all" ] && [ "$agent_test_tier" != "heavy" ]; then
+  printf 'agent-test.sh: --group=%s requires --tier=heavy\n' "$agent_test_heavy_group" >&2
+  exit 2
+fi
 
 for _label in "${_exclude_args[@]:-}"; do
   [ -z "$_label" ] && continue
@@ -86,33 +114,63 @@ if [ "${#_exclude_args[@]}" -gt 0 ]; then
   printf 'EXCLUDED suites were NOT run -- this exit code is NOT a full-tree result.\n'
 fi
 
-run_tier_suite() {
-  local registration_tier="$1" label="$2"
-  shift 2
-  case "$registration_tier" in
-    fast|heavy) ;;
+_consume_registration_group() {
+  local _cg_tier="$1" _cg_label="$2" _cg_out_var="$3"
+  local _cg_group="${_AGENT_NEXT_SUITE_GROUP:-}"
+  _AGENT_NEXT_SUITE_GROUP=""
+  case "$_cg_tier" in
+    fast)
+      if [ -n "$_cg_group" ]; then
+        printf 'agent-test.sh: fast tier suite %s must not carry heavy group %s\n' "$_cg_label" "$_cg_group" >&2
+        exit 2
+      fi
+      ;;
+    heavy)
+      case "$_cg_group" in
+        rust|python|ts|heavy-slices) ;;
+        *)
+          printf 'agent-test.sh: heavy tier suite %s requires valid heavy group (got %s)\n' "$_cg_label" "$_cg_group" >&2
+          exit 2
+          ;;
+      esac
+      ;;
     *)
-      printf 'agent-test.sh: invalid tier registration %s for %s\n' "$registration_tier" "$label" >&2
+      printf 'agent-test.sh: invalid tier registration %s for %s\n' "$_cg_tier" "$_cg_label" >&2
       exit 2
       ;;
   esac
-  if [ "$agent_test_tier" = "all" ] || [ "$agent_test_tier" = "$registration_tier" ]; then
+  printf -v "$_cg_out_var" '%s' "$_cg_group"
+}
+
+_should_run_registration() {
+  local registration_tier="$1" registration_group="$2"
+  if [ "$agent_test_tier" = "all" ]; then
+    return 0
+  fi
+  if [ "$agent_test_tier" != "$registration_tier" ]; then
+    return 1
+  fi
+  if [ "$registration_tier" = "heavy" ] && [ "$agent_test_heavy_group" != "all" ] && [ "$agent_test_heavy_group" != "$registration_group" ]; then
+    return 1
+  fi
+  return 0
+}
+
+run_tier_suite() {
+  local registration_tier="$1" label="$2" registration_group=""
+  shift 2
+  _consume_registration_group "$registration_tier" "$label" registration_group
+  if _should_run_registration "$registration_tier" "$registration_group"; then
     _AGENT_NEXT_SUITE_TIER="$registration_tier"
     run_suite "$label" "$@"
   fi
 }
 
 run_tier_maybe_suite() {
-  local registration_tier="$1" label="$2" skip_reason="$3"
+  local registration_tier="$1" label="$2" skip_reason="$3" registration_group=""
   shift 3
-  case "$registration_tier" in
-    fast|heavy) ;;
-    *)
-      printf 'agent-test.sh: invalid tier registration %s for %s\n' "$registration_tier" "$label" >&2
-      exit 2
-      ;;
-  esac
-  if [ "$agent_test_tier" = "all" ] || [ "$agent_test_tier" = "$registration_tier" ]; then
+  _consume_registration_group "$registration_tier" "$label" registration_group
+  if _should_run_registration "$registration_tier" "$registration_group"; then
     if [ -n "$skip_reason" ]; then
       _AGENT_NEXT_SUITE_TIER="$registration_tier"
       skip_suite "$label" "$skip_reason"
@@ -403,11 +461,14 @@ fi
 # ===========================================================================
 
 # Rust workspace serial gate (canonical runner; TC-20 invariant holds).
+_AGENT_NEXT_SUITE_GROUP="rust"
 run_tier_suite heavy test-rust bash scripts/test-rust-workspace.sh --serial
+_AGENT_NEXT_SUITE_GROUP="rust"
 run_tier_suite heavy test-check-low-core-concurrency bash scripts/tests/test_check_low_core_concurrency.sh
 
 # Heavy release-profile engine/SDK measurement & observation suites (parallel
 # --no-run precompile followed by serial --jobs 1 -- --test-threads=1 execution).
+_AGENT_NEXT_SUITE_GROUP="heavy-slices"
 run_tier_suite heavy test-heavy-engine-slice-suites bash -c '
   set -euo pipefail
   cargo test --locked --release --no-run -p fathomdb-engine --no-default-features --features cuda-pool-observer --lib
@@ -421,6 +482,7 @@ run_tier_suite heavy test-heavy-engine-slice-suites bash -c '
   cargo test --locked --release --jobs 1 -p fathomdb-engine --no-default-features --features slice30-observer,test-hooks --test slice30_d_observer --test slice30_d_state --test slice30_d_commit --test slice30_d_overlap --test slice30_d_seed --example slice30_d_measure -- --test-threads=1
 '
 
+_AGENT_NEXT_SUITE_GROUP="heavy-slices"
 run_tier_suite heavy test-heavy-sdk-slice-suites bash -c '
   set -euo pipefail
   cargo test --locked --release --no-run -p fathomdb-sdk --example slice30_measure
@@ -434,6 +496,7 @@ slice30_g_host_os="$(uname -s)"
 if [ "$slice30_g_host_os" != "Linux" ]; then
   slice30_g_platform_reason="Slice30 G diagnostic tooling is Linux-only"
 fi
+_AGENT_NEXT_SUITE_GROUP="heavy-slices"
 run_tier_maybe_suite heavy test-slice30-g-cli "$slice30_g_platform_reason" \
   bash scripts/test-slice30-g-cli.sh
 
@@ -444,16 +507,26 @@ python_receipt_skip_reason="candidate receipt requires a checkout-owned .venv"
 python_receipt_path="$PWD/.cache/0.8.27-python-test-hooks-receipt.json"
 python_receipt_nonce="agent-test-$BASHPID"
 if [ -n "$python_bin" ] && "$python_bin" -c 'import pytest' >/dev/null 2>&1 && [ -d src/python/tests ]; then
+  python_pytest_args=(-m pytest -q)
+  if "$python_bin" -c 'import xdist' >/dev/null 2>&1; then
+    python_pytest_args+=(-n auto)
+  fi
   if [ "$python_bin" = ".venv/bin/python" ]; then
-    python_suite_command=(env PYTHONPATH="$PWD/src/python" FATHOMDB_SKIP_NETWORK_TESTS=1 FATHOMDB_TESTS_ALLOW_REBUILD=1 FATHOMDB_TESTS_RECEIPT="$python_receipt_path" FATHOMDB_TESTS_RECEIPT_NONCE="$python_receipt_nonce" "$python_bin" -m pytest -q src/python/tests)
+    if [ -n "${FATHOMDB_TESTS_PREBUILT_WHEEL:-}" ]; then
+      python_suite_command=(env PYTHONPATH="$PWD/src/python" FATHOMDB_SKIP_NETWORK_TESTS=1 FATHOMDB_TESTS_PREBUILT_WHEEL="$FATHOMDB_TESTS_PREBUILT_WHEEL" FATHOMDB_TESTS_RECEIPT="$python_receipt_path" FATHOMDB_TESTS_RECEIPT_NONCE="$python_receipt_nonce" "$python_bin" "${python_pytest_args[@]}" src/python/tests)
+    else
+      python_suite_command=(env PYTHONPATH="$PWD/src/python" FATHOMDB_SKIP_NETWORK_TESTS=1 FATHOMDB_TESTS_ALLOW_REBUILD=1 FATHOMDB_TESTS_RECEIPT="$python_receipt_path" FATHOMDB_TESTS_RECEIPT_NONCE="$python_receipt_nonce" "$python_bin" "${python_pytest_args[@]}" src/python/tests)
+    fi
     python_receipt_skip_reason=""
   else
-    python_suite_command=(env FATHOMDB_SKIP_NETWORK_TESTS=1 "$python_bin" -m pytest -q src/python/tests)
+    python_suite_command=(env FATHOMDB_SKIP_NETWORK_TESTS=1 "$python_bin" "${python_pytest_args[@]}" src/python/tests)
   fi
 else
   python_suite_skip_reason="pytest not installed or no tests dir"
 fi
+_AGENT_NEXT_SUITE_GROUP="python"
 run_tier_maybe_suite heavy test-python "$python_suite_skip_reason" "${python_suite_command[@]}"
+_AGENT_NEXT_SUITE_GROUP="python"
 run_tier_maybe_suite heavy test-python-native-receipt "$python_receipt_skip_reason" python3 scripts/tests/verify_python_test_hook_receipt.py "$python_receipt_path" "$python_receipt_nonce"
 
 # PROGRAM Track Runner exercises the current LOCOMO/Mem0 harnesses directly.
@@ -492,14 +565,21 @@ ts_suite_command=()
 napi_execute_skip_reason="src/ts/node_modules not installed"
 napi_execute_command=()
 if [ -d src/ts/node_modules ]; then
-  ts_suite_command=(env FATHOMDB_SKIP_NETWORK_TESTS=1 bash -c 'cd src/ts && npm test --silent')
+  if [ "${FATHOMDB_NAPI_PREBUILT_DEBUG:-0}" = "1" ]; then
+    ts_suite_command=(env FATHOMDB_SKIP_NETWORK_TESTS=1 bash -c 'cd src/ts && npm run test:prebuilt --silent')
+  else
+    ts_suite_command=(env FATHOMDB_SKIP_NETWORK_TESTS=1 bash -c 'cd src/ts && npm test --silent')
+  fi
   napi_execute_skip_reason=""
   napi_execute_command=(python3 scripts/tests/test_napi_build_hermetic.py --execute)
 else
   ts_suite_skip_reason="src/ts/node_modules not installed"
 fi
+_AGENT_NEXT_SUITE_GROUP="ts"
 run_tier_maybe_suite heavy test-ts "$ts_suite_skip_reason" "${ts_suite_command[@]}"
+_AGENT_NEXT_SUITE_GROUP="ts"
 run_tier_maybe_suite heavy test-napi-build-hermetic-executable "$napi_execute_skip_reason" "${napi_execute_command[@]}"
+_AGENT_NEXT_SUITE_GROUP="heavy-slices"
 run_tier_suite heavy test-tegra-node-early-cuinit bash scripts/tests/test_tegra_node_early_cuinit.sh
 
 # Collect-all summary — the deliverable. MUST be the last executable line.

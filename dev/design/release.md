@@ -348,21 +348,40 @@ is the sole owner of the workspace Rust test invocation across local
 `agent-verify.sh` and Linux CI:
 
 - **Explicit modes (no silent default; missing/unknown exits `2`):**
-  - `--serial` (release-gating, registered as `test-rust` in
-    `scripts/agent-test.sh`): runs
+  - `--serial` (local release-gating mode in `scripts/agent-test.sh` until
+    CI qualification completes): runs
+    `cargo test --workspace --quiet --no-run` followed by
     `cargo test --workspace --quiet --no-fail-fast --jobs 1 -- --test-threads=1`
     so neither Cargo nor the Rust test harness schedules tests concurrently.
+  - `--nextest` (local parallel OS-process-isolated qualification mode): runs
+    `cargo nextest run --no-pager --locked --workspace` (honoring
+    `.config/nextest.toml`, including `[test-groups] serial-contended` with
+    `max-threads = 1` for OS lock/timing/process-contended tests) followed by
+    `cargo test --locked --workspace --doc`.
+  - `--archive <path>` (CI build-once producer in `verify-rust-build`): runs
+    `cargo nextest archive --no-pager --locked --workspace --archive-file <path>`
+    without running `--doc`.
+  - `--run-archive <path> --partition <spec> [--workspace-remap <dir>]` (CI
+    shard runner in `verify-rust-shard` `1/4..4/4`): runs
+    `cargo nextest run --no-pager --profile ci --archive-file <path> --workspace-remap <dir> --partition <spec> -E 'not (binary(compile_fail_provenance) | test(slice55_explanation_hook_surface) | test(ac32_fuzz_01_shipping_crates_have_zero_fuzz_dependencies))'`
+    without running `--doc` (`--doc` and the three cargo-spawning tests run in
+    parallel job `verify-rust-doctests`).
   - `--parallel-report` (diagnostic only, executed by CI job
     `rust-workspace-race-report`): runs without serialization flags, captures
     combined stdout/stderr into `$RUNNER_TEMP`, records the immediate `rc=$?` to
     `$GITHUB_STEP_SUMMARY` (emitting an Actions warning on non-zero before
     exiting `0`), and uploads the full log under `if: always()` with pinned
     `actions/upload-artifact`.
-- **Recurrence guards & removal criteria:** Verified by
+- **Phased transition & removal criteria:** Verified by
   `scripts/tests/test_rust_workspace_gate.sh`, `test_agent_test_collect_all.sh`,
-  and `scripts/tests/test_ci_rust_workspace_gate.sh`. This is an evidence
-  control rather than a concurrency fix; removal requires classifying/fixing the
-  known workspace races (`TC-29`, `TC-72`, concurrent-drop), demonstrating >= 10
-  consecutive fresh-clone Linux passes and >= 5 consecutive Linux CI passes on
-  the parallel command, and an explicit follow-up decision retiring the
-  non-gating reporter job alongside the serial flags.
+  and `scripts/tests/test_ci_rust_workspace_gate.sh`. In phase 1 (0.8.34
+  Slice 56), Linux CI gating transitions from serial `verify` to build-once
+  `cargo-nextest` archive sharding (`verify-rust-build` + 4 `verify-rust-shard`
+  runners + `verify-rust-doctests`) after demonstrating >= 10 consecutive local
+  `cargo nextest run` passes with `0` flakes (`CI-AC-03`), while retaining
+  local `--serial` in `scripts/agent-test.sh` and diagnostic
+  `rust-workspace-race-report` on CI until >= 5 consecutive green sharded CI
+  runs accumulate on `main`. Final retirement removes `--serial` as default
+  and retires `rust-workspace-race-report` via an explicit follow-up decision
+  once that 5-run `main` bar is met and remaining workspace races (`TC-29`,
+  `TC-72`, concurrent-drop) are closed or verified isolated under `serial-contended`.

@@ -24,12 +24,26 @@ require() {
   fi
 }
 
+job_code="$(grep -vE '^[[:space:]]*(#|- name:)' <<<"$job_body" || true)"
+
 require 'cargo test -p fathomdb-engine --features default-embedder' \
   'Rust real-engine default-embedder test runs after cache warming'
-require 'src/ts && npm run build:native:debug' \
-  'TypeScript real-engine native binding is rebuilt from this checkout'
-require 'python -m pip install -e' \
-  'Python binding is installed from this checkout'
+require 'fathomdb.linux-test-artifacts/v1' \
+  'TypeScript real-engine suite verifies prebuilt debug N-API artifact manifest'
+require 'shutil.copy2(node_file, pathlib.Path("src/ts") / node_file.name)' \
+  'TypeScript real-engine suite stages verified debug N-API addon'
+require "uv pip install --python .venv/bin/python -e 'src/python[dev]'" \
+  'Python binding is installed from this checkout in shipped parity mode'
+if [[ "$job_code" == *"npm run build:native:debug"* ]]; then
+  printf 'FAIL default-embedder-tests must reuse prebuilt debug N-API instead of rebuilding\n' >&2
+  exit 1
+fi
+printf 'PASS default-embedder-tests avoids redundant debug N-API rebuild\n'
+if [[ "$job_code" == *"test-hooks"* ]]; then
+  printf 'FAIL default-embedder-tests must keep shipped Python parity without test-hooks\n' >&2
+  exit 1
+fi
+printf 'PASS default-embedder-tests preserves shipped Python parity (no test-hooks)\n'
 require 'src/python/tests/test_use_default_embedder.py' \
   'Python default-embedder open contract runs against the warmed cache'
 require 'src/python/tests/test_embed.py' \

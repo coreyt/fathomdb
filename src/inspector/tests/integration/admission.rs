@@ -168,6 +168,7 @@ fn logical_import_v2_stores_pass_inspector_admission_for_reembed_and_reuse_vecto
         }
     }
 
+    fathomdb_engine::configure_runtime(fathomdb_engine::RuntimeSqliteMode::Diagnostics).unwrap();
     let dir = tempfile::tempdir().unwrap();
 
     // Helper: seed N nodes with DeterministicBge, export with vectors, import, and verify preflight.

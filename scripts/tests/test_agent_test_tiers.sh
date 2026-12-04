@@ -24,10 +24,36 @@ trap cleanup EXIT
 
 if [ ! -x "$CHECKER" ]; then
   fail "the totality checker is executable at scripts/check-agent-test-tier-totality.sh"
-elif "$CHECKER" --script "$AGENT_TEST" --repo-root "$REPO_ROOT"; then
-  pass "the real agent-test registrations form an exact fast/heavy partition and reach all scripts/tests/test_*"
+elif "$CHECKER" --script "$AGENT_TEST" --repo-root "$REPO_ROOT" --check-heavy-groups; then
+  pass "the real agent-test registrations form an exact fast/heavy/group partition and reach all scripts/tests/test_*"
 else
-  fail "the real agent-test registrations must form an exact fast/heavy partition and reach all scripts/tests/test_*"
+  fail "the real agent-test registrations must form an exact fast/heavy/group partition and reach all scripts/tests/test_*"
+fi
+
+INVALID_GROUP="$TMPROOT/agent-test-invalid-group.sh"
+cp "$AGENT_TEST" "$INVALID_GROUP"
+sed -i '0,/^[[:space:]]*_AGENT_NEXT_SUITE_GROUP="rust"$/s//_AGENT_NEXT_SUITE_GROUP="bogus"/' "$INVALID_GROUP"
+set +e
+INVALID_GROUP_OUT="$("$CHECKER" --script "$INVALID_GROUP" --check-heavy-groups 2>&1)"
+INVALID_GROUP_RC=$?
+set -e
+if [ "$INVALID_GROUP_RC" -ne 0 ] && grep -qF 'invalid or missing heavy group' <<<"$INVALID_GROUP_OUT"; then
+  pass "mutation: an invalid or missing heavy group hard-fails --check-heavy-groups"
+else
+  fail "mutation: invalid heavy group must hard-fail: rc=$INVALID_GROUP_RC out=$INVALID_GROUP_OUT"
+fi
+
+FAST_GROUP="$TMPROOT/agent-test-fast-group.sh"
+cp "$AGENT_TEST" "$FAST_GROUP"
+sed -i '0,/^[[:space:]]*run_tier_suite fast /s//_AGENT_NEXT_SUITE_GROUP="rust"\nrun_tier_suite fast /' "$FAST_GROUP"
+set +e
+FAST_GROUP_OUT="$("$CHECKER" --script "$FAST_GROUP" --check-heavy-groups 2>&1)"
+FAST_GROUP_RC=$?
+set -e
+if [ "$FAST_GROUP_RC" -ne 0 ] && grep -qF 'unexpectedly carries heavy group' <<<"$FAST_GROUP_OUT"; then
+  pass "mutation: a fast suite carrying a heavy group hard-fails --check-heavy-groups"
+else
+  fail "mutation: fast suite carrying heavy group must hard-fail: rc=$FAST_GROUP_RC out=$FAST_GROUP_OUT"
 fi
 
 # Mutation: unwired scripts/tests/test_*.{sh,py} files must hard-fail even when
@@ -159,26 +185,92 @@ else
   fail "a tier gate must refuse an exclusion: rc=$ARGV_RC out=$ARGV_OUT"
 fi
 
-if grep -qF 'agent_test_tier="all"' "$AGENT_TEST" \
-  && grep -qF -- '--tier=fast|heavy|all' "$AGENT_TEST"; then
-  pass "agent-test defaults to all and documents the stable tier interface"
+run_argv --tier=heavy --group=invalid
+if [ "$ARGV_RC" -eq 2 ] && grep -qF 'Usage:' <<<"$ARGV_OUT"; then
+  pass "an invalid --group exits 2 before any suite runs"
 else
-  fail "agent-test must default to --tier=all and document fast|heavy|all"
+  fail "an invalid --group must exit 2 before any suite runs: rc=$ARGV_RC out=$ARGV_OUT"
 fi
 
+run_argv --group=rust
+if [ "$ARGV_RC" -eq 2 ] && grep -qF 'requires --tier=heavy' <<<"$ARGV_OUT"; then
+  pass "--group without --tier=heavy exits 2 before any suite runs"
+else
+  fail "--group without --tier=heavy must exit 2: rc=$ARGV_RC out=$ARGV_OUT"
+fi
+
+run_argv --tier=fast --group=rust
+if [ "$ARGV_RC" -eq 2 ] && grep -qF 'requires --tier=heavy' <<<"$ARGV_OUT"; then
+  pass "--group with --tier=fast exits 2 before any suite runs"
+else
+  fail "--group with --tier=fast must exit 2: rc=$ARGV_RC out=$ARGV_OUT"
+fi
+
+if grep -qF 'agent_test_tier="all"' "$AGENT_TEST" \
+  && grep -qF -- '--tier=fast|heavy|all' "$AGENT_TEST" \
+  && grep -qF -- '--group=rust|python|ts|heavy-slices' "$AGENT_TEST"; then
+  pass "agent-test defaults to all and documents the stable tier and group interface"
+else
+  fail "agent-test must default to --tier=all and document fast|heavy|all and --group"
+fi
+
+job_block() {
+  awk -v job="$1" '
+    $0 == "  " job ":" { active = 1; next }
+    active && /^  [[:alnum:]_-]+:$/ { exit }
+    active { print }
+  ' "$CI"
+}
+
 verify_fast_block=""
-verify_heavy_block=""
+verify_rust_build_block=""
+verify_rust_shard_block=""
+verify_rust_doctests_block=""
+verify_python_block=""
+verify_ts_block=""
+verify_heavy_slices_block=""
+verify_block=""
 if [ -f "$CI" ]; then
-  verify_fast_block="$(awk '/^  verify-fast:$/ { active = 1; next } active && /^  [[:alnum:]_-]+:$/ { exit } active { print }' "$CI")"
-  verify_heavy_block="$(awk '/^  verify:$/ { active = 1; next } active && /^  [[:alnum:]_-]+:$/ { exit } active { print }' "$CI")"
+  verify_fast_block="$(job_block verify-fast)"
+  verify_rust_build_block="$(job_block verify-rust-build)"
+  verify_rust_shard_block="$(job_block verify-rust-shard)"
+  verify_rust_doctests_block="$(job_block verify-rust-doctests)"
+  verify_python_block="$(job_block verify-python)"
+  verify_ts_block="$(job_block verify-ts)"
+  verify_heavy_slices_block="$(job_block verify-heavy-slices)"
+  verify_block="$(job_block verify)"
 fi
 if [ -f "$CI" ] \
   && grep -qF 'bash scripts/agent-verify.sh --tier=fast' <<<"$verify_fast_block" \
-  && grep -qF 'bash scripts/agent-verify.sh --tier=heavy' <<<"$verify_heavy_block"; then
-  pass "CI requires explicit fast and heavy verifier tiers"
+  && grep -qF 'scripts/test-rust-workspace.sh --archive' <<<"$verify_rust_build_block" \
+  && grep -qF -- '--run-archive' <<<"$verify_rust_shard_block" \
+  && grep -qF 'cargo test --locked --workspace --doc' <<<"$verify_rust_doctests_block" \
+  && grep -qF 'bash scripts/agent-test.sh --tier=heavy --group=python' <<<"$verify_python_block" \
+  && grep -qF 'bash scripts/agent-test.sh --tier=heavy --group=ts' <<<"$verify_ts_block" \
+  && grep -qF 'bash scripts/agent-test.sh --tier=heavy --group=heavy-slices' <<<"$verify_heavy_slices_block" \
+  && grep -qF -- '- verify-heavy-slices' <<<"$verify_block"; then
+  pass "CI runs explicit --tier=fast and split heavy group/nextest jobs gated by verify"
 else
-  fail "CI must run explicit --tier=fast and --tier=heavy verifier gates"
+  fail "CI must run explicit --tier=fast and split heavy group/nextest jobs gated by verify"
 fi
+
+PLAN_INSPECT_SCRIPT="$TMPROOT/agent-test-plan.sh"
+ln -s "$REPO_ROOT/scripts/lib" "$TMPROOT/lib"
+cp "$AGENT_TEST" "$PLAN_INSPECT_SCRIPT"
+sed -i 's/^suite_summary_and_exit$/printf "%s\\n" "${_PLANNED_LABELS[@]:-}"/' "$PLAN_INSPECT_SCRIPT"
+expect_group_labels() {
+  local group="$1" expected="$2" actual
+  actual="$(cd "$REPO_ROOT" && bash "$PLAN_INSPECT_SCRIPT" --tier=heavy --group="$group" | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+  if [ "$actual" = "$expected" ]; then
+    pass "--tier=heavy --group=$group dispatches exact registered suites ($actual)"
+  else
+    fail "--tier=heavy --group=$group expected [$expected] got [$actual]"
+  fi
+}
+expect_group_labels rust "test-rust test-check-low-core-concurrency"
+expect_group_labels python "test-python test-python-native-receipt"
+expect_group_labels ts "test-ts test-napi-build-hermetic-executable"
+expect_group_labels heavy-slices "test-heavy-engine-slice-suites test-heavy-sdk-slice-suites test-slice30-g-cli test-tegra-node-early-cuinit"
 
 if [ "$FAILED" -gt 0 ]; then
   printf '\n%d test(s) failed\n' "$FAILED" >&2

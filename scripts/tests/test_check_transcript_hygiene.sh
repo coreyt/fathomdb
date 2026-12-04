@@ -818,15 +818,15 @@ fi
 # job's presence contingent on another job, and the whole point is that this one
 # always runs.
 CI_JOB_BLOCK="$(awk '
-  /^  transcript-hygiene:/ { inblock = 1; print; next }
+  /^  governance-tree:/ { inblock = 1; print; next }
   inblock && /^  [A-Za-z0-9_-]+:/ { inblock = 0 }
   inblock { print }
 ' "$CI_YML")"
 
 if [ -n "$CI_JOB_BLOCK" ]; then
-  pass "ci.yml defines a transcript-hygiene job"
+  pass "ci.yml defines a governance-tree job housing transcript-hygiene"
 else
-  fail "ci.yml has no transcript-hygiene job"
+  fail "ci.yml has no governance-tree job"
 fi
 if printf '%s' "$CI_JOB_BLOCK" | grep -q 'scripts/check-transcript-hygiene.sh'; then
   pass "the CI job runs the SHARED scripts/check-transcript-hygiene.sh (one predicate, two callers)"
@@ -839,14 +839,14 @@ else
   fail "the CI job must also run scripts/tests/test_check_transcript_hygiene.sh"
 fi
 if printf '%s' "$CI_JOB_BLOCK" | grep -qE '^\s*if:'; then
-  fail "the transcript-hygiene job must be ALWAYS-ON (no if:/docs_only gate); block: $CI_JOB_BLOCK"
+  fail "governance-tree (transcript-hygiene) must be ALWAYS-ON (no if:/docs_only gate); block: $CI_JOB_BLOCK"
 else
-  pass "the transcript-hygiene job is always-on (no if: condition, not docs_only-gated)"
+  pass "governance-tree (transcript-hygiene) is always-on (no if: condition, not docs_only-gated)"
 fi
 if printf '%s' "$CI_JOB_BLOCK" | grep -qE '^\s*needs:'; then
-  fail "the transcript-hygiene job must not depend on the changes job; block: $CI_JOB_BLOCK"
+  fail "governance-tree (transcript-hygiene) must not depend on the changes job; block: $CI_JOB_BLOCK"
 else
-  pass "the transcript-hygiene job has no needs: (does not ride the changes/docs_only fast path)"
+  pass "governance-tree (transcript-hygiene) has no needs: (does not ride the changes/docs_only fast path)"
 fi
 if printf '%s' "$CI_JOB_BLOCK" | grep -q 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'; then
   pass "the CI job pins actions/checkout to the same SHA as its sibling jobs"

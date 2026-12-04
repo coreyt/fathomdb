@@ -407,15 +407,15 @@ fi
 # Assert statically that the job exists, runs the SHARED script, and carries no
 # `if:` condition at all.
 CI_JOB_BLOCK="$(awk '
-  /^  ledger-integrity:/ { inblock = 1; print; next }
+  /^  governance-tree:/ { inblock = 1; print; next }
   inblock && /^  [A-Za-z0-9_-]+:/ { inblock = 0 }
   inblock { print }
 ' "$CI_YML")"
 
 if [ -n "$CI_JOB_BLOCK" ]; then
-  pass "ci.yml defines a ledger-integrity job"
+  pass "ci.yml defines a governance-tree job housing ledger-integrity"
 else
-  fail "ci.yml has no ledger-integrity job"
+  fail "ci.yml has no governance-tree job"
 fi
 if printf '%s' "$CI_JOB_BLOCK" | grep -q 'scripts/check-ledgers.sh'; then
   pass "the CI job runs the SHARED scripts/check-ledgers.sh (one predicate, two callers)"
@@ -423,9 +423,9 @@ else
   fail "the CI job must invoke scripts/check-ledgers.sh, not a reimplementation"
 fi
 if printf '%s' "$CI_JOB_BLOCK" | grep -qE '^\s*if:'; then
-  fail "the ledger-integrity job must be ALWAYS-ON (no if:/docs_only gate); block: $CI_JOB_BLOCK"
+  fail "governance-tree (ledger-integrity) must be ALWAYS-ON (no if:/docs_only gate); block: $CI_JOB_BLOCK"
 else
-  pass "the ledger-integrity job is always-on (no if: condition, not docs_only-gated)"
+  pass "governance-tree (ledger-integrity) is always-on (no if: condition, not docs_only-gated)"
 fi
 
 if [ "$FAILED" -gt 0 ]; then

@@ -1,6 +1,6 @@
 ---
 title: FathomDB 0.8.34 Slice 56 Design — Tier A & Tier B CI Scaling, Deduplication & cargo-nextest Sharding
-status: DRAFT
+status: APPROVED
 target_release: 0.8.34
 slice: 56
 date: 2026-12-04
@@ -25,9 +25,9 @@ flowchart TD
     CH --> VF["verify-fast (lint, typecheck, security, fast suites, uv .venv + sccache)"]
     CH --> VRB["verify-rust-build (nextest archive + sccache)"]
     VRB --> VRS["verify-rust-shard (matrix 1/4..4/4, pure binary execution)"]
-    CH --> VRD["verify-rust-doctests (doc-tests + 2 cargo tests + low-core, sccache)"]
-    CH --> VPB["build-linux-test-artifacts (PyO3 test-hooks wheel + debug N-API, sccache)"]
-    VPB --> VP["verify-python (prebuilt wheel + pytest -n auto + receipt)"]
+    CH --> VRD["verify-rust-doctests (doc-tests + 3 cargo tests + low-core, sccache)"]
+    CH --> VPB["build-linux-test-artifacts (PyO3 wheel, CLI/inspector bins, debug N-API, sccache)"]
+    VPB --> VP["verify-python (prebuilt wheel + CLI/inspector + npm ci + pytest -n auto + receipt)"]
     VPB --> VT["verify-ts (prebuilt N-API + test:prebuilt + hermetic check, sccache)"]
     VPB --> DE["default-embedder-tests (reuses debug N-API, shipped Py + sccache)"]
     CH --> VHS["verify-heavy-slices (uv .venv + sccache: 4x engine + 3x sdk + slice30-g)"]
@@ -108,7 +108,7 @@ flowchart TD
     `!cancelled() && needs.changes.result == 'success' && ...` on
     `rust || verify_harness || rust_test_harness`.
   - `verify-rust-doctests` depends directly on `changes` (NOT `verify-rust-build`),
-    so doc-tests, the 2 cargo-spawning tests, and `test_check_low_core_concurrency.sh`
+    so doc-tests, the 3 cargo-spawning tests, and `test_check_low_core_concurrency.sh`
     overlap with `verify-rust-build`.
 - **Aggregator job `verify` (`timeout-minutes: 5`):**
   - `needs: [changes, verify-rust-build, verify-rust-shard, verify-rust-doctests, build-linux-test-artifacts, verify-python, verify-ts, verify-heavy-slices]`.
@@ -159,13 +159,16 @@ flowchart TD
 
 ### 2.3 Cache Hygiene (`sccache`, `rust-cache`, `setup-uv`, `.venv`, ARM64 Docker) (`CI-REQ-03`, `CI-REQ-07`)
 
-- **`sccache` (pinned `mozilla-actions/sccache-action` SHA):**
+- **`sccache` (pinned `mozilla-actions/sccache-action` SHA + `version: "v0.20.1"`):**
   - Enabled on `verify-fast`, `verify-rust-build`, `verify-rust-doctests`,
-    `build-linux-test-artifacts`, `verify-ts`, `verify-heavy-slices`, and
-    `default-embedder-tests` (`RUSTC_WRAPPER: sccache`, `CARGO_INCREMENTAL: "0"`,
+    `build-linux-test-artifacts`, `verify-ts`, `verify-heavy-slices`, `security`,
+    and `default-embedder-tests` (`RUSTC_WRAPPER: sccache`, `CARGO_INCREMENTAL: "0"`,
     `SCCACHE_GHA_ENABLED: "true"`).
   - Fails open gracefully on fork PRs where Actions cache tokens are absent/read-only.
   - Emits `sccache --show-stats` (`if: always()`).
+  - `security` also uses pinned `taiki-e/install-action` (`nextest@0.9.152`) and
+    an `ubuntu-22.04`-scoped `~/.cargo/bin/lychee` cache so `scripts/bootstrap.sh`
+    never cold-compiles `cargo-nextest` or `lychee`.
 - **`Swatinem/rust-cache@v2.9.1`:**
   - `save-if: ${{ github.ref == 'refs/heads/main' }}` on PR runs across `ci.yml`.
   - `cache-targets: false` on all `sccache`-owned jobs (caching only `~/.cargo/registry`
@@ -253,7 +256,7 @@ flowchart TD
       `cargo test --locked --workspace --doc`);
     - `--archive <path>` (build-only `cargo nextest archive --locked --workspace --archive-file <path>`; does **not** run `--doc`);
     - `--run-archive <path> --partition <spec>` (shard execution
-      `cargo nextest run --profile ci --archive-file <path> --workspace-remap "${{ github.workspace }}" --partition <spec> -E 'not (binary(compile_fail_provenance) | test(slice55_explanation_hook_surface))'`; does **not** run `--doc`);
+      `cargo nextest run --profile ci --archive-file <path> --workspace-remap "${{ github.workspace }}" --partition <spec> -E 'not (binary(compile_fail_provenance) | test(slice55_explanation_hook_surface) | test(ac32_fuzz_01_shipping_crates_have_zero_fuzz_dependencies))'`; does **not** run `--doc`);
     - `--parallel-report` (existing advisory diagnostic kept until `TC-74` retirement bar completes).
 - **Zero-cargo shards & doc-tests (`verify-rust-build` → `verify-rust-shard` + `verify-rust-doctests`):**
   - `verify-rust-build` (`timeout-minutes: 25`, `sccache`): produces
@@ -262,9 +265,10 @@ flowchart TD
     the identical `ubuntu-latest` checkout path (no `--workspace-remap` mismatch),
     executing pure compiled binaries with zero Cargo invocations.
   - `verify-rust-doctests` (`timeout-minutes: 25`, `sccache`, depends directly on
-    `changes`): runs `cargo test --locked --workspace --doc`, the 2 cargo-spawning
-    tests (`cargo test --locked -p fathomdb --test compile_fail_provenance` and
-    `cargo test --locked -p fathomdb-engine --test default_slices slice55_explanation_hook_surface`),
+    `changes`): runs `cargo test --locked --workspace --doc`, the 3 cargo-spawning
+    tests (`cargo test --locked -p fathomdb --test compile_fail_provenance`,
+    `cargo test --locked -p fathomdb-engine --test default_slices slice55_explanation_hook_surface`, and
+    `cargo test --locked -p fathomdb-engine --test slice50_fuzz_regressions --features operator,test-hooks ac32_fuzz_01_shipping_crates_have_zero_fuzz_dependencies -- --exact`),
     and `bash scripts/tests/test_check_low_core_concurrency.sh`.
 - **`TC-74` phased amendment (`dev/design/release.md`):**
   Amend `dev/design/release.md` in Slice 56 to record that CI `verify-rust` adopts
@@ -278,14 +282,18 @@ flowchart TD
   Writes strictly under `$RUNNER_TEMP/fathomdb-test-artifacts/` (never inside the git
   worktree):
   1. Candidate `--release` PyO3 wheel (`--features test-hooks,default-embedder,default-reranker`)
-     for `verify-python`;
+     plus `fathomdb` CLI and `fathomdb-inspector` binaries for `verify-python`;
   2. Debug `fathomdb-napi` addon (`fathomdb.linux-x64-gnu.node` + `index.d.ts`) for
      `verify-ts` and `default-embedder-tests`;
   3. `manifest.json` containing `candidate_sha` and SHA-256 digests of each file.
 - **Consumers:**
-  - `verify-python`: downloads to `$RUNNER_TEMP/fathomdb-test-artifacts/`, verifies
-    `manifest.json` (fail-closed), passes `FATHOMDB_TESTS_PREBUILT_WHEEL` to
-    `agent-test.sh --tier=heavy --group=python`, and verifies `test-python-native-receipt`.
+  - `verify-python`: installs root `npm ci` (so `node_modules/.bin/markdownlint-cli2`
+    is present for `test_md_generator_hygiene.py`), downloads to
+    `$RUNNER_TEMP/fathomdb-test-artifacts/`, verifies `manifest.json` (fail-closed)
+    for the wheel plus `fathomdb` and `fathomdb-inspector` binaries (staging both
+    binaries into `$RUNNER_TEMP/fathomdb-test-bin` + `$GITHUB_PATH`), passes
+    `FATHOMDB_TESTS_PREBUILT_WHEEL` to `agent-test.sh --tier=heavy --group=python`,
+    and verifies `test-python-native-receipt`.
   - `verify-ts`: downloads to `$RUNNER_TEMP/fathomdb-test-artifacts/`, verifies
     `manifest.json`, stages `fathomdb.linux-x64-gnu.node` + `index.d.ts` into `src/ts/`,
     and runs `agent-test.sh --tier=heavy --group=ts`.

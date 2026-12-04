@@ -53,11 +53,10 @@ CONTRACT="$TMPROOT/workflow-contract.json"
 const fs = require("fs");
 const [workflowPath, yamlModule] = process.argv.slice(2);
 const workflow = require(yamlModule).load(fs.readFileSync(workflowPath, "utf8"));
-function verifierContract(jobName, tier, spillDir) {
+function verifierContract(jobName, expectedCommandNeedle, spillDir) {
   const job = workflow.jobs[jobName] || {};
   const steps = job.steps || [];
-  const verifyStep = steps.find((step) => step.run
-    && step.run.includes(`bash scripts/agent-verify.sh --tier=${tier}`));
+  const verifyStep = steps.find((step) => step.run && step.run.includes(expectedCommandNeedle));
   const collectStep = steps.find((step) => step.run && step.run.includes("collect-agent-spill-logs.sh"));
   const uploadStep = steps.find((step) => (step.uses || "").startsWith("actions/upload-artifact@")
     && step.with && String(step.with.name || "").startsWith("fathomdb-agent-spill-logs-"));
@@ -75,8 +74,14 @@ function verifierContract(jobName, tier, spillDir) {
   };
 }
 console.log(JSON.stringify({
-  fast: verifierContract("verify-fast", "fast", "fathomdb-agent-spill-logs-fast"),
-  heavy: verifierContract("verify", "heavy", "fathomdb-agent-spill-logs"),
+  fast: verifierContract("verify-fast", "bash scripts/agent-verify.sh --tier=fast", "fathomdb-agent-spill-logs-fast"),
+  rust_build: verifierContract("verify-rust-build", "scripts/test-rust-workspace.sh --archive", "fathomdb-agent-spill-logs-rust-build"),
+  rust_shard: verifierContract("verify-rust-shard", "--run-archive", "fathomdb-agent-spill-logs-rust-shard-${{ matrix.shard }}"),
+  rust_doctests: verifierContract("verify-rust-doctests", "run_capped verify-rust-doctests", "fathomdb-agent-spill-logs-rust-doctests"),
+  test_artifacts: verifierContract("build-linux-test-artifacts", "run_capped build-linux-test-artifacts", "fathomdb-agent-spill-logs-test-artifacts"),
+  python: verifierContract("verify-python", "bash scripts/agent-test.sh --tier=heavy --group=python", "fathomdb-agent-spill-logs-python"),
+  ts: verifierContract("verify-ts", "bash scripts/agent-test.sh --tier=heavy --group=ts", "fathomdb-agent-spill-logs-ts"),
+  heavy_slices: verifierContract("verify-heavy-slices", "bash scripts/agent-test.sh --tier=heavy --group=heavy-slices", "fathomdb-agent-spill-logs-heavy-slices"),
 }, null, 2));
 JS
 
@@ -101,8 +106,8 @@ assert_true() {
   fi
 }
 
-for verifier_tier in fast heavy; do
-  assert_true "$verifier_tier" tier "$verifier_tier verifier runs its explicit tier"
+for verifier_tier in fast rust_build rust_shard rust_doctests test_artifacts python ts heavy_slices; do
+  assert_true "$verifier_tier" tier "$verifier_tier verifier runs its explicit command"
   assert_true "$verifier_tier" collect_invocation_only "$verifier_tier collector is restricted to the invocation spill directory"
   assert_true "$verifier_tier" fresh_spill_directory "$verifier_tier creates a fresh producer spill directory"
   assert_true "$verifier_tier" verbose "$verifier_tier verifier enables per-suite status/timing on a green run"

@@ -338,7 +338,7 @@ if jobs_start < 0:
 jobs_text = text[jobs_start + len("jobs:\n") :]
 jobs = list(re.finditer(r"^  ([A-Za-z0-9_-]+):\n", jobs_text, re.M))
 for index, job in enumerate(jobs):
-    if job.group(1) == "gitleaks":
+    if job.group(1) == "governance-tree":
         end = jobs[index + 1].start() if index + 1 < len(jobs) else len(jobs_text)
         body = jobs_text[job.end() : end]
         break
@@ -349,11 +349,18 @@ if any(item not in body for item in required):
     raise SystemExit(1)
 # Full-history scanning moved off the per-push path: it is owned by the
 # dispatchable gitleaks-history workflow and the release advisory job below.
-if "gitleaks-history.sh" in body:
+if "gitleaks-history.sh" in body or "fetch-depth: 0" in body:
     raise SystemExit(1)
-if not re.search(r"^    continue-on-error:\s*true\s*$", body, re.M):
+gitleaks_step_match = re.search(
+    r"^      - name: Scan current tracked tree \(gitleaks\)\n(.*?)(?=^      - |\Z)",
+    body,
+    re.M | re.S,
+)
+if not gitleaks_step_match or not re.search(r"^        continue-on-error:\s*true\s*$", gitleaks_step_match.group(1), re.M):
     raise SystemExit(1)
-if re.search(r"^    needs:\s*changes\s*$", body, re.M) or re.search(r"^    if:", body, re.M):
+if len(re.findall(r"continue-on-error:", body)) != 1:
+    raise SystemExit(1)
+if re.search(r"^    needs:", body, re.M) or re.search(r"^    if:", body, re.M):
     raise SystemExit(1)
 PY
 then

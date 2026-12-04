@@ -569,6 +569,7 @@ fn slice50_probe_6a_hot_backup_concurrent_writes_vectors_erasure_and_verify() {
 
 #[test]
 fn slice50_step40_backfill_handles_all_schema37_shapes_and_preserves_corruption() {
+    fathomdb_engine::configure_runtime(fathomdb_engine::RuntimeSqliteMode::Performance).unwrap();
     let fixture_v37 = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../../dev/fixtures/golden-0.8.30-schema37.sqlite");
 

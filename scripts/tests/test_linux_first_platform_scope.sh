@@ -78,10 +78,10 @@ assert_matrix_runner_route() {
 
 release_python_rows=$'ubuntu-24.04-arm|aarch64-unknown-linux-gnu\nmacos-15-intel|x86_64-apple-darwin\nmacos-15|aarch64-apple-darwin\nwindows-latest|x86_64-pc-windows-msvc'
 release_python_cli_rows=$'ubuntu-latest|x86_64-unknown-linux-gnu\nubuntu-24.04-arm|aarch64-unknown-linux-gnu\nmacos-15-intel|x86_64-apple-darwin\nmacos-15|aarch64-apple-darwin\nwindows-latest|x86_64-pc-windows-msvc'
-ci_wheel_rows=$'ubuntu-latest|x86_64-unknown-linux-gnu|linux-x64\nubuntu-24.04-arm|aarch64-unknown-linux-gnu|linux-arm64\nmacos-15-intel|x86_64-apple-darwin|darwin-x64\nmacos-15|aarch64-apple-darwin|darwin-arm64\nwindows-latest|x86_64-pc-windows-msvc|win32-x64'
+ci_wheel_rows=$'ubuntu-latest|x86_64-unknown-linux-gnu|linux-x64-gnu\nubuntu-24.04-arm|aarch64-unknown-linux-gnu|linux-arm64-gnu\nmacos-15-intel|x86_64-apple-darwin|darwin-x64\nmacos-15|aarch64-apple-darwin|darwin-arm64\nwindows-latest|x86_64-pc-windows-msvc|win32-x64-msvc'
 release_napi_rows=$'ubuntu-24.04-arm|aarch64-unknown-linux-gnu|linux-arm64-gnu\nmacos-15-intel|x86_64-apple-darwin|darwin-x64\nmacos-15|aarch64-apple-darwin|darwin-arm64\nwindows-latest|x86_64-pc-windows-msvc|win32-x64-msvc'
 
-ci_wheel_block="$(job_block "$CI" wheel-size-gate)"
+ci_wheel_block="$(job_block "$CI" native-artifact-runtime-validation)"
 release_python_block="$(job_block "$RELEASE" build-python)"
 release_python_cli_block="$(job_block "$RELEASE" build-python-cli)"
 release_napi_block="$(job_block "$RELEASE" build-napi)"
@@ -90,8 +90,13 @@ release_python_actual="$(matrix_rows "$release_python_block" 0)"
 release_python_cli_actual="$(matrix_rows "$release_python_cli_block" 0)"
 release_napi_actual="$(matrix_rows "$release_napi_block" 1)"
 
-assert_matrix_runner_route "$CI" wheel-size-gate \
-  "ci.yml wheel-size matrix runs on each selected target runner"
+if grep -qE '^  wheel-size-gate:$' "$CI"; then
+  fail "standalone wheel-size-gate job must remain folded into native-artifact-runtime-validation"
+else
+  pass "standalone wheel-size-gate job is folded into native-artifact-runtime-validation"
+fi
+assert_matrix_runner_route "$CI" native-artifact-runtime-validation \
+  "ci.yml inline wheel-size and runtime matrix runs on each selected target runner"
 assert_matrix_runner_route "$RELEASE" build-python \
   "release.yml Python matrix runs on each selected target runner"
 assert_matrix_runner_route "$RELEASE" build-python-cli \
@@ -190,11 +195,11 @@ EOF
   trap 'rm -rf "$fixture_root" "$duplicate_root"' EXIT
   mkdir -p "$duplicate_root/.github/workflows" "$duplicate_root/dev/plans" "$duplicate_root/scripts/tests"
   awk '
-    $0 == "            label: linux-x64" && !inserted {
+    $0 == "            label: linux-x64-gnu" && !inserted {
       print
       print "          - runner: ubuntu-latest"
       print "            target: x86_64-unknown-linux-gnu"
-      print "            label: linux-x64"
+      print "            label: linux-x64-gnu"
       inserted = 1
       next
     }

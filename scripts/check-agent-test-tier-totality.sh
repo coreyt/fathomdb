@@ -4,12 +4,13 @@
 set -euo pipefail
 
 usage() {
-  printf 'Usage: check-agent-test-tier-totality.sh [--script PATH] [--repo-root PATH]\n' >&2
+  printf 'Usage: check-agent-test-tier-totality.sh [--script PATH] [--repo-root PATH] [--check-heavy-groups]\n' >&2
 }
 
 SCRIPT=""
 REPO_ROOT=""
 EXPLICIT_SCRIPT=0
+CHECK_HEAVY_GROUPS=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --script)
@@ -28,6 +29,9 @@ while [ "$#" -gt 0 ]; do
         exit 2
       fi
       REPO_ROOT="$1"
+      ;;
+    --check-heavy-groups)
+      CHECK_HEAVY_GROUPS=1
       ;;
     *)
       usage
@@ -50,8 +54,11 @@ if [ ! -f "$SCRIPT" ]; then
   printf 'FAIL agent-test tier totality: script not found: %s\n' "$SCRIPT" >&2
   exit 2
 fi
+if [ "$CHECK_HEAVY_GROUPS" -eq 0 ] && grep -qE '^agent_test_heavy_group=' "$SCRIPT"; then
+  CHECK_HEAVY_GROUPS=1
+fi
 
-awk '
+awk -v check_heavy_groups="$CHECK_HEAVY_GROUPS" '
   function fail(message) { print "FAIL agent-test tier totality: " message > "/dev/stderr"; failed = 1 }
   function brace_delta(text, copy) {
     copy = text
@@ -81,6 +88,20 @@ awk '
       began_function = 1
     }
 
+    if (check_heavy_groups && line ~ /^[[:space:]]*_AGENT_NEXT_SUITE_GROUP=/) {
+      group_val = line
+      sub(/^[[:space:]]*_AGENT_NEXT_SUITE_GROUP=/, "", group_val)
+      gsub(/["[:space:]]/, "", group_val)
+      if (group_val != "") {
+        if (pending_group != "") {
+          fail("overlapping _AGENT_NEXT_SUITE_GROUP assignment at line " NR " (" pending_group " overwritten by " group_val ")")
+        }
+        pending_group = group_val
+      } else if (!in_function) {
+        pending_group = ""
+      }
+    }
+
     if (line ~ /^[[:space:]]*(run_tier_suite|run_tier_maybe_suite)[[:space:]]+/) {
       tier = $2
       label = $3
@@ -94,6 +115,18 @@ awk '
         assignment[label] = tier
         labels++
         count[tier]++
+        if (check_heavy_groups) {
+          if (tier == "heavy") {
+            if (pending_group != "rust" && pending_group != "python" && pending_group != "ts" && pending_group != "heavy-slices") {
+              fail("heavy suite " label " at line " NR " has invalid or missing heavy group [" pending_group "]")
+            } else {
+              group_count[pending_group]++
+            }
+          } else if (pending_group != "") {
+            fail("fast suite " label " at line " NR " unexpectedly carries heavy group [" pending_group "]")
+          }
+          pending_group = ""
+        }
       }
     }
 
@@ -115,6 +148,14 @@ awk '
     if (count["fast"] == 0) fail("fast tier has no registrations")
     if (count["heavy"] == 0) fail("heavy tier has no registrations")
     if (labels == 0) fail("no tiered registrations found")
+    if (check_heavy_groups) {
+      if (pending_group != "") fail("dangling _AGENT_NEXT_SUITE_GROUP=" pending_group " with no following registration")
+      split("rust python ts heavy-slices", required_groups, " ")
+      for (idx in required_groups) {
+        g = required_groups[idx]
+        if (group_count[g] == 0) fail("heavy group " g " has no registrations")
+      }
+    }
     if (!failed) {
       printf "ok agent-test tier totality: %d labels (fast registrations=%d heavy registrations=%d)\n", labels, count["fast"], count["heavy"]
     }

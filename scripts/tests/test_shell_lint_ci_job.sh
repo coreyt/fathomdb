@@ -67,7 +67,7 @@ fi
 # sibling job's keys can never be mistaken for this one's.
 # ---------------------------------------------------------------------------
 JOB_BLOCK="$(awk '
-  /^  shell-lint:/ { inblock = 1; print; next }
+  /^  governance-history:/ { inblock = 1; print; next }
   inblock && /^  [A-Za-z0-9_-]+:/ { inblock = 0 }
   inblock { print }
 ' "$CI_YML")"
@@ -80,24 +80,24 @@ JOB_CODE="$(grep -v '^[[:space:]]*#' <<<"$JOB_BLOCK" || true)"
 
 # --- Arm A: the job exists -------------------------------------------------
 if [ -n "$JOB_BLOCK" ]; then
-  pass "ci.yml defines a shell-lint job"
+  pass "ci.yml defines a governance-history job housing shell-lint"
 else
-  fail "ci.yml has no shell-lint job"
+  fail "ci.yml has no governance-history job"
 fi
 
 # Arms B-F read the block itself. If there is no block they must FAIL, never
 # report a vacuous "no if: found" pass on an empty string (TC-37).
 if [ -z "$JOB_BLOCK" ]; then
-  fail "arms B-F cannot be evaluated: ci.yml has no shell-lint job to inspect"
+  fail "arms B-F cannot be evaluated: ci.yml has no governance-history job to inspect"
 else
   # --- Arm B: it is ALWAYS-ON ------------------------------------------------
   # The property the whole slice turns on. A `needs:` would also make the gate
   # contingent on another job SUCCEEDING, so a broken `changes` job would make the
   # shell gate absent rather than red.
   if grep -qE '^\s*(if|needs):' <<<"$JOB_CODE"; then
-    fail "the shell-lint job must be ALWAYS-ON (no if:/needs: gate); block: $JOB_BLOCK"
+    fail "the governance-history (shell-lint) job must be ALWAYS-ON (no if:/needs: gate); block: $JOB_BLOCK"
   else
-    pass "the shell-lint job is always-on (no if:, no needs:, not docs_only-gated)"
+    pass "the governance-history (shell-lint) job is always-on (no if:, no needs:, not docs_only-gated)"
   fi
 
   # --- Arm C: it runs the SHARED gate, not a reimplementation ----------------
@@ -105,10 +105,11 @@ else
   # agent-verify.sh runs locally, and would silently lose the SC2312 ratchet and
   # the early-exiting-consumer leg — the leg that covers the bug this repo
   # actually shipped four times.
-  if grep -qF 'scripts/agent-lint-shell.sh' <<<"$JOB_CODE"; then
-    pass "the shell-lint job runs the SHARED scripts/agent-lint-shell.sh"
+  if grep -qF 'scripts/agent-lint-shell.sh' <<<"$JOB_CODE" \
+    && grep -qF 'scripts/tests/test_shell_lint_ci_job.sh' <<<"$JOB_CODE"; then
+    pass "governance-history runs the SHARED scripts/agent-lint-shell.sh and test_shell_lint_ci_job.sh"
   else
-    fail "the shell-lint job must invoke scripts/agent-lint-shell.sh, not a reimplementation"
+    fail "governance-history must invoke scripts/agent-lint-shell.sh and test_shell_lint_ci_job.sh"
   fi
 
   # --- Arm D: it installs the PINNED shellcheck ------------------------------

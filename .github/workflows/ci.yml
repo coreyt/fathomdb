@@ -28,93 +28,86 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # 0.8.23 Slice 50: the current tracked tree is scanned independently of the
-  # docs-only detector, because a path filter cannot be a security boundary.
-  # Reachable-history scanning moved off the per-push path (see the note after
-  # the current-tree step).
-  gitleaks:
+  # Unconditional shallow-checkout governance & current-tree security checks.
+  # Consolidated from 9 separate always-on jobs so every push/PR pays one VM
+  # boot instead of 9, while preserving distinct named steps and non-blocking
+  # step-level continue-on-error strictly for report-only gitleaks.
+  governance-tree:
     runs-on: ubuntu-latest
-    # Security findings are retained for offline review; they do not block this
-    # release candidate's CI conclusion.
-    continue-on-error: true
     timeout-minutes: 10
     steps:
-      # Shallow checkout: the current-tree scan reads `git ls-files`, not
-      # history, so the full fetch is not needed here.
+      # Shallow checkout: every check here inspects tracked working-tree files.
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - name: Cache pinned Gitleaks binary
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.local/bin/gitleaks
           key: gitleaks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/lib/gitleaks-version.sh', 'scripts/install-gitleaks.sh') }}
-      - name: Install pinned Gitleaks
+      - name: Install pinned Gitleaks (gitleaks)
         run: bash scripts/install-gitleaks.sh
-      - name: Scan current tracked tree
+      # Security findings are retained for offline review; they do not block this
+      # release candidate's CI conclusion. Full-history scanning lives in
+      # .github/workflows/gitleaks-history.yml and release.yml's advisory job.
+      - name: Scan current tracked tree (gitleaks)
+        continue-on-error: true
         run: bash scripts/security/gitleaks-current.sh
-      # Full-history scanning is owned by .github/workflows/gitleaks-history.yml
-      # (workflow_dispatch) and release.yml's gitleaks-history-advisory job.
+      - name: Ledger sidecar/seq integrity (ledger-integrity)
+        run: bash scripts/check-ledgers.sh
+      - name: ACTIVE-plan line-anchor ban + symbol-existence check (plan-anchors)
+        run: bash scripts/lint-plan-anchors.sh
+      - name: Recurrence guard for plan-anchors
+        run: bash scripts/tests/test_lint_plan_anchors.sh
+      - name: Governed-surface pin vs the AC-079 pre-sign (governed-surface-pin)
+        run: bash scripts/check-governed-surface-pin.sh
+      - name: Dependency overrides remain justified and non-vulnerable (pinned-override-rot)
+        run: bash scripts/check-pinned-override-rot.sh
+      - name: Recurrence guard for pinned-override-rot
+        run: bash scripts/tests/test_check_pinned_override_rot.sh
+      - name: As-built code still satisfies the ratified OPP-12 C-1 contract (c1-contract-conformance)
+        run: bash scripts/check-c1-conformance.sh
+      - name: Recurrence guard for c1-contract-conformance
+        run: bash scripts/tests/test_check_c1_conformance.sh
+      - name: No tracked file carries a Claude Code agent-state path (transcript-hygiene)
+        run: bash scripts/check-transcript-hygiene.sh
+      - name: Recurrence guard for transcript-hygiene
+        run: bash scripts/tests/test_check_transcript_hygiene.sh
+      - name: dev/design/**/*.md status frontmatter (design-status)
+        run: bash scripts/lint-design-status.sh
+      - name: Recurrence guard for design-status
+        run: bash scripts/tests/test_design_status_frontmatter.sh
+      - name: Advisory dev/ hygiene loud-warn check (dev-hygiene)
+        run: bash scripts/check-dev-hygiene.sh
+      - name: Recurrence guard for dev-hygiene
+        run: bash scripts/tests/test_check_dev_hygiene.sh
 
-  # 0.8.21 Slice 35 (SHELL-LINT-CI) — the shell gate, EARLY and INDEPENDENT.
-  # Design of record: dev/design/ci-verify-robustness-review.md R2.1.
-  #
-  # THE MEASURED CASE. On the 2026-08-04 run the shell defect's verdict was in
-  # the `verify` log at 00:45:39 and the job exited at 01:15:26 — 29m47s after
-  # the answer was known. Slice 30 put the shell gate FIRST inside
-  # agent-verify.sh (line 22), which moves this bug class from `step=test` to
-  # `step=lint`, but `verify` still burns ~3 minutes of job setup (checkout,
-  # python, node, the rust toolchain, rust-cache, a full bootstrap) before lint
-  # begins — and `verify` is SKIPPED ENTIRELY on a docs-only PR. This job
-  # reports the same verdict in about a minute, on every PR, as its own check.
-  #
-  # ALWAYS-ON: no `if:`, no `needs:`, NOT on the docs_only fast path. Same
-  # reasoning as ledger-integrity / plan-anchors / release-state-views below, and
-  # `scripts/tests/test_shell_lint_ci_job.sh` ENFORCES it rather than trusting
-  # this comment. Two concrete reasons, not boilerplate: (1) a `needs: changes`
-  # would make this gate CONTINGENT on another job — a `changes` failure, or a
-  # paths-filter misread, would make the shell gate silently ABSENT rather than
-  # red; (2) the gate is enforced over EVERY tracked `*.sh` plus two ratchet
-  # files, so it can go red on a diff that touches no shell file at all (a
-  # rename, or a listed file that has become clean and must leave its ratchet).
-  # Running unconditionally also costs about a minute, which is cheaper than
-  # reasoning about when it may be skipped.
-  #
-  # MINIMAL SETUP, on purpose: checkout + the pinned shellcheck, and nothing
-  # else. No rust toolchain, no node, no python venv — the gate is bash, git and
-  # shellcheck. Installing those would reintroduce the ~3 minutes this job
-  # exists to avoid.
-  #
-  # ⛔ THIS GATES. No `continue-on-error`, no rc captured and discarded, no
-  # advisory `exit 0`. (The `rust-workspace-race-report` job below IS
-  # deliberately report-only; that is not the model here.)
-  shell-lint:
+  # Unconditional full-history governance & shell-lint checks. Minimal setup:
+  # git + bash + cached pinned ShellCheck; no Rust, Node, or Python toolchain.
+  governance-history:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        # The shrink-only ratchets compare a PR to origin/$GITHUB_BASE_REF.
-        # A shallow checkout cannot prove that base, so it must fail rather
-        # than silently permit a new exemption.
         with:
           fetch-depth: 0
       - name: Cache the checksum/version-keyed ShellCheck archive
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/fathomdb/shellcheck
-          # hashFiles covers the shared version pin AND every recorded platform
-          # checksum. A hit still undergoes SHA-256 verification in the
-          # installer; the cache saves time, never changes what is trusted.
           key: shellcheck-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/lib/shellcheck-version.sh', 'scripts/install-shellcheck.sh') }}
-      # The ubuntu-latest image ships its OWN shellcheck, at whatever version
-      # GitHub picked; it will not match the pin and would hard-fail the repo's
-      # version preflight. Handled by installing the pinned binary into
-      # ~/.local/bin, which find_shellcheck_bin prefers over PATH — NOT by
-      # relaxing the pin. This is the same installer scripts/bootstrap.sh runs.
-      - name: Install the pinned shellcheck (bootstrap's shellcheck leg only)
+      - name: Install the pinned shellcheck (shell-lint)
         run: bash scripts/install-shellcheck.sh
-      - name: Shell lint (0.8.21 Slice 30 gate — the same script agent-verify runs)
+      - name: Shell lint (shell-lint)
         run: bash scripts/agent-lint-shell.sh
-      - name: Recurrence guard for the job itself (fixture arms)
+      - name: Recurrence guard for shell-lint
         run: bash scripts/tests/test_shell_lint_ci_job.sh
+      - name: Board/git-ancestry drift check (board-currency)
+        run: bash scripts/check-board-currency.sh --tip HEAD
+      - name: Fetch release completion refs (release-state-views)
+        run: git fetch --no-tags origin '+refs/heads/release/*:refs/remotes/origin/release/*'
+      - name: Release-state generated views are current (release-state-views)
+        run: bash scripts/check-release-state-views.sh
+      - name: Recurrence guard for release-state-views
+        run: bash scripts/tests/test_check_release_state_views.sh
 
   # Markdown and generated release-state inputs use the lightweight path.
   # Independent state, commission, documentation and current-tree security
@@ -123,12 +116,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      # docs_only is true for automatic markdown and release-state-only edits.
-      # A manual candidate dispatch
-      # always requests the full matrix, including when its release branch has
-      # already been fast-forwarded into main and therefore has no branch diff.
-      # The bias is safe: a misread can only make heavy jobs RUN on a docs change
-      # (slower), never SKIP on a code change or manual release qualification.
       docs_only: ${{ github.event_name != 'workflow_dispatch' && steps.python_non_windows.outputs.non_metadata == 'false' }}
       inspector: ${{ steps.filter.outputs.inspector }}
       rust: ${{ steps.filter.outputs.rust }}
@@ -245,8 +232,10 @@ jobs:
               - 'scripts/setup-python-owned.sh'
               - 'scripts/install-actionlint.sh'
               - 'scripts/install-shellcheck.sh'
+              - 'scripts/configure-sccache.sh'
             rust_test_harness:
               - 'scripts/test-rust-workspace.sh'
+              - '.config/nextest.toml'
             security_harness:
               - 'scripts/agent-security.sh'
               - 'scripts/bootstrap.sh'
@@ -293,15 +282,9 @@ jobs:
               - '!src/python/tests/test_slice65_wal_attribution_installed.py'
 
   # The fast verifier owns every cheap diagnostic suite plus lint, typecheck,
-  # and security. It runs alongside the heavy language-test tier below. The
-  # tier-totality fixture makes the partition fail closed: a new registration
-  # cannot be absent from both jobs, and no suite can be in both by accident.
+  # and security. It runs alongside the parallel heavy language jobs below.
   verify-fast:
     needs: changes
-    # !cancelled(), not always(): always() stays true while the run is being
-    # cancelled, and GitHub does not cancel a running job whose condition is
-    # still true — a superseded PR run would keep this 45-minute job alive
-    # despite cancel-in-progress above.
     if: >-
       !cancelled() &&
       (
@@ -314,6 +297,11 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_GHA_RW_MODE: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork && 'READ_ONLY' || 'READ_WRITE' }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -332,8 +320,11 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: src/python/pyproject.toml
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: src/python/pyproject.toml
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
           node-version: "26.13.1"
@@ -345,7 +336,19 @@ jobs:
         with:
           toolchain: "1.95.0"
           components: rustfmt, clippy
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: "v0.20.1"
+      - name: Configure sccache fail-open
+        shell: bash
+        run: bash scripts/configure-sccache.sh
       - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          cache-targets: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: nextest@0.9.152
       - name: Cache pinned Gitleaks binary
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -366,12 +369,32 @@ jobs:
         with:
           path: ~/.cargo/bin/lychee
           key: lychee-${{ runner.os }}-${{ runner.arch }}-1.95.0-${{ hashFiles('scripts/bootstrap.sh') }}
+      - name: Provision checkout .venv via uv
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv venv --seed --python 3.12 .venv
+          python3 - "$RUNNER_TEMP/dev-reqs.txt" <<'PY'
+          import pathlib, sys, tomllib
+          deps = tomllib.loads(pathlib.Path("src/python/pyproject.toml").read_text())["project"]["optional-dependencies"]["dev"]
+          pathlib.Path(sys.argv[1]).write_text("\n".join(deps) + "\n")
+          PY
+          uv pip install --python .venv/bin/python -r "$RUNNER_TEMP/dev-reqs.txt"
       - name: Bootstrap dev tooling
         run: bash scripts/bootstrap.sh --tools-only
       - name: agent-verify fast (lint -> typecheck -> security -> cheap suites)
         env:
           AGENT_VERBOSE: "1"
         run: bash scripts/agent-verify.sh --tier=fast
+      - name: Show sccache statistics
+        if: always()
+        shell: bash
+        run: |
+          if [ "${RUSTC_WRAPPER:-}" = "sccache" ]; then
+            sccache --show-stats || true
+          else
+            echo "sccache disabled (fail-open)"
+          fi
       - name: Collect redacted fast verifier spill logs
         if: failure()
         shell: bash
@@ -387,12 +410,761 @@ jobs:
           path: ${{ runner.temp }}/fathomdb-agent-spill-logs-fast
           if-no-files-found: error
 
-  # Heavy language suites keep the established `verify` check name for the
-  # release tooling, but it deliberately runs only the complementary tier.
-  # Both jobs are gates; neither uses retries, quarantine, or path-based
-  # language skips.
-  verify:
+  # Build once: compile all workspace test binaries into a nextest archive for
+  # parallel 4-way shard execution.
+  verify-rust-build:
     needs: changes
+    if: >-
+      !cancelled() && needs.changes.result == 'success' && (
+      needs.changes.outputs.release_qualification == 'true' ||
+      needs.changes.outputs.ci_workflow == 'true' ||
+      (
+        needs.changes.outputs.docs_only != 'true' &&
+        (
+          needs.changes.outputs.rust == 'true' ||
+          needs.changes.outputs.inspector == 'true' ||
+          needs.changes.outputs.verify_harness == 'true' ||
+          needs.changes.outputs.rust_test_harness == 'true'
+        ) &&
+        needs.changes.outputs.ci_mode != 'lite'
+      )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_GHA_RW_MODE: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork && 'READ_ONLY' || 'READ_WRITE' }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Configure per-session TMPDIR
+        shell: bash
+        run: |
+          TMPDIR="$RUNNER_TEMP/fathomdb-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -p "$TMPDIR"
+          echo "TMPDIR=$TMPDIR" >> "$GITHUB_ENV"
+          AGENT_LOG_DIR="$(mktemp -d "$RUNNER_TEMP/fathomdb-agent-spills.XXXXXX")"
+          echo "AGENT_LOG_DIR=$AGENT_LOG_DIR" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@fa04a1451ff1842e2626ccb99004d0195b455a88 # stable
+        with:
+          toolchain: "1.95.0"
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: "v0.20.1"
+      - name: Configure sccache fail-open
+        shell: bash
+        run: bash scripts/configure-sccache.sh
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          cache-targets: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: nextest@0.9.152
+      - name: Archive Rust workspace test binaries
+        env:
+          AGENT_VERBOSE: "1"
+        run: |
+          set -euo pipefail
+          . scripts/lib/agent-output.sh
+          run_capped verify-rust-build bash scripts/test-rust-workspace.sh --archive "$RUNNER_TEMP/workspace-tests.tar.zst"
+      - name: Upload Rust workspace test archive
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: workspace-tests-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/workspace-tests.tar.zst
+          retention-days: 1
+          if-no-files-found: error
+      - name: Show sccache statistics
+        if: always()
+        shell: bash
+        run: |
+          if [ "${RUSTC_WRAPPER:-}" = "sccache" ]; then
+            sccache --show-stats || true
+          else
+            echo "sccache disabled (fail-open)"
+          fi
+      - name: Collect redacted verify-rust-build spill logs
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          spill_dir="${RUNNER_TEMP}/fathomdb-agent-spill-logs-rust-build"
+          bash scripts/collect-agent-spill-logs.sh --source-dir "$AGENT_LOG_DIR" --destination "$spill_dir"
+      - name: Upload redacted verify-rust-build spill logs
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: fathomdb-agent-spill-logs-rust-build-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fathomdb-agent-spill-logs-rust-build
+          if-no-files-found: error
+
+  # Pure binary execution across 4 parallel Linux shards (zero Cargo invocations).
+  verify-rust-shard:
+    needs: [changes, verify-rust-build]
+    if: >-
+      !cancelled() && needs.changes.result == 'success' &&
+      needs.verify-rust-build.result == 'success' && (
+      needs.changes.outputs.release_qualification == 'true' ||
+      needs.changes.outputs.ci_workflow == 'true' ||
+      (
+        needs.changes.outputs.docs_only != 'true' &&
+        (
+          needs.changes.outputs.rust == 'true' ||
+          needs.changes.outputs.inspector == 'true' ||
+          needs.changes.outputs.verify_harness == 'true' ||
+          needs.changes.outputs.rust_test_harness == 'true'
+        ) &&
+        needs.changes.outputs.ci_mode != 'lite'
+      )
+      )
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Configure per-session TMPDIR
+        shell: bash
+        run: |
+          TMPDIR="$RUNNER_TEMP/fathomdb-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -p "$TMPDIR"
+          echo "TMPDIR=$TMPDIR" >> "$GITHUB_ENV"
+          AGENT_LOG_DIR="$(mktemp -d "$RUNNER_TEMP/fathomdb-agent-spills.XXXXXX")"
+          echo "AGENT_LOG_DIR=$AGENT_LOG_DIR" >> "$GITHUB_ENV"
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: nextest@0.9.152
+      - name: Download Rust workspace test archive
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: workspace-tests-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}
+      - name: Run Rust workspace nextest shard ${{ matrix.shard }}/4
+        env:
+          AGENT_VERBOSE: "1"
+        run: |
+          set -euo pipefail
+          . scripts/lib/agent-output.sh
+          run_capped "verify-rust-shard-${{ matrix.shard }}" bash scripts/test-rust-workspace.sh \
+            --run-archive "$RUNNER_TEMP/workspace-tests.tar.zst" \
+            --partition "hash:${{ matrix.shard }}/4" \
+            --workspace-remap "${{ github.workspace }}"
+      - name: Collect redacted verify-rust-shard-${{ matrix.shard }} spill logs
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          spill_dir="${RUNNER_TEMP}/fathomdb-agent-spill-logs-rust-shard-${{ matrix.shard }}"
+          bash scripts/collect-agent-spill-logs.sh --source-dir "$AGENT_LOG_DIR" --destination "$spill_dir"
+      - name: Upload redacted verify-rust-shard-${{ matrix.shard }} spill logs
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: fathomdb-agent-spill-logs-rust-shard-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fathomdb-agent-spill-logs-rust-shard-${{ matrix.shard }}
+          if-no-files-found: error
+
+  # Doc-tests, the 3 cargo-spawning workspace tests filtered out of nextest shards,
+  # and the low-core concurrency guard overlap directly with verify-rust-build.
+  verify-rust-doctests:
+    needs: changes
+    if: >-
+      !cancelled() && needs.changes.result == 'success' && (
+      needs.changes.outputs.release_qualification == 'true' ||
+      needs.changes.outputs.ci_workflow == 'true' ||
+      (
+        needs.changes.outputs.docs_only != 'true' &&
+        (
+          needs.changes.outputs.rust == 'true' ||
+          needs.changes.outputs.inspector == 'true' ||
+          needs.changes.outputs.verify_harness == 'true' ||
+          needs.changes.outputs.rust_test_harness == 'true'
+        ) &&
+        needs.changes.outputs.ci_mode != 'lite'
+      )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_GHA_RW_MODE: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork && 'READ_ONLY' || 'READ_WRITE' }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Configure per-session TMPDIR
+        shell: bash
+        run: |
+          TMPDIR="$RUNNER_TEMP/fathomdb-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -p "$TMPDIR"
+          echo "TMPDIR=$TMPDIR" >> "$GITHUB_ENV"
+          AGENT_LOG_DIR="$(mktemp -d "$RUNNER_TEMP/fathomdb-agent-spills.XXXXXX")"
+          echo "AGENT_LOG_DIR=$AGENT_LOG_DIR" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@fa04a1451ff1842e2626ccb99004d0195b455a88 # stable
+        with:
+          toolchain: "1.95.0"
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: "v0.20.1"
+      - name: Configure sccache fail-open
+        shell: bash
+        run: bash scripts/configure-sccache.sh
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          cache-targets: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Run Rust workspace doc-tests, cargo-spawning tests, and low-core guard
+        env:
+          AGENT_VERBOSE: "1"
+        run: |
+          set -euo pipefail
+          . scripts/lib/agent-output.sh
+          run_verify_rust_doctests() {
+            set -euo pipefail
+            cargo test --locked --workspace --doc
+            cargo test --locked -p fathomdb --test compile_fail_provenance
+            cargo test --locked -p fathomdb-engine --test default_slices slice55_explanation_hook_surface
+            cargo test --locked -p fathomdb-engine --test slice50_fuzz_regressions --features operator,test-hooks ac32_fuzz_01_shipping_crates_have_zero_fuzz_dependencies -- --exact
+            bash scripts/tests/test_check_low_core_concurrency.sh
+          }
+          run_capped verify-rust-doctests run_verify_rust_doctests
+      - name: Show sccache statistics
+        if: always()
+        shell: bash
+        run: |
+          if [ "${RUSTC_WRAPPER:-}" = "sccache" ]; then
+            sccache --show-stats || true
+          else
+            echo "sccache disabled (fail-open)"
+          fi
+      - name: Collect redacted verify-rust-doctests spill logs
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          spill_dir="${RUNNER_TEMP}/fathomdb-agent-spill-logs-rust-doctests"
+          bash scripts/collect-agent-spill-logs.sh --source-dir "$AGENT_LOG_DIR" --destination "$spill_dir"
+      - name: Upload redacted verify-rust-doctests spill logs
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: fathomdb-agent-spill-logs-rust-doctests-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fathomdb-agent-spill-logs-rust-doctests
+          if-no-files-found: error
+
+  # Build once under $RUNNER_TEMP: candidate PyO3 test-hooks wheel plus
+  # fathomdb CLI and fathomdb-inspector binaries for verify-python, and debug
+  # fathomdb-napi addon + index.d.ts for verify-ts and default-embedder-tests.
+  build-linux-test-artifacts:
+    needs: changes
+    if: >-
+      !cancelled() && needs.changes.result == 'success' && (
+      needs.changes.outputs.release_qualification == 'true' ||
+      needs.changes.outputs.ci_workflow == 'true' ||
+      (
+        needs.changes.outputs.docs_only != 'true' &&
+        (
+          needs.changes.outputs.rust == 'true' ||
+          needs.changes.outputs.python == 'true' ||
+          needs.changes.outputs.typescript == 'true' ||
+          needs.changes.outputs.verify_harness == 'true'
+        ) &&
+        needs.changes.outputs.ci_mode != 'lite'
+      )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_GHA_RW_MODE: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork && 'READ_ONLY' || 'READ_WRITE' }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Configure per-session TMPDIR
+        shell: bash
+        run: |
+          TMPDIR="$RUNNER_TEMP/fathomdb-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -p "$TMPDIR"
+          echo "TMPDIR=$TMPDIR" >> "$GITHUB_ENV"
+          AGENT_LOG_DIR="$(mktemp -d "$RUNNER_TEMP/fathomdb-agent-spills.XXXXXX")"
+          echo "AGENT_LOG_DIR=$AGENT_LOG_DIR" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: src/python/pyproject.toml
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: "26.13.1"
+          cache: npm
+          cache-dependency-path: src/ts/package-lock.json
+      - uses: dtolnay/rust-toolchain@fa04a1451ff1842e2626ccb99004d0195b455a88 # stable
+        with:
+          toolchain: "1.95.0"
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: "v0.20.1"
+      - name: Configure sccache fail-open
+        shell: bash
+        run: bash scripts/configure-sccache.sh
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          cache-targets: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Provision checkout .venv via uv
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv venv --seed --python 3.12 .venv
+          python3 - "$RUNNER_TEMP/dev-reqs.txt" <<'PY'
+          import pathlib, sys, tomllib
+          deps = tomllib.loads(pathlib.Path("src/python/pyproject.toml").read_text())["project"]["optional-dependencies"]["dev"]
+          pathlib.Path(sys.argv[1]).write_text("\n".join(deps) + "\n")
+          PY
+          uv pip install --python .venv/bin/python -r "$RUNNER_TEMP/dev-reqs.txt"
+      - name: Build candidate Python wheel, debug N-API addon, and SHA-256 manifest
+        env:
+          AGENT_VERBOSE: "1"
+        run: |
+          set -euo pipefail
+          . scripts/lib/agent-output.sh
+          build_test_artifacts() {
+            set -euo pipefail
+            artifact_dir="$RUNNER_TEMP/fathomdb-test-artifacts"
+            mkdir -p "$artifact_dir"
+            (cd src/python && "$OLDPWD/.venv/bin/python" -m maturin build --locked --release --out "$artifact_dir" --features pyo3/extension-module,test-hooks,default-embedder,default-reranker)
+            (cd src/ts && npm ci && npm run build:native:debug)
+            cargo build --locked -p fathomdb-cli --bin fathomdb
+            cargo build --locked -p fathomdb-inspector --bin fathomdb-inspector
+            cp src/ts/fathomdb.linux-x64-gnu.node src/ts/index.d.ts target/debug/fathomdb target/debug/fathomdb-inspector "$artifact_dir/"
+            .venv/bin/python - "$artifact_dir" "$GITHUB_SHA" <<'PY'
+          import hashlib, json, pathlib, sys
+          artifact_dir = pathlib.Path(sys.argv[1])
+          candidate_sha = sys.argv[2]
+          wheels = sorted(artifact_dir.glob("*.whl"))
+          assert len(wheels) == 1, f"expected 1 candidate wheel, got {wheels}"
+          wheel = wheels[0]
+          napi_node = artifact_dir / "fathomdb.linux-x64-gnu.node"
+          napi_dts = artifact_dir / "index.d.ts"
+          cli_bin = artifact_dir / "fathomdb"
+          inspector_bin = artifact_dir / "fathomdb-inspector"
+          assert napi_node.is_file() and napi_dts.is_file()
+          assert cli_bin.is_file() and inspector_bin.is_file()
+          manifest = {
+              "schema": "fathomdb.linux-test-artifacts/v1",
+              "candidate_sha": candidate_sha,
+              "wheel": {
+                  "filename": wheel.name,
+                  "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest(),
+              },
+              "napi": {
+                  "filename": napi_node.name,
+                  "sha256": hashlib.sha256(napi_node.read_bytes()).hexdigest(),
+                  "declarations": napi_dts.name,
+                  "declarations_sha256": hashlib.sha256(napi_dts.read_bytes()).hexdigest(),
+              },
+              "binaries": {
+                  "fathomdb": {
+                      "filename": cli_bin.name,
+                      "sha256": hashlib.sha256(cli_bin.read_bytes()).hexdigest(),
+                  },
+                  "fathomdb-inspector": {
+                      "filename": inspector_bin.name,
+                      "sha256": hashlib.sha256(inspector_bin.read_bytes()).hexdigest(),
+                  },
+              },
+          }
+          (artifact_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+          PY
+          }
+          run_capped build-linux-test-artifacts build_test_artifacts
+      - name: Upload Linux test artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: linux-test-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fathomdb-test-artifacts
+          retention-days: 1
+          if-no-files-found: error
+      - name: Show sccache statistics
+        if: always()
+        shell: bash
+        run: |
+          if [ "${RUSTC_WRAPPER:-}" = "sccache" ]; then
+            sccache --show-stats || true
+          else
+            echo "sccache disabled (fail-open)"
+          fi
+      - name: Collect redacted build-linux-test-artifacts spill logs
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          spill_dir="${RUNNER_TEMP}/fathomdb-agent-spill-logs-test-artifacts"
+          bash scripts/collect-agent-spill-logs.sh --source-dir "$AGENT_LOG_DIR" --destination "$spill_dir"
+      - name: Upload redacted build-linux-test-artifacts spill logs
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: fathomdb-agent-spill-logs-test-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fathomdb-agent-spill-logs-test-artifacts
+          if-no-files-found: error
+
+  # Runs Python heavy suites via pytest-xdist using the prebuilt test-hooks
+  # wheel staged strictly under $RUNNER_TEMP (keeping git worktree clean).
+  verify-python:
+    needs: [changes, build-linux-test-artifacts]
+    if: >-
+      !cancelled() && needs.changes.result == 'success' &&
+      needs.build-linux-test-artifacts.result == 'success' && (
+      needs.changes.outputs.release_qualification == 'true' ||
+      needs.changes.outputs.ci_workflow == 'true' ||
+      (
+        needs.changes.outputs.docs_only != 'true' &&
+        (
+          needs.changes.outputs.rust == 'true' ||
+          needs.changes.outputs.python == 'true' ||
+          needs.changes.outputs.verify_harness == 'true'
+        ) &&
+        needs.changes.outputs.ci_mode != 'lite'
+      )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Configure per-session TMPDIR
+        shell: bash
+        run: |
+          TMPDIR="$RUNNER_TEMP/fathomdb-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -p "$TMPDIR"
+          echo "TMPDIR=$TMPDIR" >> "$GITHUB_ENV"
+          AGENT_LOG_DIR="$(mktemp -d "$RUNNER_TEMP/fathomdb-agent-spills.XXXXXX")"
+          echo "AGENT_LOG_DIR=$AGENT_LOG_DIR" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: src/python/pyproject.toml
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: "26.13.1"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Download prebuilt Linux test artifacts
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: linux-test-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fathomdb-test-artifacts
+      - name: Provision checkout .venv and install verified prebuilt candidate wheel
+        env:
+          AGENT_VERBOSE: "1"
+        run: |
+          set -euo pipefail
+          . scripts/lib/agent-output.sh
+          prepare_verify_python() {
+            set -euo pipefail
+            npm ci
+            uv venv --seed --python 3.12 .venv
+            python3 - "$RUNNER_TEMP/dev-reqs.txt" <<'PY'
+          import pathlib, sys, tomllib
+          deps = tomllib.loads(pathlib.Path("src/python/pyproject.toml").read_text())["project"]["optional-dependencies"]["dev"]
+          pathlib.Path(sys.argv[1]).write_text("\n".join(deps) + "\n")
+          PY
+            uv pip install --python .venv/bin/python -r "$RUNNER_TEMP/dev-reqs.txt"
+            bin_dir="$RUNNER_TEMP/fathomdb-test-bin"
+            mkdir -p "$bin_dir"
+            wheel_path="$(.venv/bin/python - "$RUNNER_TEMP/fathomdb-test-artifacts" "$GITHUB_SHA" "$bin_dir" <<'PY'
+          import hashlib, json, pathlib, shutil, sys
+          artifact_dir = pathlib.Path(sys.argv[1])
+          expected_sha = sys.argv[2]
+          bin_dir = pathlib.Path(sys.argv[3])
+          manifest = json.loads((artifact_dir / "manifest.json").read_text())
+          assert manifest.get("schema") == "fathomdb.linux-test-artifacts/v1", manifest
+          assert manifest.get("candidate_sha") == expected_sha, manifest
+          wheel_info = manifest["wheel"]
+          wheel = artifact_dir / wheel_info["filename"]
+          assert wheel.is_file() and not wheel.is_symlink()
+          actual = hashlib.sha256(wheel.read_bytes()).hexdigest()
+          expected_digest = wheel_info["sha256"]
+          assert actual == expected_digest, f"{actual} != {expected_digest}"
+          binaries = manifest["binaries"]
+          for name in ("fathomdb", "fathomdb-inspector"):
+              entry = binaries[name]
+              src = artifact_dir / entry["filename"]
+              assert src.is_file() and not src.is_symlink(), f"missing binary artifact {src}"
+              digest = hashlib.sha256(src.read_bytes()).hexdigest()
+              assert digest == entry["sha256"], f"{name} digest mismatch: {digest} != {entry['sha256']}"
+              dst = bin_dir / name
+              shutil.copy2(src, dst)
+              dst.chmod(0o755)
+          print(str(wheel.resolve()))
+          PY
+          )"
+            uv pip install --python .venv/bin/python --no-deps "$wheel_path"
+            printf '%s\n' "$wheel_path" > "$RUNNER_TEMP/fathomdb-prebuilt-wheel.path"
+          }
+          run_capped verify-python-manifest prepare_verify_python
+          wheel_path="$(cat "$RUNNER_TEMP/fathomdb-prebuilt-wheel.path")"
+          echo "FATHOMDB_TESTS_PREBUILT_WHEEL=$wheel_path" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/fathomdb-test-bin" >> "$GITHUB_PATH"
+      - name: agent-test heavy Python suite (pytest-xdist + candidate receipt)
+        env:
+          AGENT_VERBOSE: "1"
+        run: bash scripts/agent-test.sh --tier=heavy --group=python
+      - name: Collect redacted verify-python spill logs
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          spill_dir="${RUNNER_TEMP}/fathomdb-agent-spill-logs-python"
+          bash scripts/collect-agent-spill-logs.sh --source-dir "$AGENT_LOG_DIR" --destination "$spill_dir"
+      - name: Upload redacted verify-python spill logs
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: fathomdb-agent-spill-logs-python-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fathomdb-agent-spill-logs-python
+          if-no-files-found: error
+
+  # Consumes prebuilt debug .node + index.d.ts, runs test:prebuilt + hermetic
+  # production N-API verification without redundant debug rebuilds.
+  verify-ts:
+    needs: [changes, build-linux-test-artifacts]
+    if: >-
+      !cancelled() && needs.changes.result == 'success' &&
+      needs.build-linux-test-artifacts.result == 'success' && (
+      needs.changes.outputs.release_qualification == 'true' ||
+      needs.changes.outputs.ci_workflow == 'true' ||
+      (
+        needs.changes.outputs.docs_only != 'true' &&
+        (
+          needs.changes.outputs.rust == 'true' ||
+          needs.changes.outputs.typescript == 'true' ||
+          needs.changes.outputs.verify_harness == 'true'
+        ) &&
+        needs.changes.outputs.ci_mode != 'lite'
+      )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_GHA_RW_MODE: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork && 'READ_ONLY' || 'READ_WRITE' }}
+      FATHOMDB_NAPI_PREBUILT_DEBUG: "1"
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Configure per-session TMPDIR
+        shell: bash
+        run: |
+          TMPDIR="$RUNNER_TEMP/fathomdb-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -p "$TMPDIR"
+          echo "TMPDIR=$TMPDIR" >> "$GITHUB_ENV"
+          AGENT_LOG_DIR="$(mktemp -d "$RUNNER_TEMP/fathomdb-agent-spills.XXXXXX")"
+          echo "AGENT_LOG_DIR=$AGENT_LOG_DIR" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: "26.13.1"
+          cache: npm
+          cache-dependency-path: src/ts/package-lock.json
+      - uses: dtolnay/rust-toolchain@fa04a1451ff1842e2626ccb99004d0195b455a88 # stable
+        with:
+          toolchain: "1.95.0"
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: "v0.20.1"
+      - name: Configure sccache fail-open
+        shell: bash
+        run: bash scripts/configure-sccache.sh
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          cache-targets: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Download prebuilt Linux test artifacts
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: linux-test-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fathomdb-test-artifacts
+      - name: Verify prebuilt debug N-API artifact, stage into src/ts, and install TS deps
+        env:
+          AGENT_VERBOSE: "1"
+        run: |
+          set -euo pipefail
+          . scripts/lib/agent-output.sh
+          prepare_verify_ts() {
+            set -euo pipefail
+            python3 - "$RUNNER_TEMP/fathomdb-test-artifacts" "$GITHUB_SHA" <<'PY'
+          import hashlib, json, pathlib, shutil, sys
+          artifact_dir = pathlib.Path(sys.argv[1])
+          expected_sha = sys.argv[2]
+          manifest = json.loads((artifact_dir / "manifest.json").read_text())
+          assert manifest.get("schema") == "fathomdb.linux-test-artifacts/v1", manifest
+          assert manifest.get("candidate_sha") == expected_sha, manifest
+          napi = manifest["napi"]
+          node_file = artifact_dir / napi["filename"]
+          dts_file = artifact_dir / napi["declarations"]
+          assert node_file.is_file() and not node_file.is_symlink()
+          assert dts_file.is_file() and not dts_file.is_symlink()
+          assert hashlib.sha256(node_file.read_bytes()).hexdigest() == napi["sha256"]
+          assert hashlib.sha256(dts_file.read_bytes()).hexdigest() == napi["declarations_sha256"]
+          shutil.copy2(node_file, pathlib.Path("src/ts") / node_file.name)
+          shutil.copy2(dts_file, pathlib.Path("src/ts") / dts_file.name)
+          PY
+            cd src/ts && npm ci
+          }
+          run_capped verify-ts-manifest prepare_verify_ts
+      - name: agent-test heavy TypeScript suite (test:prebuilt + hermetic release check)
+        env:
+          AGENT_VERBOSE: "1"
+        run: bash scripts/agent-test.sh --tier=heavy --group=ts
+      - name: Show sccache statistics
+        if: always()
+        shell: bash
+        run: |
+          if [ "${RUSTC_WRAPPER:-}" = "sccache" ]; then
+            sccache --show-stats || true
+          else
+            echo "sccache disabled (fail-open)"
+          fi
+      - name: Collect redacted verify-ts spill logs
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          spill_dir="${RUNNER_TEMP}/fathomdb-agent-spill-logs-ts"
+          bash scripts/collect-agent-spill-logs.sh --source-dir "$AGENT_LOG_DIR" --destination "$spill_dir"
+      - name: Upload redacted verify-ts spill logs
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: fathomdb-agent-spill-logs-ts-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fathomdb-agent-spill-logs-ts
+          if-no-files-found: error
+
+  # Runs release-profile engine/SDK slice measurement & CLI observation suites
+  # in parallel with workspace archive shards.
+  verify-heavy-slices:
+    needs: changes
+    if: >-
+      !cancelled() && needs.changes.result == 'success' && (
+      needs.changes.outputs.release_qualification == 'true' ||
+      needs.changes.outputs.ci_workflow == 'true' ||
+      (
+        needs.changes.outputs.docs_only != 'true' &&
+        (
+          needs.changes.outputs.rust == 'true' ||
+          needs.changes.outputs.verify_harness == 'true' ||
+          needs.changes.outputs.rust_test_harness == 'true'
+        ) &&
+        needs.changes.outputs.ci_mode != 'lite'
+      )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_GHA_RW_MODE: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork && 'READ_ONLY' || 'READ_WRITE' }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Configure per-session TMPDIR
+        shell: bash
+        run: |
+          TMPDIR="$RUNNER_TEMP/fathomdb-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -p "$TMPDIR"
+          echo "TMPDIR=$TMPDIR" >> "$GITHUB_ENV"
+          AGENT_LOG_DIR="$(mktemp -d "$RUNNER_TEMP/fathomdb-agent-spills.XXXXXX")"
+          echo "AGENT_LOG_DIR=$AGENT_LOG_DIR" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: src/python/pyproject.toml
+      - uses: dtolnay/rust-toolchain@fa04a1451ff1842e2626ccb99004d0195b455a88 # stable
+        with:
+          toolchain: "1.95.0"
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: "v0.20.1"
+      - name: Configure sccache fail-open
+        shell: bash
+        run: bash scripts/configure-sccache.sh
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          cache-targets: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Provision checkout .venv via uv
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv venv --seed --python 3.12 .venv
+          python3 - "$RUNNER_TEMP/dev-reqs.txt" <<'PY'
+          import pathlib, sys, tomllib
+          deps = tomllib.loads(pathlib.Path("src/python/pyproject.toml").read_text())["project"]["optional-dependencies"]["dev"]
+          pathlib.Path(sys.argv[1]).write_text("\n".join(deps) + "\n")
+          PY
+          uv pip install --python .venv/bin/python -r "$RUNNER_TEMP/dev-reqs.txt"
+      - name: agent-test heavy-slices group
+        env:
+          AGENT_VERBOSE: "1"
+        run: bash scripts/agent-test.sh --tier=heavy --group=heavy-slices
+      - name: Show sccache statistics
+        if: always()
+        shell: bash
+        run: |
+          if [ "${RUSTC_WRAPPER:-}" = "sccache" ]; then
+            sccache --show-stats || true
+          else
+            echo "sccache disabled (fail-open)"
+          fi
+      - name: Collect redacted verify-heavy-slices spill logs
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          spill_dir="${RUNNER_TEMP}/fathomdb-agent-spill-logs-heavy-slices"
+          bash scripts/collect-agent-spill-logs.sh --source-dir "$AGENT_LOG_DIR" --destination "$spill_dir"
+      - name: Upload redacted verify-heavy-slices spill logs
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: fathomdb-agent-spill-logs-heavy-slices-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fathomdb-agent-spill-logs-heavy-slices
+          if-no-files-found: error
+
+  # Canonical `verify` status check aggregator enforcing the complete heavy-tier
+  # truth table against `changes` (fail-closed if any builder or consumer fails
+  # or is unexpectedly skipped).
+  verify:
+    needs:
+      - changes
+      - verify-rust-build
+      - verify-rust-shard
+      - verify-rust-doctests
+      - build-linux-test-artifacts
+      - verify-python
+      - verify-ts
+      - verify-heavy-slices
     if: >-
       !cancelled() && needs.changes.result == 'success' && (
       needs.changes.outputs.release_qualification == 'true' ||
@@ -411,83 +1183,94 @@ jobs:
       )
       )
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 5
     steps:
-      # H-5 (pre-0.6.0 security fix): pin third-party actions to commit SHAs.
-      # 0.8.9 Slice 1: fetch-depth 0 so the AC-050c removal-detect gate can
-      # resolve its base ref (v0.6.1 tag); the default shallow checkout has no
-      # tags, which made `git diff v0.6.1..HEAD` fail (`bad revision`) once the
-      # bootstrap un-mask let agent-security.sh actually reach AC-050c.
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          fetch-depth: 0
-      - name: Configure per-session TMPDIR
+      - name: Enforce heavy-tier verify truth table
         shell: bash
-        run: |
-          # Per-session TMPDIR root so cleanup is one rm -rf at job end (GH #40).
-          # Set via $GITHUB_ENV — runner.* context isn't available at job-env level.
-          TMPDIR="$RUNNER_TEMP/fathomdb-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          mkdir -p "$TMPDIR"
-          echo "TMPDIR=$TMPDIR" >> "$GITHUB_ENV"
-          AGENT_LOG_DIR="$(mktemp -d "$RUNNER_TEMP/fathomdb-agent-spills.XXXXXX")"
-          echo "AGENT_LOG_DIR=$AGENT_LOG_DIR" >> "$GITHUB_ENV"
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: src/python/pyproject.toml
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
-        with:
-          node-version: "26.13.1"
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            src/ts/package-lock.json
-      - uses: dtolnay/rust-toolchain@fa04a1451ff1842e2626ccb99004d0195b455a88 # stable
-        with:
-          toolchain: "1.95.0"
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
-      - name: Cache pinned Actionlint binary
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/go/bin/actionlint
-          key: actionlint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/lib/actionlint-version.sh', 'scripts/install-actionlint.sh') }}
-      - name: Cache pinned ShellCheck archive
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/fathomdb/shellcheck
-          key: shellcheck-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/lib/shellcheck-version.sh', 'scripts/install-shellcheck.sh') }}
-      - name: Bootstrap heavy test dependencies
-        run: bash scripts/bootstrap-heavy.sh
-      - name: agent-verify heavy (Rust -> Python -> TypeScript)
         env:
-          # run_capped is normally quiet on success. CI needs per-suite timing
-          # and status to expose a growing slow tail before it becomes a
-          # failure; agent-suite-run also mirrors this table to the step
-          # summary.
-          AGENT_VERBOSE: "1"
-        run: bash scripts/agent-verify.sh --tier=heavy
-      # run_capped keeps full diagnostics in the invocation-owned spill directory,
-      # while the job log exposes
-      # only its first 200 lines. Collect redacted, regular spill files after
-      # any verify failure so a long test/ruff failure remains root-causable
-      # after this ephemeral runner exits. The collector deliberately rejects
-      # symlinks and removes environment-transcript lines before artifacting.
-      - name: Collect redacted agent verifier spill logs
-        if: failure()
-        shell: bash
+          OUT_RELEASE_QUALIFICATION: ${{ needs.changes.outputs.release_qualification }}
+          OUT_CI_WORKFLOW: ${{ needs.changes.outputs.ci_workflow }}
+          OUT_DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
+          OUT_CI_MODE: ${{ needs.changes.outputs.ci_mode }}
+          OUT_RUST: ${{ needs.changes.outputs.rust }}
+          OUT_PYTHON: ${{ needs.changes.outputs.python }}
+          OUT_TYPESCRIPT: ${{ needs.changes.outputs.typescript }}
+          OUT_INSPECTOR: ${{ needs.changes.outputs.inspector }}
+          OUT_VERIFY_HARNESS: ${{ needs.changes.outputs.verify_harness }}
+          OUT_RUST_TEST_HARNESS: ${{ needs.changes.outputs.rust_test_harness }}
+          RES_VERIFY_RUST_BUILD: ${{ needs.verify-rust-build.result }}
+          RES_VERIFY_RUST_SHARD: ${{ needs.verify-rust-shard.result }}
+          RES_VERIFY_RUST_DOCTESTS: ${{ needs.verify-rust-doctests.result }}
+          RES_BUILD_LINUX_TEST_ARTIFACTS: ${{ needs.build-linux-test-artifacts.result }}
+          RES_VERIFY_PYTHON: ${{ needs.verify-python.result }}
+          RES_VERIFY_TS: ${{ needs.verify-ts.result }}
+          RES_VERIFY_HEAVY_SLICES: ${{ needs.verify-heavy-slices.result }}
         run: |
           set -euo pipefail
-          spill_dir="${RUNNER_TEMP}/fathomdb-agent-spill-logs"
-          bash scripts/collect-agent-spill-logs.sh --source-dir "$AGENT_LOG_DIR" --destination "$spill_dir"
-      - name: Upload redacted agent verifier spill logs
-        if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: fathomdb-agent-spill-logs-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/fathomdb-agent-spill-logs
-          if-no-files-found: error
+          full_override=false
+          if [ "$OUT_RELEASE_QUALIFICATION" = "true" ] || [ "$OUT_CI_WORKFLOW" = "true" ]; then
+            full_override=true
+          fi
+          active_code=false
+          if [ "$OUT_DOCS_ONLY" != "true" ] && [ "$OUT_CI_MODE" != "lite" ]; then
+            active_code=true
+          fi
+
+          expect_rust=false
+          expect_builder=false
+          expect_python=false
+          expect_ts=false
+          expect_heavy_slices=false
+
+          if [ "$full_override" = "true" ]; then
+            expect_rust=true
+            expect_builder=true
+            expect_python=true
+            expect_ts=true
+            expect_heavy_slices=true
+          elif [ "$active_code" = "true" ]; then
+            if [ "$OUT_RUST" = "true" ] || [ "$OUT_INSPECTOR" = "true" ] || [ "$OUT_VERIFY_HARNESS" = "true" ] || [ "$OUT_RUST_TEST_HARNESS" = "true" ]; then
+              expect_rust=true
+            fi
+            if [ "$OUT_RUST" = "true" ] || [ "$OUT_PYTHON" = "true" ] || [ "$OUT_TYPESCRIPT" = "true" ] || [ "$OUT_VERIFY_HARNESS" = "true" ]; then
+              expect_builder=true
+            fi
+            if [ "$OUT_RUST" = "true" ] || [ "$OUT_PYTHON" = "true" ] || [ "$OUT_VERIFY_HARNESS" = "true" ]; then
+              expect_python=true
+            fi
+            if [ "$OUT_RUST" = "true" ] || [ "$OUT_TYPESCRIPT" = "true" ] || [ "$OUT_VERIFY_HARNESS" = "true" ]; then
+              expect_ts=true
+            fi
+            if [ "$OUT_RUST" = "true" ] || [ "$OUT_VERIFY_HARNESS" = "true" ] || [ "$OUT_RUST_TEST_HARNESS" = "true" ]; then
+              expect_heavy_slices=true
+            fi
+          fi
+
+          failed=0
+          check_job() {
+            local job="$1" expected="$2" actual="$3"
+            printf 'verify-truth-table: job=%s expected=%s actual=%s\n' "$job" "$expected" "$actual"
+            if [ "$expected" = "true" ]; then
+              if [ "$actual" != "success" ]; then
+                printf '::error title=verify gate failed::required job %s had result=%s\n' "$job" "$actual"
+                failed=1
+              fi
+            else
+              if [ "$actual" = "failure" ] || [ "$actual" = "cancelled" ]; then
+                printf '::error title=verify gate failed::upstream job %s had result=%s\n' "$job" "$actual"
+                failed=1
+              fi
+            fi
+          }
+
+          check_job verify-rust-build "$expect_rust" "$RES_VERIFY_RUST_BUILD"
+          check_job verify-rust-shard "$expect_rust" "$RES_VERIFY_RUST_SHARD"
+          check_job verify-rust-doctests "$expect_rust" "$RES_VERIFY_RUST_DOCTESTS"
+          check_job build-linux-test-artifacts "$expect_builder" "$RES_BUILD_LINUX_TEST_ARTIFACTS"
+          check_job verify-python "$expect_python" "$RES_VERIFY_PYTHON"
+          check_job verify-ts "$expect_ts" "$RES_VERIFY_TS"
+          check_job verify-heavy-slices "$expect_heavy_slices" "$RES_VERIFY_HEAVY_SLICES"
+          exit "$failed"
 
   # 0.8.32 Slice 30 (WP-30C): Inspector tooling, JS unit, and live Playwright
   # browser smoke (api.mjs, ux.mjs, scope.mjs) scoped to Inspector changes and
@@ -521,6 +1304,9 @@ jobs:
         with:
           toolchain: "1.95.0"
       - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          cache-targets: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Inspector tooling tests
         run: python3 -m unittest discover -s src/inspector/tests/tools -p 'test_*.py'
       - name: Inspector JS unit tests
@@ -672,18 +1458,8 @@ jobs:
             du -sB1 "$RUNNER_TEMP"
           } | tee -a "$RUNNER_TEMP/rust-workspace-resources.log"
 
-
-  # Gate (n) — agent-security battery (AC-036/037/038/050a/050c).
-  #
-  # 0.8.0 Slice 40 (Q3/META): the agent-verify job above already runs
-  # STRICT=1 agent-security.sh, but on ubuntu-latest (24.04) AppArmor
-  # restricts unprivileged user namespaces, so the AC-037 netns-deny-egress
-  # fixture cannot actually create its userns there. This dedicated job pins
-  # the security battery to ubuntu-22.04, which permits unprivileged userns
-  # by default, so AC-037 genuinely exercises (the home of AC-037 per
-  # acceptance.md). STRICT=1 promotes any toolchain blocker to a hard
-  # failure — a blocker here means AC-037 did NOT run, which must fail the
-  # gate rather than pass vacuously.
+  # Gate (n) — agent-security battery (AC-036/037/038/050a/050c) on ubuntu-22.04
+  # where unprivileged userns is permitted for live AC-037.
   security:
     needs: changes
     if: >-
@@ -703,9 +1479,12 @@ jobs:
       )
     runs-on: ubuntu-22.04
     timeout-minutes: 20
+    env:
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_GHA_RW_MODE: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork && 'READ_ONLY' || 'READ_WRITE' }}
     steps:
-      # 0.8.9 Slice 1: fetch-depth 0 so AC-050c removal-detect can resolve its
-      # v0.6.1 base tag (see the verify job above for the same rationale).
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           fetch-depth: 0
@@ -721,22 +1500,46 @@ jobs:
       - uses: dtolnay/rust-toolchain@fa04a1451ff1842e2626ccb99004d0195b455a88 # stable
         with:
           toolchain: "1.95.0"
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: "v0.20.1"
+      - name: Configure sccache fail-open
+        shell: bash
+        run: bash scripts/configure-sccache.sh
       - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          cache-targets: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: nextest@0.9.152
+      - name: Cache Lychee binary
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/lychee
+          key: lychee-ubuntu-22.04-${{ runner.os }}-${{ runner.arch }}-1.95.0-${{ hashFiles('scripts/bootstrap.sh') }}
       - name: Bootstrap dev tooling (installs strace for AC-036/AC-037)
         run: bash scripts/bootstrap.sh
       - name: agent-security (AC-036/037/038/050a/050c)
         run: STRICT=1 bash scripts/agent-security.sh
+      - name: Show sccache statistics
+        if: always()
+        shell: bash
+        run: |
+          if [ "${RUSTC_WRAPPER:-}" = "sccache" ]; then
+            sccache --show-stats || true
+          else
+            echo "sccache disabled (fail-open)"
+          fi
 
-  # EU-5c — pre-warm the BGE-small embedder weight cache (~133 MB from HF)
-  # via actions/cache, then run the network-hitting EU-5b tests against the
-  # warm cache. If the warm step fails (e.g. HF unreachable), the env-gate
-  # `FATHOMDB_SKIP_NETWORK_TESTS=1` is exported and the gated tests skip
-  # cleanly with a log line instead of failing the job. On the happy path
-  # the env var stays unset and the tests run normally — fast on warm cache.
+  # EU-5c — pre-warm BGE-small cache and run network-gated tests. Reuses the
+  # prebuilt debug N-API addon from build-linux-test-artifacts + sccache + uv,
+  # while keeping Python at shipped parity (no test-hooks).
   default-embedder-tests:
-    needs: changes
+    needs: [changes, build-linux-test-artifacts]
     if: >-
-      !cancelled() && needs.changes.result == 'success' && (
+      !cancelled() && needs.changes.result == 'success' &&
+      needs.build-linux-test-artifacts.result == 'success' && (
       needs.changes.outputs.release_qualification == 'true' ||
       needs.changes.outputs.ci_workflow == 'true' ||
       (
@@ -751,6 +1554,11 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_GHA_RW_MODE: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork && 'READ_ONLY' || 'READ_WRITE' }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - name: Configure per-session TMPDIR
@@ -762,21 +1570,22 @@ jobs:
       - uses: dtolnay/rust-toolchain@fa04a1451ff1842e2626ccb99004d0195b455a88 # stable
         with:
           toolchain: "1.95.0"
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: "v0.20.1"
+      - name: Configure sccache fail-open
+        shell: bash
+        run: bash scripts/configure-sccache.sh
       - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
-      # H-5: pin third-party actions to commit SHAs. Cache key is
-      # runner.os + model identity + HF revision (see
-      # fathomdb-embedder/src/loader.rs::HF_REVISION). Bumping the
-      # revision invalidates the cache cleanly.
+        with:
+          cache-targets: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Restore BGE embedder weight cache
         id: bge-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/fathomdb/embedders
           key: ${{ runner.os }}-fathomdb-embedder-bge-small-en-v1.5-5c38ec7c405ec4b44b94cc5a9bb96e735b38267a
-          # Future revision bumps should still benefit from partial
-          # restoration (the loader will sha-verify each file and refetch
-          # only mismatched ones). Without this, a SHA bump = 100% cold
-          # miss (~133 MB redownload from HF).
           restore-keys: |
             ${{ runner.os }}-fathomdb-embedder-bge-small-en-v1.5-
             ${{ runner.os }}-fathomdb-embedder-
@@ -787,10 +1596,6 @@ jobs:
           BGE_CACHE_HIT: ${{ steps.bge-cache.outputs.cache-hit }}
         run: |
           set +e
-          # Surface cache-hit outcome as a GitHub Actions notice so it
-          # shows up in the run summary without log-diving. A regression
-          # that breaks the cache key (silently forcing cold downloads
-          # on every run) becomes visible at a glance here.
           echo "::notice title=BGE cache::hit=$BGE_CACHE_HIT"
           cargo run --quiet -p fathomdb-cli --features default-embedder \
             --bin fathomdb -- doctor warm-cache --json
@@ -806,58 +1611,77 @@ jobs:
               echo "- warm-cache-exit-code: ${rc}"
             } >> "$GITHUB_STEP_SUMMARY"
           fi
-          # The warm command is advisory; failures writing its evidence remain fatal.
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: src/python/pyproject.toml
-      - name: Install the Python binding from this checkout
-        run: python -m pip install -e 'src/python[dev]'
-      # The generic agent loop deliberately sets FATHOMDB_SKIP_NETWORK_TESTS=1
-      # so developers can run its full prework without a live model download.
-      # This cache-owning job runs the complementary live/release TypeScript
-      # coverage and the one Python edge-body graph-arm fixture that requires a
-      # live embedder. On a warm failure they inherit the conditional
-      # GITHUB_ENV skip gate above, while non-network and release-surface
-      # assertions still run.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: src/python/pyproject.toml
+      - name: Install the Python binding from this checkout (shipped parity, no test-hooks)
+        run: |
+          set -euo pipefail
+          uv venv --seed --python 3.12 .venv
+          uv pip install --python .venv/bin/python -e 'src/python[dev]'
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
           node-version: "26.13.1"
           cache: npm
           cache-dependency-path: src/ts/package-lock.json
+      - name: Download prebuilt Linux test artifacts
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: linux-test-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fathomdb-test-artifacts
+      - name: Verify prebuilt debug N-API artifact and stage into src/ts
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/fathomdb-test-artifacts" "$GITHUB_SHA" <<'PY'
+          import hashlib, json, pathlib, shutil, sys
+          artifact_dir = pathlib.Path(sys.argv[1])
+          expected_sha = sys.argv[2]
+          manifest = json.loads((artifact_dir / "manifest.json").read_text())
+          assert manifest.get("schema") == "fathomdb.linux-test-artifacts/v1", manifest
+          assert manifest.get("candidate_sha") == expected_sha, manifest
+          napi = manifest["napi"]
+          node_file = artifact_dir / napi["filename"]
+          dts_file = artifact_dir / napi["declarations"]
+          assert node_file.is_file() and not node_file.is_symlink()
+          assert dts_file.is_file() and not dts_file.is_symlink()
+          assert hashlib.sha256(node_file.read_bytes()).hexdigest() == napi["sha256"]
+          assert hashlib.sha256(dts_file.read_bytes()).hexdigest() == napi["declarations_sha256"]
+          shutil.copy2(node_file, pathlib.Path("src/ts") / node_file.name)
+          shutil.copy2(dts_file, pathlib.Path("src/ts") / dts_file.name)
+          PY
       - name: Install locked TypeScript test dependencies
         run: cd src/ts && npm ci
-      - name: Build native debug TypeScript test binding
-        run: cd src/ts && npm run build:native:debug
       - name: Emit TypeScript test files
         run: cd src/ts && npm exec -- tsc -p tsconfig.json
       - name: Default-embedder and release-surface TypeScript tests
         run: |
+          set -euo pipefail
           cd src/ts
-          # Each file starts a native engine and may load the BGE model. Run a
-          # fresh Node test runner for each file: Node 25's multi-file runner
-          # can retain an exited child's IPC handles, and concurrent children
-          # contend for the same finite runner memory and CPU.
-          for test_file in \
+          # Run the 7 pure BGE-cache Node suites with bounded concurrency (-P 2)
+          # and run release-surface.test.js sequentially afterwards so its
+          # `cargo build --release` never contends with concurrent Node workers.
+          printf '%s\n' \
             dist/tests/embed-batch-cls.test.js \
             dist/tests/embedder-event-narrowing.test.js \
             dist/tests/functional-embed.test.js \
-            dist/tests/release-surface.test.js \
             dist/tests/slice20c-flush-barrier.test.js \
             dist/tests/slice40-wp40d.test.js \
             dist/tests/tc67-unsupported-vector-kind-report.test.js \
-            dist/tests/use-default-embedder.test.js
-          do
-            RELEASE_SURFACE_TESTS=1 node --test "$test_file"
-          done
+            dist/tests/use-default-embedder.test.js \
+            | xargs -r -n1 -P 2 env RELEASE_SURFACE_TESTS=1 node --test
+          RELEASE_SURFACE_TESTS=1 node --test dist/tests/release-surface.test.js
       - name: Network-hitting EU-5b tests (engine)
         run: |
           cargo test -p fathomdb-engine --features default-embedder \
             --test eu5b_lockflip
       - name: Network-hitting Python SDK tests
         run: |
-          python -m pytest \
+          .venv/bin/python -m pytest \
             src/python/tests/test_use_default_embedder.py \
             src/python/tests/test_embed.py \
             src/python/tests/test_functional_graph_arm.py::test_edge_body_enables_edge_fact_seeding \
@@ -866,68 +1690,19 @@ jobs:
         run: |
           cargo test -p fathomdb-cli --features default-embedder \
             --test cli_warm_cache
-
-  # 0.8.23 Slice 60: a separate OS process holds a real SQLite WAL read
-  # snapshot while `excise_source` attempts its truncating checkpoint. This is
-  # deliberately a focused Windows x64 source test, not artifact validation:
-  # its retained log records elapsed checkpoint time and the typed lock result.
-  windows-wal-checkpoint-diagnosis:
-    needs: changes
-    if: >-
-      !cancelled() && needs.changes.result == 'success' && (
-      needs.changes.outputs.release_qualification == 'true' ||
-      needs.changes.outputs.ci_workflow == 'true' ||
-      (
-        needs.changes.outputs.docs_only != 'true' &&
-        (
-          needs.changes.outputs.rust == 'true'
-        ) &&
-        needs.changes.outputs.ci_mode != 'lite'
-      )
-      )
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-      - uses: dtolnay/rust-toolchain@fa04a1451ff1842e2626ccb99004d0195b455a88 # stable
-        with:
-          toolchain: "1.95.0"
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
-      - name: Run cross-process WAL checkpoint diagnosis
-        shell: pwsh
-        run: |
-          cargo test -p fathomdb-engine --features operator --test erasure_completeness erasure_busy_cross_process_windows_yields_typed_diagnostic -- --exact --nocapture 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\slice60-windows-wal-diagnostic.log"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Execute real Windows canonical and verbatim path controls
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          foreach ($selector in @('tests::local_canonical_path_does_not_strand_idle_wal_readers', 'tests::unpatched_sqlite_refuses_unsimplifiable_local_verbatim_paths')) {
-            $output = @(cargo test --locked -p fathomdb-engine --features operator --lib $selector -- --exact --nocapture 2>&1)
-            $exit = $LASTEXITCODE
-            $text = $output -join "`n"
-            Write-Output $text
-            if ($exit -ne 0 -or $text -notmatch '1 passed; 0 failed') { throw "Windows path selector did not execute/pass: $selector exit=$exit" }
-          }
-      - name: Run Windows fathomdb migrate 37-to-38 CLI smoke tests
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          cargo test --locked -p fathomdb-cli --test migrate_cli -- --nocapture
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Upload cross-process WAL checkpoint diagnostics
+      - name: Show sccache statistics
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: slice60-windows-wal-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/slice60-windows-wal-diagnostic.log
-          if-no-files-found: error
+        shell: bash
+        run: |
+          if [ "${RUSTC_WRAPPER:-}" = "sccache" ]; then
+            sccache --show-stats || true
+          else
+            echo "sccache disabled (fail-open)"
+          fi
 
-  # Slice 65 extends the Slice 60 external-holder witness with private,
-  # redacted ownership attribution. The managed-reader control is real SQLite
-  # on a reader-worker connection; the child control remains the external
-  # comparison. Its artifact contains role/index/phase and checkpoint counters
-  # only—never a database path, SQL, query text, source id, or result data.
+  # Consolidated hosted Windows x64 WAL diagnosis, path controls, migrate CLI
+  # smoke, and Slice 65 ownership attribution. Compiles fathomdb-engine
+  # (--features operator) once and runs erasure_busy_cross_process_windows once.
   windows-wal-attribution:
     needs: changes
     if: >-
@@ -945,7 +1720,7 @@ jobs:
       )
       )
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -955,6 +1730,8 @@ jobs:
         with:
           toolchain: "1.95.0"
       - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Detect Slice 65 attribution source
         id: slice65-source
         shell: pwsh
@@ -1075,12 +1852,34 @@ jobs:
             Write-Error "one or more Slice 65 engine selectors selected zero tests"
             exit 1
           }
-          cargo test -p fathomdb-engine --features operator --test erasure_completeness erasure_busy_cross_process_windows_yields_typed_diagnostic -- --exact --nocapture 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\slice65-windows-wal-attribution.log" -Append
+      - name: Run cross-process WAL checkpoint diagnosis
+        shell: pwsh
+        run: |
+          $diagLog = "$env:RUNNER_TEMP\slice60-windows-wal-diagnostic.log"
+          $artifact = "$env:RUNNER_TEMP\slice65-windows-wal-attribution.log"
+          cargo test -p fathomdb-engine --features operator --test erasure_completeness erasure_busy_cross_process_windows_yields_typed_diagnostic -- --exact --nocapture 2>&1 | Tee-Object -FilePath $diagLog | Tee-Object -FilePath $artifact -Append
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (@(Select-String -Path $artifact -SimpleMatch 'running 1 test').Count -lt 5) {
+          if (-not (Select-String -Path $diagLog -SimpleMatch 'running 1 test' -Quiet)) {
             Write-Error "external-reader attribution command selected zero tests"
             exit 1
           }
+      - name: Execute real Windows canonical and verbatim path controls
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($selector in @('tests::local_canonical_path_does_not_strand_idle_wal_readers', 'tests::unpatched_sqlite_refuses_unsimplifiable_local_verbatim_paths')) {
+            $output = @(cargo test --locked -p fathomdb-engine --features operator --lib $selector -- --exact --nocapture 2>&1)
+            $exit = $LASTEXITCODE
+            $text = $output -join "`n"
+            Write-Output $text
+            if ($exit -ne 0 -or $text -notmatch '1 passed; 0 failed') { throw "Windows path selector did not execute/pass: $selector exit=$exit" }
+          }
+      - name: Run Windows fathomdb migrate 37-to-38 CLI smoke tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo test --locked -p fathomdb-cli --test migrate_cli -- --nocapture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build current disposable test-hooks wheel
         if: steps.slice65-source.outputs.available == 'true'
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
@@ -1210,6 +2009,13 @@ jobs:
           python scripts/release/native-artifact-receipts.py write-wal --candidate-sha "$env:GITHUB_SHA" --wheel $currentWheel --hook-contract "$env:GITHUB_WORKSPACE\scripts\release\smoke\python-test-hooks-v1.json" --command windows-wal-attribution --output "$env:RUNNER_TEMP\slice50-windows-wal-receipt.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Output "slice65_wal installed_wheel_controls=passed" | Tee-Object -FilePath $artifact -Append
+      - name: Upload cross-process WAL checkpoint diagnostics
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: slice60-windows-wal-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/slice60-windows-wal-diagnostic.log
+          if-no-files-found: error
       - name: Upload WAL ownership attribution diagnostics
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
@@ -1220,136 +2026,10 @@ jobs:
             ${{ runner.temp }}/slice50-windows-wal-receipt.json
           if-no-files-found: error
 
-   # EU-6 FIX-1 / ADR-0.6.0-default-embedder.md EMB-3 — wheel-size gate.
-  #
-  # Per `dev/design/0.7.1-EU-6-FIX-1-design.md` D2:
-  #   * The SHIPPED wheel (with `default-embedder` feature ON, the
-  #     surface a `pip install fathomdb` user actually consumes) is the
-  #     GATED artifact. Each platform has its own `baseline_bytes`;
-  #     regression > 20 MB blocks. This is the canary that matters.
-  #   * The NO-FEATURE wheel is built informationally per matrix entry
-  #     and recorded in the job summary so accidental dependency creep
-  #     on the minimal-deps build path is still visible — but not gated.
-  #
-  # 0.8.22 validates the shipped Python wheel on Linux glibc x64/ARM64,
-  # macOS x64/ARM64, and Windows x64. Musl and other targets remain unsupported.
-  wheel-size-gate:
-    needs: changes
-    if: >-
-      !cancelled() && needs.changes.result == 'success' && (
-      needs.changes.outputs.release_qualification == 'true' ||
-      needs.changes.outputs.ci_workflow == 'true' ||
-      (
-        needs.changes.outputs.docs_only != 'true' &&
-        (
-          needs.changes.outputs.rust == 'true' ||
-          needs.changes.outputs.python == 'true'
-        ) &&
-        needs.changes.outputs.ci_mode != 'lite'
-      )
-      )
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            label: linux-x64
-            manylinux: "2_28"
-            # Measured on FIX-1 GREEN commit (Linux x86_64, abi3 cp310):
-            # no-feature ≈ 3.06 MB, with-feature ≈ 6.16 MB. Baseline
-            # = with-feature + ~20% headroom so Cargo.lock churn does
-            # not whip the gate; the 20 MB regression budget on top of
-            # this absorbs intentional dependency bumps.
-            baseline_bytes: 7400000
-          - runner: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            label: linux-arm64
-            manylinux: "2_28"
-            baseline_bytes: 7400000
-          - runner: macos-15-intel
-            target: x86_64-apple-darwin
-            label: darwin-x64
-            manylinux: "auto"
-            baseline_bytes: 7400000
-          - runner: macos-15
-            target: aarch64-apple-darwin
-            label: darwin-arm64
-            manylinux: "auto"
-            baseline_bytes: 7400000
-          - runner: windows-latest
-            target: x86_64-pc-windows-msvc
-            label: win32-x64
-            manylinux: "auto"
-            baseline_bytes: 7400000
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
-        with:
-          python-version: "3.11"
-      - uses: dtolnay/rust-toolchain@fa04a1451ff1842e2626ccb99004d0195b455a88 # stable
-        with:
-          toolchain: "1.95.0"
-          targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
-      # Use PyO3/maturin-action (the same SHA as release.yml's build-python)
-      # so the tested wheel follows the release build path exactly.
-      # Build the with-feature wheel first — this is the shipped
-      # artifact and the GATED build. `--features` REPLACES the
-      # pyproject list, so the explicit list here is what gets built
-      # regardless of what pyproject.toml carries.
-      - name: Build wheel (with default-embedder feature; shipped artifact)
-        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
-        with:
-          target: ${{ matrix.target }}
-          args: --release --out dist-feature -i python3.11 --features pyo3/extension-module,default-embedder
-          manylinux: ${{ matrix.manylinux || 'auto' }}
-          working-directory: src/python
-      # No-feature wheel: informational only. Recorded to detect
-      # accidental dependency creep on the minimal-deps tree.
-      - name: Build wheel (no default-embedder feature; informational)
-        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
-        with:
-          target: ${{ matrix.target }}
-          args: --release --out dist-nofeature -i python3.11 --features pyo3/extension-module
-          manylinux: ${{ matrix.manylinux || 'auto' }}
-          working-directory: src/python
-      - name: Assert wheel-size gate
-        shell: bash
-        working-directory: src/python
-        run: |
-          set -euo pipefail
-          BASELINE=${{ matrix.baseline_bytes }}
-          BUDGET=$((20 * 1024 * 1024)) # 20 MB, per EMB-3
-          FEAT=$(stat -c%s dist-feature/*.whl 2>/dev/null || stat -f%z dist-feature/*.whl)
-          NOFEAT=$(stat -c%s dist-nofeature/*.whl 2>/dev/null || stat -f%z dist-nofeature/*.whl)
-          DELTA=$(( FEAT - BASELINE ))
-          FEATDELTA=$(( FEAT - NOFEAT ))
-          echo "::notice title=wheel-size (${{ matrix.label }})::with-feature=${FEAT}B baseline=${BASELINE}B delta=${DELTA}B; no-feature=${NOFEAT}B (informational)"
-          {
-            echo "## Wheel-size gate (${{ matrix.label }})"
-            echo ""
-            echo "| metric | value |"
-            echo "| --- | --- |"
-            echo "| with-feature wheel (shipped, GATED) | ${FEAT} B |"
-            echo "| baseline | ${BASELINE} B |"
-            echo "| delta vs baseline | ${DELTA} B |"
-            echo "| budget (blocking) | ${BUDGET} B |"
-            echo "| no-feature wheel | ${NOFEAT} B (informational only) |"
-            echo "| with-feature delta vs no-feature | ${FEATDELTA} B (informational only) |"
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$DELTA" -gt "$BUDGET" ]; then
-            echo "::error title=wheel-size regression::with-feature wheel grew ${DELTA} B vs baseline ${BASELINE} B (budget ${BUDGET} B)"
-            exit 1
-          fi
-
-  # Slice 15 — native artifacts are not proven merely because they build. On
-  # every release-ready host, build the shipped Python wheel and the matched
-  # N-API platform package, install both from local files only, and exercise
-  # open/write/search/close/process-exit. Registry-install smokes intentionally
-  # remain the post-publish Slice 20 release gate.
+  # Slice 15 + EU-6 FIX-1 / EMB-3: Build the shipped Python wheel and N-API
+  # platform package on every release-ready host, enforce the 20 MB wheel-size
+  # regression budget inline against the shipped wheel, emit the informational
+  # no-feature size only on linux-x64-gnu, and execute local-artifact smokes.
   native-artifact-runtime-validation:
     needs: changes
     if: >-
@@ -1375,22 +2055,30 @@ jobs:
             target: x86_64-unknown-linux-gnu
             label: linux-x64-gnu
             manylinux: "2_28"
+            # Measured on FIX-1 GREEN commit (Linux x86_64, abi3 cp310):
+            # no-feature ~ 3.06 MB, with-feature ~ 6.16 MB. Baseline = +20%
+            # headroom; 20 MB regression budget absorbs intentional deps.
+            baseline_bytes: 7400000
           - runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             label: linux-arm64-gnu
             manylinux: "2_28"
+            baseline_bytes: 7400000
           - runner: macos-15-intel
             target: x86_64-apple-darwin
             label: darwin-x64
             manylinux: "auto"
+            baseline_bytes: 7400000
           - runner: macos-15
             target: aarch64-apple-darwin
             label: darwin-arm64
             manylinux: "auto"
+            baseline_bytes: 7400000
           - runner: windows-latest
             target: x86_64-pc-windows-msvc
             label: win32-x64-msvc
             manylinux: "auto"
+            baseline_bytes: 7400000
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
@@ -1423,6 +2111,8 @@ jobs:
           toolchain: "1.95.0"
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build local Python wheel
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
@@ -1430,6 +2120,59 @@ jobs:
           args: --release --out dist --features pyo3/extension-module,default-embedder -i python3.11
           manylinux: ${{ matrix.manylinux }}
           working-directory: src/python
+      - name: Build wheel (no default-embedder feature; informational)
+        if: matrix.label == 'linux-x64-gnu'
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          target: ${{ matrix.target }}
+          args: --release --out dist-nofeature -i python3.11 --features pyo3/extension-module
+          manylinux: ${{ matrix.manylinux }}
+          working-directory: src/python
+      - name: Assert wheel-size gate
+        shell: bash
+        working-directory: src/python
+        run: |
+          set -euo pipefail
+          BASELINE=${{ matrix.baseline_bytes }}
+          BUDGET=$((20 * 1024 * 1024)) # 20 MB, per EMB-3
+          shopt -s nullglob
+          feat_wheels=(dist/*.whl)
+          if [ "${#feat_wheels[@]}" -ne 1 ]; then
+            printf 'expected 1 shipped wheel in dist/, got %s\n' "${#feat_wheels[@]}" >&2
+            exit 1
+          fi
+          FEAT=$(stat -c%s "${feat_wheels[0]}" 2>/dev/null || stat -f%z "${feat_wheels[0]}")
+          DELTA=$(( FEAT - BASELINE ))
+          if [ "${{ matrix.label }}" = "linux-x64-gnu" ]; then
+            nofeat_wheels=(dist-nofeature/*.whl)
+            if [ "${#nofeat_wheels[@]}" -ne 1 ]; then
+              printf 'expected 1 no-feature wheel in dist-nofeature/, got %s\n' "${#nofeat_wheels[@]}" >&2
+              exit 1
+            fi
+            NOFEAT=$(stat -c%s "${nofeat_wheels[0]}" 2>/dev/null || stat -f%z "${nofeat_wheels[0]}")
+            FEATDELTA=$(( FEAT - NOFEAT ))
+            echo "::notice title=wheel-size (${{ matrix.label }})::with-feature=${FEAT}B baseline=${BASELINE}B delta=${DELTA}B; no-feature=${NOFEAT}B (informational)"
+          else
+            NOFEAT="n/a"
+            FEATDELTA="n/a"
+            echo "::notice title=wheel-size (${{ matrix.label }})::with-feature=${FEAT}B baseline=${BASELINE}B delta=${DELTA}B"
+          fi
+          {
+            echo "## Wheel-size gate (${{ matrix.label }})"
+            echo ""
+            echo "| metric | value |"
+            echo "| --- | --- |"
+            echo "| with-feature wheel (shipped, GATED) | ${FEAT} B |"
+            echo "| baseline | ${BASELINE} B |"
+            echo "| delta vs baseline | ${DELTA} B |"
+            echo "| budget (blocking) | ${BUDGET} B |"
+            echo "| no-feature wheel | ${NOFEAT} (informational only, linux-x64-gnu) |"
+            echo "| with-feature delta vs no-feature | ${FEATDELTA} (informational only, linux-x64-gnu) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$DELTA" -gt "$BUDGET" ]; then
+            echo "::error title=wheel-size regression::with-feature wheel grew ${DELTA} B vs baseline ${BASELINE} B (budget ${BUDGET} B)"
+            exit 1
+          fi
       - name: Build local N-API artifact and TypeScript package
         if: matrix.label != 'linux-arm64-gnu'
         working-directory: src/ts
@@ -1442,15 +2185,25 @@ jobs:
       - name: Provision release ARM64 manylinux producer
         if: matrix.label == 'linux-arm64-gnu'
         run: bash scripts/release/provision-napi-manylinux.sh
+      - name: Restore ARM64 manylinux Cargo target cache
+        id: arm64-napi-cache
+        if: matrix.label == 'linux-arm64-gnu'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/fathomdb-arm64-target
+          key: arm64-napi-1.95.0-${{ matrix.label }}-${{ hashFiles('Cargo.lock', 'scripts/release/napi-artifact-contract.sh') }}
+          restore-keys: |
+            arm64-napi-1.95.0-${{ matrix.label }}-
       - name: Build release ARM64 addon and check floor
         if: matrix.label == 'linux-arm64-gnu'
         shell: bash
         run: |
           set -euo pipefail
           . scripts/release/napi-artifact-contract.sh
+          mkdir -p "$RUNNER_TEMP/fathomdb-arm64-target"
           docker run --rm --platform "$NAPI_MANYLINUX_PLATFORM" \
             --user "$(id -u):$(id -g)" \
-            -v "$PWD:/workspace" -w /workspace/src/ts \
+            -v "$PWD:/workspace" -v "$RUNNER_TEMP/fathomdb-arm64-target:/tmp/fathomdb-cargo-target" -w /workspace/src/ts \
             -e CARGO_BUILD_TARGET=${{ matrix.target }} \
             -e HOME=/tmp -e npm_config_cache=/tmp/npm-cache \
             -e CARGO_HOME=/tmp/fathomdb-cargo -e CARGO_TARGET_DIR=/tmp/fathomdb-cargo-target \
@@ -1463,6 +2216,12 @@ jobs:
           cd src/ts
           npm ci
           npm exec -- tsc -p tsconfig.build.json
+      - name: Save ARM64 manylinux Cargo target cache
+        if: matrix.label == 'linux-arm64-gnu' && github.ref == 'refs/heads/main' && steps.arm64-napi-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/fathomdb-arm64-target
+          key: ${{ steps.arm64-napi-cache.outputs.cache-primary-key }}
       - name: Execute target-native Rust SDK and build CLI
         shell: bash
         run: |
@@ -1606,10 +2365,8 @@ jobs:
           if-no-files-found: error
 
   # Docs-only fast-path md gate. Runs ONLY when the diff is markdown-only (the
-  # heavy `verify` job — which runs scripts/agent-verify.sh -> agent-lint-md.sh —
-  # is the md gate on every non-docs diff, so this avoids double-linting). Uses
-  # the SAME .markdownlint-cli2.jsonc config as local + CI, so the real markdown
-  # gate is preserved on the fast path (this is NOT a silent `paths-ignore` drop).
+  # heavy `verify` job / `verify-fast` -> agent-lint-md.sh covers non-docs
+  # diffs, avoiding double-linting).
   markdownlint:
     needs: changes
     if: needs.changes.outputs.docs_only == 'true'
@@ -1634,235 +2391,6 @@ jobs:
         run: python3 scripts/check-architecture-authority.py
       - name: design document lifecycle (mirrors agent-lint-md.sh leg)
         run: python3 scripts/check-design-lifecycle.py
-      # NOTE: agent-lint-md.sh's `lint-plan-anchors` leg is deliberately NOT
-      # mirrored here. This job is `if: docs_only == 'true'`, and the event that
-      # breaks a symbol citation is a CODE push (a rename), which this job never
-      # sees. It has its own always-on `plan-anchors` job below instead.
-
-  # status-board-currency-enforcement item 3 — the non-bypassable CI backstop.
-  # `preflight.sh --landing` (item 2) is the PREVENT gate at land time, but it is
-  # a local, invocable check; this job is the DETECT gate that catches anything
-  # that slipped preflight or predates it (the exact 4-day drift the incident
-  # exhibited: a board that kept saying "not landed" after the merge commit was
-  # already on origin/main). Reuses scripts/check-board-currency.sh — the SAME
-  # script preflight.sh calls — so the two homes cannot diverge (see that
-  # script's header for the full predicate). Intentionally NOT gated on
-  # docs_only: a board can drift behind a non-docs-only push just as easily.
-  # fetch-depth 0 is required: the predicate walks full reachable git history
-  # for `merge(0.8.z): Slice N` commits, which a shallow (depth-1) checkout
-  # would hide entirely.
-  board-currency:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          fetch-depth: 0
-      - name: Board/git-ancestry drift check (status-board-currency-enforcement item 3)
-        run: bash scripts/check-board-currency.sh --tip HEAD
-
-  # DOC-HYGIENE-2 T1b — the always-on ledger-integrity backstop.
-  # `preflight.sh --landing` is the PREVENT gate at land time; this job is the
-  # DETECT gate for whatever slips it. Reuses scripts/check-ledgers.sh — the
-  # SAME script preflight calls — so the two homes cannot diverge (see that
-  # script's header for the predicate: sidecar == max(seq), and seq contiguous).
-  #
-  # Deliberately carries NO `if:` condition. A docs_only-gated job never fires on
-  # a code push, and the measured incident (steward-ledger.jsonl.seq frozen at 80
-  # against max(seq) 98 for 19 commits / four days) spanned both docs and code
-  # pushes; the sidecar is tracked, so any clone taken in that window would have
-  # minted colliding seq numbers. Default (depth-1) checkout is sufficient: the
-  # predicate reads working-tree files only and walks no history.
-  ledger-integrity:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-      - name: Ledger sidecar/seq integrity (DOC-HYGIENE-2 T1b)
-        run: bash scripts/check-ledgers.sh
-
-  # DOC-HYGIENE-2 T1d — the always-on line-anchor / citation-integrity backstop.
-  #
-  # Deliberately carries NO `if:` and NO `needs:`. This is the whole point of the
-  # job, not boilerplate. The `markdownlint` job above is gated on
-  # `needs.changes.outputs.docs_only == 'true'`, so it fires only when a push
-  # touches docs and nothing else — but the event that BREAKS a symbol citation
-  # in an ACTIVE plan is a rename in `src/`, i.e. a code push, which docs_only
-  # excludes by construction. A citation gate that cannot run on the push that
-  # invalidates the citation is decorative. Same reasoning that put
-  # `board-currency` and `ledger-integrity` outside the docs_only fast path.
-  #
-  # Default (depth-1) checkout is sufficient: the predicate reads working-tree
-  # files only and walks no history.
-  plan-anchors:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-      - name: ACTIVE-plan line-anchor ban + symbol-existence check (DOC-HYGIENE-2 T1d)
-        run: bash scripts/lint-plan-anchors.sh
-      - name: Recurrence guard for the gate itself (fixture arms)
-        run: bash scripts/tests/test_lint_plan_anchors.sh
-
-  # DOC-HYGIENE-2 T1e — the always-on governed-surface pin backstop.
-  # `preflight.sh --landing` is the PREVENT gate at land time; this job is the
-  # DETECT gate for whatever slips it. Reuses scripts/check-governed-surface-pin.sh
-  # — the SAME script preflight calls — so the two homes cannot diverge (see that
-  # script's header for the predicate: content hash + member lists + counts +
-  # REQ-054, against scripts/governed-surface-pin.json).
-  #
-  # Deliberately carries NO `if:` condition and is NOT on the docs_only fast path:
-  # a governed-surface change is BY DEFINITION a code change, so a docs_only gate
-  # would make this job silently absent on exactly the pushes it exists to catch.
-  # Default (depth-1) checkout is sufficient: the predicate reads working-tree
-  # files only and walks no history.
-  governed-surface-pin:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-      - name: Governed-surface pin vs the AC-079 pre-sign (DOC-HYGIENE-2 T1e)
-        run: bash scripts/check-governed-surface-pin.sh
-
-  # 0.8.21 Slice 40 — dependency override rot is a fast static failure. It has
-  # no `needs:` and no docs-only condition: a package manifest or advisory
-  # snapshot can change on any push, and its checked-in evidence is deliberately
-  # offline so an unavailable network cannot manufacture a green verdict.
-  pinned-override-rot:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-      - name: Dependency overrides remain justified and non-vulnerable
-        run: bash scripts/check-pinned-override-rot.sh
-      - name: Recurrence guard for vulnerable, obsolete, and unrationalized pins
-        run: bash scripts/tests/test_check_pinned_override_rot.sh
-
-  # R-20-H7 — the always-on RUBRIC-H7 `can-i-deploy` contract-conformance
-  # backstop. `preflight.sh --landing` is the PREVENT gate at land time; this job
-  # is the DETECT gate for whatever slips it. Reuses
-  # scripts/check-c1-conformance.sh — the SAME script preflight calls — so the
-  # two homes cannot diverge (see that script's header for the predicate, for the
-  # five TC-37 evaporation paths, and for the explicit statement of what this
-  # STATIC STRUCTURAL check does NOT prove).
-  #
-  # Deliberately carries NO `if:` condition and NO `needs:`, and is NOT on the
-  # docs_only fast path. That combination is the whole point of the job. The
-  # subject here straddles both fast paths: the ratified C-1 contract is a DESIGN
-  # DOC (so a code-only push would skip a docs_only-gated job) while the code it
-  # governs is SOURCE (so a docs-only push takes the fast path that skips the
-  # heavy verify job). Either gate would make this job absent on exactly the
-  # pushes that matter — a rename in src/ that breaks a contract obligation, or
-  # an edit to the contract that moves it out from under its clause registry.
-  #
-  # An absent-or-failing gate HOLDS the 0.8.20 ↔ Memex breaking pair
-  # (plan-0.8.20.md §3), so this job is a publish precondition, not decoration.
-  # Default (depth-1) checkout is sufficient: the predicate reads working-tree
-  # files only and walks no history.
-  c1-contract-conformance:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-      - name: As-built code still satisfies the ratified OPP-12 C-1 contract (R-20-H7)
-        run: bash scripts/check-c1-conformance.sh
-      - name: Recurrence guard for the gate itself (fixture arms)
-        run: bash scripts/tests/test_check_c1_conformance.sh
-
-  # TC-86 — transcript hygiene. No tracked file in this PUBLIC repository may
-  # carry a home-anchored path into a user's Claude Code state directory, because
-  # such a line is raw agent SESSION TRANSCRIPT content.
-  #
-  # A codex §9 transcript arrived carrying 216 lines of raw session JSONL from
-  # three OTHER projects: codex runs under
-  # --dangerously-bypass-approvals-and-sandbox (which is what lets it read
-  # outside the repo), it `rg`'d across ~/.claude, and TC-RUBRIC-7 then required
-  # its stdout be persisted under a tracked path. Caught and redacted before
-  # landing; reachability in history is ZERO.
-  #
-  # Deliberately carries NO `if:` and NO `needs:`, for the same reason as
-  # c1-contract-conformance / board-currency / ledger-integrity above — and for
-  # one more that is specific to this gate: CI IS ITS LOAD-BEARING HOME. A
-  # pre-commit hook is bypassable with `--no-verify`, and a `preflight --landing`
-  # gate only fires at a land, while a transcript is committed on an ordinary
-  # push in the middle of a review loop. A transcript is a `.log` under
-  # dev/plans/runs/**, i.e. a NON-markdown path, so `docs_only` would not have
-  # excluded it — but making this job's existence contingent on another job is
-  # exactly what "always-on" forbids.
-  #
-  # Default (depth-1) checkout is sufficient: the predicate reads working-tree
-  # files only and walks no history.
-  transcript-hygiene:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-      - name: No tracked file carries a Claude Code agent-state path (TC-86)
-        run: bash scripts/check-transcript-hygiene.sh
-      - name: Recurrence guard for the gate itself (fixture arms)
-        run: bash scripts/tests/test_check_transcript_hygiene.sh
-
-  # DOC-HYGIENE-2 T2a — the always-on single-writer release-state backstop.
-  #
-  # Deliberately carries NO `if:` and NO `needs:`, for the same reason as
-  # board-currency / ledger-integrity / plan-anchors above. The push that
-  # invalidates a generated release-state view is a LANDING push (a slice merges,
-  # SCHEMA moves, the next slice changes) — i.e. a code push, which the
-  # `markdownlint` job's `docs_only` gate excludes by construction. A currency
-  # gate that cannot run on the push that makes the fact wrong is decorative.
-  #
-  # Full history is required: generated views claim slices are LANDED on
-  # `origin/main`, and the gate verifies each claim by Git ancestry.
-  release-state-views:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          # The generated views assert slices are "LANDED on `origin/main`", and
-          # the gate verifies that with `merge-base --is-ancestor`. The default
-          # `--depth=1` clone carries only the tip, so every historical landed
-          # SHA is absent from the object store and the claim is UNVERIFIABLE —
-          # the gate then correctly declines to check it and this job would vouch
-          # for nothing. Full history is what makes the assertion real here.
-          fetch-depth: 0
-      - name: Fetch release completion refs
-        # `completion.ref` is release-scoped. Checkout guarantees origin/main,
-        # but not sibling release branches in every event shape.
-        run: git fetch --no-tags origin '+refs/heads/release/*:refs/remotes/origin/release/*'
-      - name: Release-state generated views are current (DOC-HYGIENE-2 T2a)
-        run: bash scripts/check-release-state-views.sh
-      - name: Recurrence guard for the gate itself (fixture arms)
-        run: bash scripts/tests/test_check_release_state_views.sh
-
-  # DOC-HYGIENE-2 T2c — dev/design/**/*.md must carry a `status:` frontmatter key
-  # (and `superseded_by:` when SUPERSEDED). Deliberately its OWN always-on job and
-  # NOT a step in the `markdownlint` job above: that job is
-  # `if: needs.changes.outputs.docs_only == 'true'`, so it never fires on a code
-  # push — a design doc landing alongside code would slip the gate entirely. Same
-  # reasoning as `board-currency` above (a doc tier can drift behind a non-docs-only
-  # push just as easily). `verify` also runs it via agent-lint-md.sh; this job is
-  # the backstop that does not depend on the verify matrix. No fetch-depth needed:
-  # the check reads the working tree only.
-  design-status:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-      - name: dev/design/**/*.md status frontmatter (T2c)
-        run: bash scripts/lint-design-status.sh
-      - name: Recurrence guard for the gate itself
-        run: bash scripts/tests/test_design_status_frontmatter.sh
-
-  dev-hygiene:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-      - name: Advisory dev/ hygiene loud-warn check (non-blocking)
-        run: bash scripts/check-dev-hygiene.sh
-      - name: Recurrence guard for dev/ hygiene check
-        run: bash scripts/tests/test_check_dev_hygiene.sh
 
   # mkdocs --strict is the broader CI gate beyond agent-verify (per AGENTS.md §3).
   # Intentionally NOT gated on docs_only: it must run for docs/** changes (the
@@ -1875,5 +2403,9 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
-      - run: python3 -m pip install --upgrade pip mkdocs
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv pip install --system mkdocs
       - run: mkdocs build --strict

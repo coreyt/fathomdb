@@ -19,15 +19,18 @@ the gate returns DEGRADED the suite still collects and runs; only the tests
 marked `@pytest.mark.requires_test_hooks` are skipped, with the gate's reason
 attached, plus a banner in the pytest report header.
 
-When a rebuild IS authorized it runs at conftest IMPORT time (module level
-below), NOT as a session-scoped fixture. A fixture runs during test *setup*,
-which is too late: a test module that imports the extension during *collection*
-dlopen()s the stale `.so`, and a later `maturin develop` cannot be re-imported
-in the same process. conftest.py top-level code is the earliest hook that still
-runs before sibling test modules are collected. An ordinary developer run may
-short-circuit when the hooks are already present. An explicitly authorized
-gate run never does: it builds a wheel from the current checkout in disposable
-scratch and atomically records a candidate/module/digest receipt.
+When a rebuild or prebuilt-wheel staging IS authorized it runs inside
+`pytest_configure` below on the controller process (never inside `pytest-xdist`
+workers, and NOT as a session-scoped fixture). A fixture runs during test
+*setup*, which is too late: a test module that imports the extension during
+*collection* dlopen()s the stale `.so`, and a later `maturin develop` cannot be
+re-imported in the same process. `pytest_configure` runs before sibling test
+modules are collected and before `pytest-xdist` spawns workers; workers perform
+only a read-only symbol probe (no builds, no native replacements, no receipt
+writes). An ordinary developer run may short-circuit when the hooks are already
+present. An explicitly authorized gate run never does: it installs `_fathomdb*`
+from a freshly built scratch wheel or verified prebuilt candidate wheel and
+atomically records a candidate/module/digest receipt.
 """
 
 from __future__ import annotations
@@ -45,6 +48,9 @@ import pytest
 from _test_hooks_gate import (
     CONTRADICTORY,
     DEGRADED,
+    PREBUILT,
+    PREBUILT_MANIFEST_ENV,
+    PREBUILT_WHEEL_ENV,
     REBUILD,
     REBUILD_OPT_IN,
     REBUILD_OPT_OUT,
@@ -61,6 +67,7 @@ from _test_hooks_gate import (
     replace_native_module_from_wheel,
     skip_reason,
     venv_belongs_to_source_tree,
+    verify_prebuilt_wheel_manifest,
     write_candidate_receipt_atomic,
 )
 
@@ -147,7 +154,13 @@ class TestHooksBindingMisconfigured(RuntimeError):
     """The environment both requests and forbids a `test-hooks` rebuild."""
 
 
-def _ensure_test_hooks_binding() -> Decision:
+def _is_xdist_worker(config: pytest.Config | None = None) -> bool:
+    if config is not None and hasattr(config, "workerinput"):
+        return True
+    return bool(os.environ.get("PYTEST_XDIST_WORKER"))
+
+
+def _ensure_test_hooks_binding(*, is_worker: bool = False) -> Decision:
     """Gather the observations `_test_hooks_gate.decide` needs, then act on its
     verdict — before sibling test modules are collected.
 
@@ -181,48 +194,84 @@ def _ensure_test_hooks_binding() -> Decision:
     # the short-circuit here rather than inside the pure policy.
     is_source_tree = (_PYTHON_SRC_DIR / "pyproject.toml").exists()
     missing = _probe_missing_test_hook_symbols() if is_source_tree else ()
+    hooks_present = is_source_tree and not missing
+    venv_owned = venv_belongs_to_source_tree(sys.prefix, _PYTHON_SRC_DIR)
 
+    if is_worker:
+        # `pytest-xdist` workers never build wheels, replace native modules, or
+        # write receipts — the controller already materialized and verified the
+        # binding before spawning workers. Workers perform a read-only probe so
+        # `pytest_collection_modifyitems` keeps identical skip semantics.
+        decision = decide(
+            is_source_tree=is_source_tree,
+            hooks_present=hooks_present,
+            allow_rebuild=False,
+            forbid_rebuild=os.environ.get(REBUILD_OPT_OUT) == "1",
+            venv_owned_by_source_tree=venv_owned,
+            prebuilt_wheel=False,
+        )
+        return _annotate_partial(decision, missing)
+
+    prebuilt_wheel_raw = os.environ.get(PREBUILT_WHEEL_ENV, "").strip()
     decision = decide(
         is_source_tree=is_source_tree,
         # A warm developer run may use the complete hook surface. The pure
         # policy overrides this observation when the gate explicitly opts in.
-        hooks_present=is_source_tree and not missing,
+        hooks_present=hooks_present,
         allow_rebuild=os.environ.get(REBUILD_OPT_IN) == "1",
         forbid_rebuild=os.environ.get(REBUILD_OPT_OUT) == "1",
         # `sys.prefix` is the environment root for a venv interpreter.
-        venv_owned_by_source_tree=venv_belongs_to_source_tree(sys.prefix, _PYTHON_SRC_DIR),
+        venv_owned_by_source_tree=venv_owned,
+        prebuilt_wheel=bool(prebuilt_wheel_raw),
     )
 
     if decision.action == CONTRADICTORY:
         raise TestHooksBindingMisconfigured(decision.reason)
-    if decision.action != REBUILD:
+    if decision.action not in (REBUILD, PREBUILT):
         return _annotate_partial(decision, missing)
 
     receipt_value = os.environ.get(REBUILD_RECEIPT_PATH)
     receipt_nonce = os.environ.get(REBUILD_RECEIPT_NONCE)
     if not receipt_value or not receipt_nonce:
+        active_flag = (
+            f"{REBUILD_OPT_IN}=1" if decision.action == REBUILD else PREBUILT_WHEEL_ENV
+        )
         raise TestHooksBindingMisconfigured(
-            f"{REBUILD_OPT_IN}=1 requires {REBUILD_RECEIPT_PATH} and "
+            f"{active_flag} requires {REBUILD_RECEIPT_PATH} and "
             f"{REBUILD_RECEIPT_NONCE} so candidate provenance cannot be lost"
         )
-    candidate_sha = clean_candidate_sha(_REPO_ROOT)
-    print(
-        "\n[conftest] building a non-editable test-hooks wheel from this candidate "
-        "in disposable scratch (~5-60s) ...",
-        flush=True,
-    )
-    with tempfile.TemporaryDirectory(prefix="fathomdb-python-test-hooks-") as directory:
-        wheel_directory = Path(directory)
-        subprocess.check_call(
-            candidate_wheel_command(sys.executable, wheel_directory),
-            cwd=str(_PYTHON_SRC_DIR),
+    if decision.action == REBUILD:
+        candidate_sha = clean_candidate_sha(_REPO_ROOT)
+        print(
+            "\n[conftest] building a non-editable test-hooks wheel from this candidate "
+            "in disposable scratch (~5-60s) ...",
+            flush=True,
         )
-        wheels = sorted(wheel_directory.glob("*.whl"))
-        if len(wheels) != 1:
-            raise RuntimeError(f"expected one candidate wheel, got {wheels}")
-        replace_native_module_from_wheel(wheels[0], _PYTHON_SRC_DIR / "fathomdb")
+        with tempfile.TemporaryDirectory(prefix="fathomdb-python-test-hooks-") as directory:
+            wheel_directory = Path(directory)
+            subprocess.check_call(
+                candidate_wheel_command(sys.executable, wheel_directory),
+                cwd=str(_PYTHON_SRC_DIR),
+            )
+            wheels = sorted(wheel_directory.glob("*.whl"))
+            if len(wheels) != 1:
+                raise RuntimeError(f"expected one candidate wheel, got {wheels}")
+            replace_native_module_from_wheel(wheels[0], _PYTHON_SRC_DIR / "fathomdb")
+    else:
+        manifest_raw = os.environ.get(PREBUILT_MANIFEST_ENV, "").strip()
+        manifest_path = Path(manifest_raw) if manifest_raw else None
+        candidate_sha, verified_wheel = verify_prebuilt_wheel_manifest(
+            Path(prebuilt_wheel_raw),
+            _REPO_ROOT,
+            manifest_path,
+        )
+        print(
+            f"\n[conftest] installing verified prebuilt test-hooks wheel {verified_wheel.name} ...",
+            flush=True,
+        )
+        replace_native_module_from_wheel(verified_wheel, _PYTHON_SRC_DIR / "fathomdb")
     # Belt-and-suspenders: drop any cached `fathomdb*` modules so the first
-    # post-rebuild import re-reads from disk. (The out-of-process probe above
+    # post-install import re-reads from disk. (The out-of-process probe above
     # means this interpreter has NOT yet dlopen()ed the extension, so the fresh
     # `.so` is what pytest collection loads.)
     for mod_name in list(sys.modules):
@@ -238,7 +287,7 @@ def _ensure_test_hooks_binding() -> Decision:
         return _annotate_partial(
             Decision(
                 DEGRADED,
-                "candidate wheel installation completed but the rebuilt binding still does not expose "
+                "candidate wheel installation completed but the installed binding still does not expose "
                 f"the full test-hooks surface (missing {', '.join(still_missing)}). Check "
                 "that the `test-hooks` Cargo feature still gates the expected symbols.",
             ),
@@ -248,7 +297,7 @@ def _ensure_test_hooks_binding() -> Decision:
     verified_sha = clean_candidate_sha(_REPO_ROOT)
     if verified_sha != candidate_sha:
         raise RuntimeError(
-            f"candidate HEAD changed during native build: {candidate_sha} -> {verified_sha}"
+            f"candidate HEAD changed during native install: {candidate_sha} -> {verified_sha}"
         )
     write_candidate_receipt_atomic(
         Path(receipt_value),
@@ -264,10 +313,17 @@ def _ensure_test_hooks_binding() -> Decision:
     return decision
 
 
-# Run the rebuild at conftest IMPORT time (before sibling test modules are
-# collected), not as a fixture — see the module docstring for why a fixture is
-# too late once a sibling module has dlopen()ed the stale extension.
-_TEST_HOOKS_DECISION = _ensure_test_hooks_binding()
+# Resolved once in pytest_configure on the controller (never at import time and
+# never in pytest-xdist workers, so workers never race on native module writes
+# or receipt emission).
+_TEST_HOOKS_DECISION: Decision | None = None
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Resolve and enforce the `test-hooks` binding policy before collection."""
+
+    global _TEST_HOOKS_DECISION
+    _TEST_HOOKS_DECISION = _ensure_test_hooks_binding(is_worker=_is_xdist_worker(config))
 
 
 def pytest_report_header() -> list[str] | None:
@@ -277,7 +333,7 @@ def pytest_report_header() -> list[str] | None:
     reason is on screen before the first test runs, not buried in `-rs`.
     """
 
-    if not _TEST_HOOKS_DECISION.is_degraded:
+    if _TEST_HOOKS_DECISION is None or not _TEST_HOOKS_DECISION.is_degraded:
         return None
     return [
         "test-hooks: UNAVAILABLE — tests marked "
@@ -295,7 +351,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     feature must not silently shrink the rest of the suite either.
     """
 
-    if not _TEST_HOOKS_DECISION.is_degraded:
+    if _TEST_HOOKS_DECISION is None or not _TEST_HOOKS_DECISION.is_degraded:
         return
     mark = pytest.mark.skip(reason=skip_reason(_TEST_HOOKS_DECISION.reason))
     for item in items:

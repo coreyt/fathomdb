@@ -61,6 +61,21 @@ if ! command -v lychee >/dev/null 2>&1; then
   cargo install --locked --quiet lychee
 fi
 
+# cargo-nextest (pinned workspace test runner; TC-74 CI sharding & local --nextest).
+readonly NEXTEST_VERSION="0.9.152"
+nextest_version_line=""
+if cargo nextest --version >/dev/null 2>&1; then
+  nextest_version_output="$(cargo nextest --version 2>/dev/null || true)"
+  nextest_version_line="${nextest_version_output%%$'\n'*}"
+fi
+case "$nextest_version_line" in
+  "cargo-nextest $NEXTEST_VERSION"|"cargo-nextest $NEXTEST_VERSION "*) ;;
+  *)
+    echo "Installing cargo-nextest v$NEXTEST_VERSION..."
+    cargo install --locked --quiet cargo-nextest --version "$NEXTEST_VERSION"
+    ;;
+esac
+
 # strace — required by the AC-036 no-listen and AC-037 netns-deny-egress
 # security fixtures under scripts/security/. ~50KB, unprivileged at
 # runtime. Skip silently if apt isn't available (non-Debian hosts); the

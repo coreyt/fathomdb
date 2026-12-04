@@ -78,11 +78,12 @@ fi
 # network-dependent arms skip rather than require a live model download. Keep
 # the command in its array: run_tier_maybe_suite distinguishes an absent local
 # node_modules directory from a passing test suite.
-if grep -qxE "[[:space:]]*ts_suite_command=\(env FATHOMDB_SKIP_NETWORK_TESTS=1 bash -c 'cd src/ts && npm test --silent'\)" "$AGENT_TEST" \
+if grep -qxE "[[:space:]]*ts_suite_command=\(env FATHOMDB_SKIP_NETWORK_TESTS=1 bash -c 'cd src/ts && npm run test:prebuilt --silent'\)" "$AGENT_TEST" \
+  && grep -qxE "[[:space:]]*ts_suite_command=\(env FATHOMDB_SKIP_NETWORK_TESTS=1 bash -c 'cd src/ts && npm test --silent'\)" "$AGENT_TEST" \
   && grep -qxE '[[:space:]]*run_tier_maybe_suite heavy test-ts "\$ts_suite_skip_reason" "\$\{ts_suite_command\[@\]\}"' "$AGENT_TEST"; then
-  pass "generic heavy test tier routes TypeScript through the network skip gate"
+  pass "generic heavy test tier routes TypeScript (prebuilt and build modes) through the network skip gate"
 else
-  fail "generic heavy test-ts must set FATHOMDB_SKIP_NETWORK_TESTS=1 and register through run_tier_maybe_suite"
+  fail "generic heavy test-ts must set FATHOMDB_SKIP_NETWORK_TESTS=1 in both modes and register through run_tier_maybe_suite"
 fi
 if grep -q 'RELEASE_SURFACE_TESTS' "$AGENT_TEST"; then
   fail "generic agent-test must not enable the dedicated release-surface suite"
@@ -114,10 +115,12 @@ else
   else
     fail "default-embedder CI job must run npm ci in src/ts"
   fi
-  if grep -qE '^[[:space:]]*run: cd src/ts && npm run build:native:debug[[:space:]]*$' <<<"$default_embedder_block"; then
-    pass "default-embedder CI job builds the native debug binding"
+  if grep -q 'fathomdb.linux-test-artifacts/v1' <<<"$default_embedder_block" \
+    && grep -qF 'actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c' <<<"$default_embedder_block" \
+    && ! grep -qF 'npm run build:native:debug' <<<"$default_embedder_block"; then
+    pass "default-embedder CI job reuses the verified prebuilt debug N-API binding"
   else
-    fail "default-embedder CI job must run the native debug build"
+    fail "default-embedder CI job must reuse and verify the prebuilt debug N-API artifact without rebuilding"
   fi
   if grep -qE '^[[:space:]]*run: cd src/ts && npm exec -- tsc -p tsconfig.json[[:space:]]*$' <<<"$default_embedder_block"; then
     pass "default-embedder CI job emits the TypeScript test files"
@@ -141,10 +144,11 @@ else
   else
     fail "dedicated emitted TypeScript files drifted: expected [${expected_emitted_files[*]}], got [${actual_emitted_files[*]}]"
   fi
-  if grep -qE 'RELEASE_SURFACE_TESTS=1[[:space:]]+node[[:space:]]+--test' <<<"$default_embedder_block"; then
-    pass "default-embedder CI job enables release-surface assertions"
+  if grep -qE 'xargs -r -n1 -P 2 env RELEASE_SURFACE_TESTS=1 node --test' <<<"$default_embedder_block" \
+    && grep -qE 'RELEASE_SURFACE_TESTS=1[[:space:]]+node[[:space:]]+--test dist/tests/release-surface\.test\.js' <<<"$default_embedder_block"; then
+    pass "default-embedder CI job bounds BGE Node suites (-P 2) and isolates release-surface.test.js sequentially"
   else
-    fail "default-embedder CI job must run emitted tests with RELEASE_SURFACE_TESTS=1"
+    fail "default-embedder CI job must bound BGE Node suites (-P 2) and run release-surface.test.js sequentially"
   fi
   if grep -qE '(^|[[:space:]])npm[[:space:]]+test([[:space:]]|$)' <<<"$default_embedder_block"; then
     fail "dedicated default-embedder job must not rerun the full npm test suite"
@@ -158,17 +162,18 @@ else
   fi
 
   warm_line="$(first_match_line_no 'Warm BGE embedder cache' "$default_embedder_block")"
+  stage_napi_line="$(first_match_line_no 'Verify prebuilt debug N-API artifact and stage into src/ts' "$default_embedder_block")"
   npm_ci_line="$(first_match_line_no 'npm ci' "$default_embedder_block")"
-  native_build_line="$(first_match_line_no 'npm run build:native:debug' "$default_embedder_block")"
   tsc_line="$(first_match_line_no 'npm exec -- tsc -p tsconfig.json' "$default_embedder_block")"
-  emitted_test_line="$(first_match_line_no 'RELEASE_SURFACE_TESTS=1 node --test' "$default_embedder_block")"
-  if [ -n "$warm_line" ] && [ -n "$npm_ci_line" ] && [ -n "$native_build_line" ] && \
-    [ -n "$tsc_line" ] && [ -n "$emitted_test_line" ] && \
-    [ "$warm_line" -lt "$npm_ci_line" ] && [ "$npm_ci_line" -lt "$native_build_line" ] && \
-    [ "$native_build_line" -lt "$tsc_line" ] && [ "$tsc_line" -lt "$emitted_test_line" ]; then
-    pass "cache warm precedes npm ci, native build, tsc, and the targeted emitted TypeScript run"
+  bge_line="$(first_match_line_no 'xargs -r -n1 -P 2 env RELEASE_SURFACE_TESTS=1 node --test' "$default_embedder_block")"
+  release_surface_line="$(first_match_line_no 'RELEASE_SURFACE_TESTS=1 node --test dist/tests/release-surface.test.js' "$default_embedder_block")"
+  if [ -n "$warm_line" ] && [ -n "$stage_napi_line" ] && [ -n "$npm_ci_line" ] && \
+    [ -n "$tsc_line" ] && [ -n "$bge_line" ] && [ -n "$release_surface_line" ] && \
+    [ "$warm_line" -lt "$stage_napi_line" ] && [ "$stage_napi_line" -lt "$npm_ci_line" ] && \
+    [ "$npm_ci_line" -lt "$tsc_line" ] && [ "$tsc_line" -lt "$bge_line" ] && [ "$bge_line" -lt "$release_surface_line" ]; then
+    pass "cache warm precedes N-API verification/staging, npm ci, tsc, bounded BGE run, and isolated release-surface run"
   else
-    fail "default-embedder ordering must be warm cache -> npm ci -> native build -> tsc -> targeted run"
+    fail "default-embedder ordering must be warm cache -> stage N-API -> npm ci -> tsc -> bounded BGE -> sequential release-surface"
   fi
 fi
 

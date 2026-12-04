@@ -814,15 +814,15 @@ fi
 # on exactly the pushes it exists to catch. Assert statically that the job exists,
 # runs the SHARED script, and carries no `if:` condition at all.
 CI_JOB_BLOCK="$(awk '
-  /^  governed-surface-pin:/ { inblock = 1; print; next }
+  /^  governance-tree:/ { inblock = 1; print; next }
   inblock && /^  [A-Za-z0-9_-]+:/ { inblock = 0 }
   inblock { print }
 ' "$CI_YML")"
 
 if [ -n "$CI_JOB_BLOCK" ]; then
-  pass "ci.yml defines a governed-surface-pin job"
+  pass "ci.yml defines a governance-tree job housing governed-surface-pin"
 else
-  fail "ci.yml has no governed-surface-pin job"
+  fail "ci.yml has no governance-tree job"
 fi
 if printf '%s' "$CI_JOB_BLOCK" | grep -q 'scripts/check-governed-surface-pin.sh'; then
   pass "the CI job runs the SHARED scripts/check-governed-surface-pin.sh (one predicate, two callers)"
@@ -830,14 +830,14 @@ else
   fail "the CI job must invoke scripts/check-governed-surface-pin.sh, not a reimplementation"
 fi
 if printf '%s' "$CI_JOB_BLOCK" | grep -qE '^\s*if:'; then
-  fail "the governed-surface-pin job must be ALWAYS-ON (no if:/docs_only gate); block: $CI_JOB_BLOCK"
+  fail "governance-tree (governed-surface-pin) must be ALWAYS-ON (no if:/docs_only gate); block: $CI_JOB_BLOCK"
 else
-  pass "the governed-surface-pin job is always-on (no if: condition, not docs_only-gated)"
+  pass "governance-tree (governed-surface-pin) is always-on (no if: condition, not docs_only-gated)"
 fi
 if printf '%s' "$CI_JOB_BLOCK" | grep -qE '^\s*needs:'; then
-  fail "the governed-surface-pin job must not depend on the changes job; block: $CI_JOB_BLOCK"
+  fail "governance-tree (governed-surface-pin) must not depend on the changes job; block: $CI_JOB_BLOCK"
 else
-  pass "the governed-surface-pin job has no needs: (does not ride the changes/docs_only fast path)"
+  pass "governance-tree (governed-surface-pin) has no needs: (does not ride the changes/docs_only fast path)"
 fi
 
 if [ "$FAILED" -gt 0 ]; then

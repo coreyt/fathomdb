@@ -30,6 +30,7 @@ report as real skips carrying `reason`.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import importlib.machinery
 import os
@@ -224,8 +225,18 @@ REBUILD_RECEIPT_PATH = "FATHOMDB_TESTS_RECEIPT"
 #: Per-gate value that prevents an earlier receipt from satisfying a later run.
 REBUILD_RECEIPT_NONCE = "FATHOMDB_TESTS_RECEIPT_NONCE"
 
+#: Opt in to installing a prebuilt candidate test-hooks wheel from `$RUNNER_TEMP`.
+PREBUILT_WHEEL_ENV = "FATHOMDB_TESTS_PREBUILT_WHEEL"
+
+#: Optional override for the artifact manifest certifying `PREBUILT_WHEEL_ENV`.
+PREBUILT_MANIFEST_ENV = "FATHOMDB_TESTS_PREBUILT_MANIFEST"
+
+#: Schema identifier for the prebuilt Linux test artifact manifest.
+LINUX_TEST_ARTIFACTS_SCHEMA = "fathomdb.linux-test-artifacts/v1"
+
 PROCEED = "proceed"
 REBUILD = "rebuild"
+PREBUILT = "prebuilt"
 DEGRADED = "degraded"
 CONTRADICTORY = "contradictory"
 
@@ -323,6 +334,68 @@ def replace_native_module_from_wheel(wheel: Path, package_dir: Path) -> Path:
             if temporary_name is not None:
                 Path(temporary_name).unlink(missing_ok=True)
     return destination
+
+
+def verify_prebuilt_wheel_manifest(
+    wheel_path: Path,
+    repo_root: Path,
+    manifest_path: Path | None = None,
+) -> tuple[str, Path]:
+    """Verify that a prebuilt candidate wheel matches clean HEAD and its manifest."""
+
+    if not wheel_path.is_absolute():
+        raise ValueError(f"{PREBUILT_WHEEL_ENV} must be an absolute path: {wheel_path}")
+    if wheel_path.is_symlink() or not wheel_path.is_file():
+        raise FileNotFoundError(
+            f"{PREBUILT_WHEEL_ENV} must point to an existing regular wheel file: {wheel_path}"
+        )
+    resolved_repo = repo_root.resolve()
+    resolved_wheel = wheel_path.resolve()
+    if resolved_wheel.is_relative_to(resolved_repo):
+        raise RuntimeError(
+            f"{PREBUILT_WHEEL_ENV} must be staged outside the repository checkout: {resolved_wheel}"
+        )
+
+    resolved_manifest = (
+        manifest_path
+        if manifest_path is not None
+        else resolved_wheel.parent / "manifest.json"
+    )
+    if resolved_manifest.is_symlink() or not resolved_manifest.is_file():
+        raise FileNotFoundError(
+            f"prebuilt test-artifact manifest missing or symlinked: {resolved_manifest}"
+        )
+    payload = json.loads(resolved_manifest.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict) or payload.get("schema") != LINUX_TEST_ARTIFACTS_SCHEMA:
+        raise RuntimeError(
+            f"unsupported prebuilt test-artifact manifest schema in {resolved_manifest}"
+        )
+    candidate_sha = clean_candidate_sha(repo_root)
+    manifest_sha = payload.get("candidate_sha")
+    if manifest_sha != candidate_sha:
+        raise RuntimeError(
+            f"prebuilt artifact manifest candidate_sha {manifest_sha!r} != HEAD {candidate_sha!r}"
+        )
+    wheel_entry = payload.get("wheel")
+    if not isinstance(wheel_entry, dict):
+        raise RuntimeError(f"prebuilt artifact manifest missing wheel entry: {resolved_manifest}")
+    expected_filename = wheel_entry.get("filename")
+    expected_sha256 = wheel_entry.get("sha256")
+    if not isinstance(expected_filename, str) or expected_filename != resolved_wheel.name:
+        raise RuntimeError(
+            f"prebuilt wheel filename {resolved_wheel.name!r} != manifest {expected_filename!r}"
+        )
+    if (
+        not isinstance(expected_sha256, str)
+        or re.fullmatch(r"[0-9a-f]{64}", expected_sha256) is None
+    ):
+        raise RuntimeError(f"prebuilt wheel manifest digest is invalid: {expected_sha256!r}")
+    actual_sha256 = hashlib.sha256(resolved_wheel.read_bytes()).hexdigest()
+    if actual_sha256 != expected_sha256:
+        raise RuntimeError(
+            f"prebuilt wheel SHA-256 mismatch: {actual_sha256} != {expected_sha256}"
+        )
+    return candidate_sha, resolved_wheel
 
 
 def write_candidate_receipt_atomic(
@@ -497,10 +570,11 @@ def decide(
     allow_rebuild: bool,
     forbid_rebuild: bool,
     venv_owned_by_source_tree: bool,
+    prebuilt_wheel: bool = False,
 ) -> Decision:
     """Pure `test-hooks` policy. No I/O, no environment access, no subprocess.
 
-    Callers supply the five observations; `conftest.py` gathers them.
+    Callers supply the six observations; `conftest.py` gathers them.
     """
 
     if not is_source_tree:
@@ -514,6 +588,18 @@ def decide(
             CONTRADICTORY,
             f"contradictory configuration: {REBUILD_OPT_IN}=1 asks for a rebuild while "
             f"{REBUILD_OPT_OUT}=1 forbids one. Unset one of them.",
+        )
+    if allow_rebuild and prebuilt_wheel:
+        return Decision(
+            CONTRADICTORY,
+            f"contradictory configuration: {REBUILD_OPT_IN}=1 asks for a rebuild while "
+            f"{PREBUILT_WHEEL_ENV} supplies a prebuilt candidate wheel. Unset one of them.",
+        )
+    if prebuilt_wheel and forbid_rebuild:
+        return Decision(
+            CONTRADICTORY,
+            f"contradictory configuration: {PREBUILT_WHEEL_ENV} requests installing a prebuilt "
+            f"candidate wheel while {REBUILD_OPT_OUT}=1 forbids candidate mutation. Unset one of them.",
         )
     # An explicitly authorized gate run is a provenance check, not merely a
     # symbol-presence check. A warm source-tree extension may have been built
@@ -531,6 +617,20 @@ def decide(
         return Decision(
             REBUILD,
             "authorized candidate-fresh rebuild in an environment owned by this source tree",
+        )
+    if prebuilt_wheel:
+        if not venv_owned_by_source_tree:
+            return Decision(
+                DEGRADED,
+                f"{PREBUILT_WHEEL_ENV} supplied a prebuilt candidate wheel, but the active Python "
+                "environment does NOT live inside this source tree, so it is a SHARED or system "
+                "environment rather than this checkout's candidate gate (TC-27). Refusing.\n"
+                "  * run the tests from a venv created inside this checkout, or\n"
+                f"  * build it yourself from the tree that owns that venv:  {_MANUAL_BUILD_HINT}",
+            )
+        return Decision(
+            PREBUILT,
+            "authorized prebuilt candidate wheel installation in an environment owned by this source tree",
         )
     if hooks_present:
         return Decision(PROCEED, "the installed binding already exposes the test-hooks surface")

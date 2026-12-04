@@ -16,7 +16,7 @@ fail() { printf 'FAIL  %s\n' "$1" >&2; FAILED=$((FAILED + 1)); }
 
 job_block() {
   awk '
-    /^  windows-wal-checkpoint-diagnosis:/ { inblock = 1; print; next }
+    /^  windows-wal-attribution:/ { inblock = 1; print; next }
     inblock && /^  [A-Za-z0-9_-]+:/ { inblock = 0 }
     inblock { print }
   ' "$1"
@@ -40,13 +40,19 @@ assert_source_marker() {
   fi
 }
 
+if grep -qE '^  windows-wal-checkpoint-diagnosis:$' "$CI"; then
+  fail "standalone windows-wal-checkpoint-diagnosis job must remain merged into windows-wal-attribution"
+else
+  pass "standalone windows-wal-checkpoint-diagnosis job is merged into windows-wal-attribution"
+fi
+
 JOB="$(job_block "$CI")"
 CODE="$(grep -v '^[[:space:]]*#' <<<"$JOB" || true)"
 
 if [ -n "$JOB" ]; then
-  pass "ci.yml defines the Windows WAL checkpoint diagnosis job"
+  pass "ci.yml defines the consolidated Windows WAL attribution job"
 else
-  fail "ci.yml has no windows-wal-checkpoint-diagnosis job"
+  fail "ci.yml has no windows-wal-attribution job"
 fi
 
 if [ -n "$JOB" ]; then
@@ -56,11 +62,22 @@ if [ -n "$JOB" ]; then
   assert_contains "$CODE" 'cargo test -p fathomdb-engine --features operator --test erasure_completeness' "job invokes the engine erasure test binary"
   assert_contains "$CODE" 'erasure_busy_cross_process_windows_yields_typed_diagnostic' "job selects the cross-process Windows diagnostic"
   assert_contains "$CODE" '--nocapture' "job retains test-emitted lock/timing diagnostics"
-  assert_contains "$CODE" 'Tee-Object -FilePath "$env:RUNNER_TEMP\slice60-windows-wal-diagnostic.log"' "job writes diagnostics to an artifact file"
+  assert_contains "$CODE" 'Tee-Object -FilePath $diagLog' "job writes diagnostics to \$diagLog (slice60-windows-wal-diagnostic.log)"
+  assert_contains "$CODE" 'slice60-windows-wal-diagnostic.log' "job names the Slice 60 diagnostic log file"
   assert_contains "$CODE" 'if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }' "job preserves cargo test failures"
   assert_contains "$CODE" 'if: always()' "job uploads diagnostics after a failure"
   assert_contains "$CODE" 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a' "job pins the diagnostic uploader"
   assert_contains "$CODE" '${{ runner.temp }}/slice60-windows-wal-diagnostic.log' "upload path matches the diagnostic file"
+  diag_step="$(awk '
+    /^      - name: Run cross-process WAL checkpoint diagnosis$/ { instep = 1; print; next }
+    instep && /^      - name:/ { exit }
+    instep { print }
+  ' <<<"$JOB")"
+  if grep -qE '^\s*if:' <<<"$diag_step"; then
+    fail "cross-process WAL diagnosis step must run unconditionally without slice65-source gating"
+  else
+    pass "cross-process WAL diagnosis step runs unconditionally inside windows-wal-attribution"
+  fi
 fi
 
 assert_source_marker 'slice60_windows_wal child_started pid=' "child start/PID is retained"
@@ -84,13 +101,13 @@ if [ "${WINDOWS_WAL_CI_FIXTURE:-0}" != "1" ]; then
   trap cleanup EXIT
 
   MUTATED="$TMPROOT/ci.yml"
-  sed '/^  windows-wal-checkpoint-diagnosis:/,/^  markdownlint:/d' "$CI" >"$MUTATED"
+  sed '/^  windows-wal-attribution:/,/^  native-artifact-runtime-validation:/d' "$CI" >"$MUTATED"
   set +e
   mutation_out="$(WINDOWS_WAL_CI_FIXTURE=1 CI_YML="$MUTATED" bash "$0" 2>&1)"
   mutation_rc=$?
   set -e
   if [ "$mutation_rc" -ne 0 ] \
-    && grep -Fq 'ci.yml has no windows-wal-checkpoint-diagnosis job' <<<"$mutation_out"; then
+    && grep -Fq 'ci.yml has no windows-wal-attribution job' <<<"$mutation_out"; then
     pass "mutation proves the job-existence assertion is load-bearing"
   else
     fail "mutation did not make the job-existence assertion fail: $mutation_out"

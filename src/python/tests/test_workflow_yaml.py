@@ -121,10 +121,14 @@ def test_release_workflow_build_python_has_explicit_features() -> None:
 
 
 def test_ci_wheel_size_matrix_covers_the_stable_platforms() -> None:
-    """The wheel-size gate covers every 0.8.22 shipped wheel platform."""
+    """The inline wheel-size gate in native-artifact-runtime-validation covers
+    every 0.8.22 shipped wheel platform (standalone wheel-size-gate removed)."""
 
     data = _load_yaml(CI_YML)
-    job = data["jobs"]["wheel-size-gate"]
+    assert "wheel-size-gate" not in data["jobs"], (
+        "standalone wheel-size-gate job must remain folded into native-artifact-runtime-validation"
+    )
+    job = data["jobs"]["native-artifact-runtime-validation"]
     matrix_include = job["strategy"]["matrix"]["include"]
 
     actual_targets = {entry.get("target") for entry in matrix_include}
@@ -135,22 +139,28 @@ def test_ci_wheel_size_matrix_covers_the_stable_platforms() -> None:
         "aarch64-apple-darwin",
         "x86_64-pc-windows-msvc",
     }, (
-        "wheel-size-gate must cover the 0.8.22 stable platform matrix; "
+        "native-artifact-runtime-validation must cover the 0.8.22 stable platform matrix; "
         f"current entries cover {actual_targets!r}."
     )
 
     for entry in matrix_include:
         baseline = entry.get("baseline_bytes")
         assert isinstance(baseline, int) and baseline > 0, (
-            f"wheel-size-gate matrix entry {entry!r} is missing a positive "
+            f"native-artifact-runtime-validation matrix entry {entry!r} is missing a positive "
             f"integer baseline_bytes."
         )
 
+    runs = [step.get("run", "") for step in job["steps"] if isinstance(step.get("run"), str)]
+    assert any("BUDGET=$((20 * 1024 * 1024))" in r for r in runs), (
+        "native-artifact-runtime-validation must run the 20 MB inline wheel-size gate"
+    )
+
 
 def test_ci_default_embedder_typescript_suite_is_pinned_and_serial() -> None:
-    """The heavyweight native TypeScript suite must rebuild locked inputs and
-    run one process at a time, so an independently valid test cannot contend
-    for the same model/SQLite resources with six siblings."""
+    """The heavyweight native TypeScript suite reuses the verified prebuilt
+    debug N-API addon from build-linux-test-artifacts, runs the 7 BGE-cache
+    Node suites bounded at -P 2, and executes release-surface.test.js
+    sequentially afterwards."""
 
     data = _load_yaml(CI_YML)
     steps = data["jobs"]["default-embedder-tests"]["steps"]
@@ -165,15 +175,27 @@ def test_ci_default_embedder_typescript_suite_is_pinned_and_serial() -> None:
     assert "cd src/ts && npm ci" in runs, (
         "default-embedder-tests must install the package-lock before emitting tests"
     )
-    assert "cd src/ts && npm run build:native:debug" in runs, (
-        "default-embedder-tests must build its native binding from this checkout"
+    assert any("fathomdb.linux-test-artifacts/v1" in r and "napi" in r for r in runs), (
+        "default-embedder-tests must verify and stage the prebuilt debug N-API artifact"
+    )
+    assert not any("npm run build:native:debug" in r for r in runs), (
+        "default-embedder-tests must reuse the prebuilt debug N-API artifact rather than rebuilding"
     )
     test_run = next(
-        (run for run in runs if "for test_file in" in run),
+        (run for run in runs if "xargs -r -n1 -P 2 env RELEASE_SURFACE_TESTS=1 node --test" in run),
         "",
     )
-    assert 'RELEASE_SURFACE_TESTS=1 node --test "$test_file"' in test_run, (
-        "default-embedder-tests must start one Node test runner per heavyweight native file"
+    assert test_run, "default-embedder-tests must run the 7 BGE Node tests bounded at -P 2"
+    assert "RELEASE_SURFACE_TESTS=1 node --test dist/tests/release-surface.test.js" in test_run, (
+        "default-embedder-tests must run release-surface.test.js sequentially afterwards"
+    )
+    bge_chunk = "\n".join(
+        line
+        for line in test_run.split("xargs -r -n1 -P 2", 1)[0].splitlines()
+        if not line.lstrip().startswith("#")
+    )
+    assert "release-surface.test.js" not in bge_chunk, (
+        "release-surface.test.js must stay isolated after the bounded -P 2 BGE tests"
     )
 
 

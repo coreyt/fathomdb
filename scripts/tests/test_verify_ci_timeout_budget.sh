@@ -17,35 +17,52 @@ if [ ! -f "$CI" ]; then
   exit 1
 fi
 
-# Restrict each assertion to its own top-level job, so another job's timeout
-# cannot accidentally satisfy this contract.
-verify_block="$(awk '
-  /^  verify:$/ { in_verify = 1; next }
-  in_verify && /^  [[:alnum:]_-]+:$/ { exit }
-  in_verify { print }
-' "$CI")"
+job_timeout() {
+  awk -v job="$1" '
+    $0 == "  " job ":" { in_job = 1; next }
+    in_job && /^  [[:alnum:]_-]+:$/ { exit }
+    in_job && /^[[:space:]]*timeout-minutes:[[:space:]]*[0-9]+[[:space:]]*$/ {
+      val = $2
+      print val
+      exit
+    }
+  ' "$CI"
+}
 
-fast_block="$(awk '
-  /^  verify-fast:$/ { in_fast = 1; next }
-  in_fast && /^  [[:alnum:]_-]+:$/ { exit }
-  in_fast { print }
-' "$CI")"
+assert_timeout_le() {
+  local job="$1" max_minutes="$2" actual
+  actual="$(job_timeout "$job")"
+  if [ -z "$actual" ]; then
+    fail "$job is missing from ci.yml or lacks timeout-minutes"
+  elif [ "$actual" -le "$max_minutes" ]; then
+    pass "$job timeout-minutes=$actual (<= $max_minutes)"
+  else
+    fail "$job timeout-minutes=$actual exceeds budget $max_minutes"
+  fi
+}
 
-if [ -z "$verify_block" ]; then
-  fail "ci.yml must retain the top-level verify job"
-elif grep -qE '^[[:space:]]*timeout-minutes:[[:space:]]*60[[:space:]]*$' <<<"$verify_block"; then
-  pass "CI heavy verify job preserves the 60-minute language-suite budget"
-else
-  fail "CI heavy verify job must allow 60 minutes"
-fi
+assert_timeout_eq() {
+  local job="$1" expected_minutes="$2" actual
+  actual="$(job_timeout "$job")"
+  if [ -z "$actual" ]; then
+    fail "$job is missing from ci.yml or lacks timeout-minutes"
+  elif [ "$actual" -eq "$expected_minutes" ]; then
+    pass "$job timeout-minutes=$actual (== $expected_minutes)"
+  else
+    fail "$job timeout-minutes=$actual (expected $expected_minutes)"
+  fi
+}
 
-if [ -z "$fast_block" ]; then
-  fail "ci.yml must define the top-level verify-fast job"
-elif grep -qE '^[[:space:]]*timeout-minutes:[[:space:]]*45[[:space:]]*$' <<<"$fast_block"; then
-  pass "CI fast verify job has its own 45-minute diagnostic budget"
-else
-  fail "CI fast verify job must allow 45 minutes"
-fi
+assert_timeout_eq verify-fast 45
+assert_timeout_le verify-rust-build 25
+assert_timeout_le verify-rust-shard 20
+assert_timeout_le verify-rust-doctests 25
+assert_timeout_le build-linux-test-artifacts 25
+assert_timeout_le verify-python 25
+assert_timeout_le verify-ts 20
+assert_timeout_le verify-heavy-slices 35
+assert_timeout_eq verify 5
+assert_timeout_le windows-wal-attribution 35
 
 if [ "$FAILED" -gt 0 ]; then
   printf '\n%d test(s) failed\n' "$FAILED" >&2

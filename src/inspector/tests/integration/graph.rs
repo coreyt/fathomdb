@@ -31,6 +31,7 @@ fn graph_and_history_obey_all_eight_disclosure_combinations_and_fresh_withdrawal
         EngineConfig, PhysicalErasurePolicy, PhysicalErasureSelector, QueueResult,
     };
     use std::sync::Arc;
+    fathomdb_engine::configure_runtime(fathomdb_engine::RuntimeSqliteMode::Diagnostics).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("fixture.sqlite");
     let engine = Engine::open_with_choice_and_config(

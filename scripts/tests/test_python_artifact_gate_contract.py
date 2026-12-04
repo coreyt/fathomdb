@@ -45,6 +45,7 @@ def main() -> None:
     harness = (ROOT / "scripts/agent-test.sh").read_text()
     assert 'python_receipt_skip_reason="candidate receipt requires' in harness
     assert 'napi_execute_skip_reason="src/ts/node_modules not installed"' in harness
+    assert "FATHOMDB_TESTS_PREBUILT_WHEEL" in harness
     print("ok    python-artifact-gate-contract")
 
 
