@@ -10,14 +10,14 @@ AC-050c) gates merges against this invariant.
 
 ## Unreleased
 
-## 0.8.34 — 2026-12-02 (publication pending)
+## 0.8.34 — 2026-12-04
 
-**Publication pending.** Prepared on `dev/0.8.34` with Schema **40**, standing
-multi-version migration, streaming logical export/import v2, governed Day-2
-hot backup and online compaction, resumable/unbounded data-plane integrity
-verification, `.lock` symlink/reparse hardening, and supply-chain CI. Registry
-publication (`crates.io`, PyPI, npm, GitHub Releases, and Tegra Pages) awaits
-explicit publication authorization; newest published release: `0.8.32`.
+Published `2026-12-04` (`v0.8.34`, commit `9f3d08cb9`) across `crates.io`, PyPI
+(`fathomdb`, `fathomdb-cli`, `fathomdb-mcp`), npm (`latest`), GitHub Releases,
+and Jetson Tegra Pages with Schema **40**, standing multi-version migration,
+streaming logical export/import v2, governed Day-2 hot backup and online
+compaction, resumable/unbounded data-plane integrity verification, `.lock`
+symlink/reparse hardening, and supply-chain CI.
 
 ### Added
 

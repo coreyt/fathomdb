@@ -4,8 +4,7 @@ FathomDB fits applications that need compact discovery followed by exact,
 revision-aware evidence verification. It keeps retrieval, records and explicit
 relationships in an embedded database, close to the application using them.
 The host decides what to store, who may access it and which actions to take.
-These examples reflect FathomDB **0.8.34** (publication pending; newest
-published release: `0.8.32`) and, where identified, the `fathomdb-mcp` server.
+These examples reflect FathomDB **0.8.34** and, where identified, the `fathomdb-mcp` server.
 Each keeps its source of truth explicit.
 
 ## Single-scope default and multi-agent isolation

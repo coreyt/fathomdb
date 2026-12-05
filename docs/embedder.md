@@ -6,7 +6,7 @@ fresh engine has no embedder configured and vector writes fail with
 `EmbedderNotConfiguredError` until you enable the pinned default provider.
 Caller-supplied engine providers are unsupported before 1.x in all SDKs.
 
-> Release 0.8.34 (publication pending; newest published release: `0.8.32`), including its matching Tegra Pages route.
+> Release 0.8.34, including its matching Tegra Pages route.
 > Vector fidelity measures agreement with the same model's exact-f32 neighbors,
 > not answer relevance. See [qualification limits](#caveats-and-limitations).
 

@@ -1,6 +1,6 @@
 # MCP Server (`fathomdb-mcp`)
 
-> **Release 0.8.34, pre-1.0 beta (publication pending; newest published release: `0.8.32`).**
+> **Release 0.8.34, pre-1.0 beta.**
 
 `fathomdb-mcp` exposes FathomDB databases to Model Context Protocol (MCP)
 clients over stdio (or embedded in a Rust host via `fathomdb_mcp::Adapter`). It

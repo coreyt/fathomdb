@@ -1,7 +1,6 @@
 # Reference
 
-Reference for FathomDB **0.8.34** (publication pending; newest published
-release: `0.8.32`). Field spellings and type-level details are
+Reference for FathomDB **0.8.34**. Field spellings and type-level details are
 authoritative in the interface specs (`dev/interfaces/README.md`, shared
 capability contracts under `dev/interfaces/contracts/`, and language/surface
 deltas `dev/interfaces/{python,typescript,rust-sdk,rust,cli,mcp,mcp-tools,wire}.md`);

@@ -1,18 +1,15 @@
 ---
-title: FathomDB 0.8.34 Slice 60 Status — Public Docs Lockstep, Full Qualification & Pre-Publication Gate
-status: PREP_COMPLETE_PUBLISH_HELD
+title: FathomDB 0.8.34 Slice 60 Status — Public Docs Lockstep, Qualification & Publication Complete
+status: PUBLISHED_COMPLETE
 target_release: 0.8.34
 slice: 60
 date: 2026-12-04
 ---
 
-# Slice 60 Status — `DOCS-AND-PUBLICATION` (`PREP_COMPLETE_PUBLISH_HELD`)
+# Slice 60 Status — `DOCS-AND-PUBLICATION` (`PUBLISHED_COMPLETE`)
 
-**Pre-publication qualification is COMPLETE on `dev/0.8.34`.** Execution stopped
-cleanly at the HITL publication hard-stop boundary: `dev/0.8.34` has **not**
-been merged to `main`, `pages_publication_authorized` remains `false`,
-`publication_authorized` remains `false`, no `v0.8.34` tag has been pushed, and
-no external registries or GPU runners have been touched.
+**Publication is COMPLETE for FathomDB `0.8.34` (`v0.8.34`, commit `9f3d08cb9`, tag object `391b28b2f46978675f2e1a7de66562f8daf84243`).**
+All registries (`crates.io`, PyPI `fathomdb`/`fathomdb-cli`/`fathomdb-mcp`, npm `latest`), GitHub Release `v0.8.34` (`27` assets), Jetson Orin Tegra Pages (`15` retained artifacts), and clean-venv live consumer smokes are verified green.
 
 ## Commits on `dev/0.8.34`
 
@@ -72,12 +69,10 @@ no external registries or GPU runners have been touched.
 - Local Windows 11 VM (`runner@192.168.122.51`) & Jetson Orin Tegra (`10.83.10.13`, `aarch64` + CUDA 12.6) qualification (`1573cd81b`): `WINDOWS_CLI_SDK_ALL_PASS`, `TEGRA_0_8_34_ALL_PASS`.
 - Slice 56 (`557151e3f` + `[F-1..F-4]` hardening): 10x `cargo nextest` soak (`10/10`, `3,294 passed, 0 failed` in `226s–245s`), 4-shard archive (`51s–168s`), clean-worktree `pytest -n auto` + native hook receipt (`2/2`), `actionlint` `0`, `test_ci_verify_observability.sh` + `test_ci_proportional_routing.py` `PASS`, and `./scripts/agent-verify.sh --tier=fast` (`55/55` fast suites passed, `agent-security: 0 violation(s), 0 blocker(s), 1 downgrade(s)`).
 
-## HITL Publication Gate Checklist (Phase D — Awaiting Owner Sign-Off)
+## Publication Receipt (`2026-12-04`, HITL Authorized)
 
-1. Audit npm Trusted Publisher OIDC on `https://www.npmjs.com/package/fathomdb/access` (`promote-npm-latest` `E403` follow-up).
-2. Merge `dev/0.8.34` to `main` and cut/push `release/0.8.34` at `RELEASE_SHA`; wait for cross-OS `ci.yml` green on `main` at `RELEASE_SHA` (and optionally rehearse `release.yml` `workflow_dispatch` `dry_run=true`).
-3. Obtain explicit HITL publication authorization; run `scripts/release/configure-tag-cuda-route.sh --pre-tag v0.8.34` and `bash scripts/release/check-tegra-pages-route.sh 0.8.34 fathomadb/fathomdb "$RELEASE_SHA"`.
-4. Push annotated `v0.8.34` at `RELEASE_SHA` (`FATHOMDB_RELEASE_TAG_BOOTSTRAP=v0.8.34 git push origin v0.8.34`), run post-tag `scripts/release/configure-tag-cuda-route.sh v0.8.34`, spin up ephemeral org GPU runner in `/tmp/`, approve GPU deployment, monitor all `release.yml` jobs, and tear down the GPU runner immediately on completion.
-5. Dispatch `jetson-tegra-cuda-evidence.yml` (`candidate_version=0.8.34`, `candidate_sha=$RELEASE_SHA`, `publish_to_pages=true` on `refs/heads/release/0.8.34`), wait for green, and stop the Orin listener.
-6. Verify live registries (`crates.io`, PyPI `fathomdb`/`fathomdb-cli`/`fathomdb-mcp`, npm `dist-tags`), run clean-venv consumer smokes, and confirm HTTP `200` on Docs Pages & retained Tegra URLs.
-7. Land post-publish receipt & doc-promotion commit on `main` (and fast-forward `release/0.8.34`): record `published` receipt + `pages_publication_authorized: true` in `release-state-0.8.34.json`, append verified `0.8.34` Tegra entries to `scripts/release/tegra-pages-retained.json`, promote `docs/` / `CHANGELOG.md` / `dev/platform-capabilities.json`, explicitly dispatch `gh workflow run docs-pages.yml --ref main` (`workflow_dispatch`), verify HTTP `200`, then remove `/mnt/data/worktrees/fathomdb-0.8.34`, delete merged `dev/0.8.34`, and close `STATUS-0.8.34.md`.
+- **Cross-OS CI on `main` (`9f3d08cb9`):** Run `47468393873` — **100% GREEN** (`26` passed, `0` failed, `2` skipped, `18m 18s`).
+- **`release.yml` (`v0.8.34`):** Run `47472314276` — `52` passed (all 24/24 builds including `build-cuda-linux-x64-gnu` on ephemeral GPU runner, crates.io T1–T7, PyPI `fathomdb`/`fathomdb-cli`/`fathomdb-mcp`, npm platform/main packages, all `post-publish-smoke` jobs; `promote-npm-latest` hit the known npm Trusted Publisher `Allow npm dist-tags` `E403`).
+- **`promote-npm-release.yml`:** Run `47477064746` — **SUCCESS** (`fathomdb@0.8.34` promoted to `latest`, GitHub Release `v0.8.34` live with `27` assets).
+- **`jetson-tegra-cuda-evidence.yml` (`release/0.8.34`, `publish_to_pages=true`):** Run `47477396048` — **7/7 PASS**; live HTTP `200` verified for `fathomdb-0.8.34+tegra-cp310-abi3-linux_aarch64.whl` (`sha256=2a3c50f3e2e522cc336e53c314bd92b0f10951e969c18eb77e23996fe0532609`) and `fathomdb-linux-arm64-gnu-tegra-0.8.34.tgz` (`sha256=3fe09f78340783478802c4bfe4e22428ebd0358f68a52cf5ef4c717223a26045`); Orin `fathomdb` listener stopped cleanly.
+- **Clean-venv live consumer smokes (`0.8.34`):** `smoke-pypi-wheel.sh`, `smoke-pypi-mcp.sh`, and `smoke-crates-sdk.sh` all **PASS**.

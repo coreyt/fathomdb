@@ -4,7 +4,7 @@ The `fathomdb` npm package is a [napi-rs](https://napi.rs/) binding
 over the native Rust runtime. The package selects a
 platform-tagged `.node` binary at load time.
 
-> **Release 0.8.34, pre-1.0 beta (publication pending; newest published release: `0.8.32`).**
+> **Release 0.8.34, pre-1.0 beta.**
 > The native release supplies Linux x86_64/glibc, Linux AArch64/glibc, macOS
 > x64/arm64, and Windows x64 native packages; other hosts must build from
 > source. FathomDB is pre-1.0 and the surface is **beta**.
@@ -38,8 +38,7 @@ platform-tagged `.node` binary at load time.
 
 ## Install the package
 
-Use the exact pin below once `0.8.34` publication completes (newest published
-release: `0.8.32`):
+Use the exact pin below for `0.8.34`:
 
 ```bash
 npm install --save-exact fathomdb@0.8.34

@@ -4,10 +4,24 @@
   "board": "dev/plans/runs/STATUS-0.8.34.md",
   "plan": "dev/plans/0.8.34/plan.md",
   "master": "dev/plans/0.8.34/plan.md",
-  "active_ref": "refs/heads/dev/0.8.34",
+  "active_ref": "refs/heads/release/0.8.34",
   "public_docs_target_release": "0.8.34",
   "schema_version": 40,
   "schema_version_source": "pub const SCHEMA_VERSION in src/rust/crates/fathomdb-schema/src/lib.rs (bumped 39 -> 40 in Slice 20)",
+  "published": {
+    "tag": "v0.8.34",
+    "tag_object": "391b28b2f46978675f2e1a7de66562f8daf84243",
+    "tag_commit": "9f3d08cb96eebe9a883d6c5caf8e8dbabb069fdb",
+    "published_on": "2026-12-04",
+    "npm_dist_tag": "latest",
+    "release_run_id": 47472314276,
+    "recovery_run_id": 47477064746,
+    "tegra_run_id": 47477396048
+  },
+  "completion": {
+    "ref": "origin/release/0.8.34",
+    "main_integration": "COMPLETE"
+  },
   "ladder": [
     {
       "slice": 10,
@@ -158,8 +172,8 @@
         55,
         56
       ],
-      "status": "PREP_COMPLETE_PUBLISH_HELD",
-      "sha": null,
+      "status": "LANDED",
+      "sha": "9f3d08cb9",
       "design_refs": [
         "dev/plans/0.8.34/slice-60/plan.md",
         "dev/plans/0.8.34/slice-60/design.md",
@@ -176,12 +190,11 @@
     50,
     54,
     55,
-    56
-  ],
-  "remaining_ladder": [
+    56,
     60
   ],
-  "next_slice": 60,
+  "remaining_ladder": [],
+  "next_slice": null,
   "decisions": {
     "ruled": [
       {
@@ -225,40 +238,32 @@
         "topic": "Slice 9 HITL Gate 2 approval of 0.8.34 planning scaffold and Slice 10 execution",
         "ruling": "Approved (2026-11-30): owner approved committing the reviewed 0.8.34 planning scaffold (f1aa7dec6) and proceeding into Slice 10.",
         "source": "dev/plans/0.8.34/slice-10/plan.md"
+      },
+      {
+        "id": "Slice60-Publish",
+        "topic": "Explicit HITL authorization for v0.8.34 publication",
+        "ruling": "Authorized (2026-12-04): owner approved v0.8.34 multi-registry, GitHub Release, and Jetson Tegra Pages publication after 100% green cross-OS CI run 47468393873 (18m 18s) at 9f3d08cb9.",
+        "source": "dev/plans/0.8.34/slice-60/status.md"
       }
     ],
     "unruled": []
   },
   "publish_gate": {
-    "status": "NOT_AUTHORIZED",
-    "publication_authorized": false,
-    "scope": "Publication requires all Slices 10-60 green, cross-OS CI green on main, and separate HITL publication authorization."
+    "status": "PUBLISHED",
+    "publication_authorized": true,
+    "scope": "Slices 10-60 complete and v0.8.34 published and verified across crates.io (T1-T7 + fathomdb-cli + fathomdb-mcp), PyPI (fathomdb + fathomdb-cli + fathomdb-mcp), npm latest, GitHub Release v0.8.34 (27 assets), and Jetson Orin Tegra Pages (run 47477396048 7/7 pass, 15 retained artifacts)."
   },
   "release_readiness": {
-    "status": "IN_PROGRESS",
-    "publication_authorized": false,
-    "pages_publication_authorized": false
+    "status": "PUBLISHED_COMPLETE",
+    "publication_authorized": true,
+    "pages_publication_authorized": true,
+    "public_release_notes": "https://fathomadb.github.io/fathomdb/release-notes/0.8.34/"
   },
   "generated_views": [
     {
       "id": "plan-landed-roll-up",
       "file": "dev/plans/0.8.34/plan.md",
-      "location": "Release-state landed roll-up block in master plan"
-    },
-    {
-      "id": "plan-immediate-next",
-      "file": "dev/plans/0.8.34/plan.md",
-      "location": "Immediate next slice pointer in master plan"
-    },
-    {
-      "id": "status-current-state",
-      "file": "dev/plans/runs/STATUS-0.8.34.md",
-      "location": "Current release state summary on live board"
-    },
-    {
-      "id": "status-next-action",
-      "file": "dev/plans/runs/STATUS-0.8.34.md",
-      "location": "Next action pointer on live board"
+      "location": "Final landed source roll-up; completed ladder has no next-slice controls"
     }
   ]
 }

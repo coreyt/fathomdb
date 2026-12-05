@@ -1,7 +1,6 @@
 # CLI
 
-Binary: `fathomdb` (`0.8.34`, publication pending; newest published release:
-`0.8.32`). Operator-only; the CLI does **not** ship application-surface verbs
+Binary: `fathomdb` (`0.8.34`). Operator-only; the CLI does **not** ship application-surface verbs
 like `search`, `get`, or `list`. Use the SDK for those.
 
 Authoritative spec:

@@ -9,8 +9,7 @@ embedder can download its weights. Retrieval runs in your own process.
 
 ## Status: pre-1.0, beta
 
-Release **0.8.34** is the current release candidate (publication pending; newest
-published release: `0.8.32`). The 0.8.x line is pre-1.0 beta: the public surface
+Release **0.8.34** is the current published release. The 0.8.x line is pre-1.0 beta: the public surface
 can change between minor releases, and scale/stability guarantees are staged for
 0.9.x and later.
 

@@ -1,12 +1,12 @@
 # FathomDB 0.8.34 release status
 
-**ACTIVE — `dev/0.8.34` in progress (Slices 10–56 `LANDED`; Slice 60 pre-merge/HITL publication gate ready).**
+**PUBLISHED — CLOSED (`v0.8.34` published `2026-12-04` at `9f3d08cb9`; Slices 10–60 `LANDED`).**
 The [state](../release-state-0.8.34.json) owns structured status, decisions, and delivery receipts.
 The [master plan](../0.8.34/plan.md), [scope](../0.8.34/scope.md), and [Slice 9 triage](../0.8.34/prework/slice-9-triage.md) own settled HITL decisions, requirements, and execution contracts.
 
 ## Current state
 
-<!-- BEGIN GENERATED release-state:0.8.34:status-current-state -->**Next is Slice 60 (DOCS-AND-PUBLICATION), PREP_COMPLETE_PUBLISH_HELD.** Completed on local `dev/0.8.34` per release state: 10 (`5b8e9d338`) · 20 (`e0b7a88e1`) · 30 (`4945e462a`) · 40 (`cd840f034`) · 50 (`f0547d5d2`) · 54 (`da82e9e99`) · 55 (`d4265f905`) · 56 (`557151e3f`) — state-owned, not an `origin/main` claim.<!-- END GENERATED release-state:0.8.34:status-current-state -->
+**Published (`v0.8.34`, `2026-12-04`, commit `9f3d08cb9`).** Completed on `origin/main` and `origin/release/0.8.34`: 10 (`5b8e9d338`) · 20 (`e0b7a88e1`) · 30 (`4945e462a`) · 40 (`cd840f034`) · 50 (`f0547d5d2`) · 54 (`da82e9e99`) · 55 (`d4265f905`) · 56 (`557151e3f`) · 60 (`9f3d08cb9`). Remaining ladder: none.
 
 - **Phase A Prework Audits (`Slices 0–9`) — COMPLETE (`f1aa7dec6`, HITL Gate 1 & Gate 2 approved `2026-11-30`):**
   - Cut `dev/0.8.34` worktree at `/mnt/data/worktrees/fathomdb-0.8.34` from `origin/main` (`b454b9534`).
@@ -40,8 +40,8 @@ The [master plan](../0.8.34/plan.md), [scope](../0.8.34/scope.md), and [Slice 9 
 | 54 | `INSPECTOR-BACKUP-EXPORT` | Whole-database hot backup and streaming logical export `v2` from FathomDB Inspector UI/worker/API | 30, 40, 50 | `LANDED` (`da82e9e99`) |
 | 55 | `PRETAG-HARNESS-AND-TESTPLAN` | Installed-package SDK consumer smokes for `0.8.34` features, live Postgres+`pgvector` query-parity harness, repo test-plan update (incl. Inspector), and `0.8.35` HITL verification backlog | 50, 54 | `LANDED` (`d4265f905`) |
 | 56 | `CI-SCALING-AND-EFFICIENCY` | Tier A & Tier B CI scaling: wheel-size fold-in, `verify` split, `rust-cache`/`uv`/`sccache`, governance & Windows WAL consolidation, `cargo-nextest` archive sharding, and build-once native test artifacts | 50, 54, 55 | `LANDED` (`557151e3f`, Carbon Medium `APPROVE`) |
-| 60 | `DOCS-AND-PUBLICATION` | Targeted `0.8.34` public docs lockstep, full-workspace qualification, and separately HITL-gated publication | 50, 54, 55, 56 | `PREP_COMPLETE_PUBLISH_HELD` (`d68e30166`, Slices 54–56 + Windows/Tegra/soak complete) |
+| 60 | `DOCS-AND-PUBLICATION` | Targeted `0.8.34` public docs lockstep, full-workspace qualification, and separately HITL-gated publication | 50, 54, 55, 56 | `LANDED` (`9f3d08cb9`, `v0.8.34` published `2026-12-04`) |
 
 ## Next action
 
-<!-- BEGIN GENERATED release-state:0.8.34:status-next-action -->**Await explicit publication authorization for Slice 60 (DOCS-AND-PUBLICATION)** — Targeted 0.8.34 public docs lockstep, full-workspace qualification, and separately HITL-gated publication. **Remaining ladder:** 60.<!-- END GENERATED release-state:0.8.34:status-next-action -->
+None — `0.8.34` is published and closed (`v0.8.34`, `2026-12-04`).

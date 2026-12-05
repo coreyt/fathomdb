@@ -1,7 +1,7 @@
 # Compatibility
 
 Supported platforms, toolchains, and version-alignment policy for FathomDB
-**0.8.34** (publication pending; newest published release: `0.8.32`).
+**0.8.34**.
 
 > **Pre-1.0 = beta.** FathomDB is on a pre-1.0 line. The surface may
 > change between micro releases; consult the
@@ -23,7 +23,7 @@ five generic native targets. Development uses Node **26.13.1** with npm
 **11.20.0**; held release and Tegra producers use Node **25.9.0** with npm
 **11.12.1**. npm OIDC promotion separately uses npm **11.21.0**.
 
-Newest published release: `0.8.32` (`0.8.34` publication is pending). The older
+Newest published release: `0.8.34`. The older
 0.8.29 package retains its Node 25-only contract; a newer development runtime
 does not extend that older package's support.
 

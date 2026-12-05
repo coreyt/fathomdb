@@ -4,7 +4,7 @@ FathomDB is a local-first retrieval and graph-oriented data system
 designed for application and agent workloads. This site is the public
 documentation source for users, operators, and SDK consumers.
 
-> **Release 0.8.34, pre-1.0 beta (publication pending; newest published release: `0.8.32`).**
+> **Release 0.8.34, pre-1.0 beta.**
 > The surface may change between micro releases. `0.8.34` targets crates.io
 > (including `fathomdb-mcp`), PyPI (`fathomdb`, `fathomdb-cli`, and
 > `fathomdb-mcp`), npm, GitHub Releases (with 5-target `fathomdb-mcp`

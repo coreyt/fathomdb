@@ -17,7 +17,7 @@ AArch64/glibc, macOS x64/arm64, and Windows x64. See the
 
 ## Release 0.8.34 surface
 
-> **Release 0.8.34, pre-1.0 beta (publication pending; newest published release: `0.8.32`).**
+> **Release 0.8.34, pre-1.0 beta.**
 >
 > **Single-scope default:** By default a FathomDB database is **single-scope /
 > single-agent** (one agent per database, `scope = ""`, using the default

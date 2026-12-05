@@ -91,6 +91,20 @@
       "filename": "fathomdb-linux-arm64-gnu-tegra-0.8.32.tgz",
       "sha256": "7697ea3d5e5f037082228f48471428df461d1a7ce937e0b9ce3a9863098065eb",
       "url": "https://fathomadb.github.io/fathomdb/tegra/packages/fathomdb-linux-arm64-gnu-tegra-0.8.32.tgz"
+    },
+    {
+      "kind": "wheel",
+      "version": "0.8.34+tegra",
+      "filename": "fathomdb-0.8.34+tegra-cp310-abi3-linux_aarch64.whl",
+      "sha256": "2a3c50f3e2e522cc336e53c314bd92b0f10951e969c18eb77e23996fe0532609",
+      "url": "https://fathomadb.github.io/fathomdb/tegra/packages/fathomdb-0.8.34+tegra-cp310-abi3-linux_aarch64.whl"
+    },
+    {
+      "kind": "node-tarball",
+      "version": "0.8.34",
+      "filename": "fathomdb-linux-arm64-gnu-tegra-0.8.34.tgz",
+      "sha256": "3fe09f78340783478802c4bfe4e22428ebd0358f68a52cf5ef4c717223a26045",
+      "url": "https://fathomadb.github.io/fathomdb/tegra/packages/fathomdb-linux-arm64-gnu-tegra-0.8.34.tgz"
     }
   ]
 }

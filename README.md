@@ -8,8 +8,7 @@ the Python, TypeScript, or Rust application SDK.
 ## Release 0.8.34
 
 FathomDB is pre-1.0 beta; public contracts can change between micro releases.
-**0.8.34** is the current release candidate (publication pending; newest
-published release: `0.8.32`). Release `0.8.34` introduces store format **40**,
+**0.8.34** is the current published release. Release `0.8.34` introduces store format **40**,
 standing multi-version migration (`37 -> 38 -> 39 -> 40`) via explicit offline
 CLI `fathomdb migrate` and opt-in SDK `Engine.open(..., migrate=True,
 migrate_backup_dir=...)`, streaming logical export/import

@@ -4,7 +4,7 @@ The `fathomdb` Python SDK is a [PyO3](https://pyo3.rs/) binding over the
 native Rust runtime. Wheels are platform-tagged (no source build
 required on supported platforms).
 
-> **Release 0.8.34, pre-1.0 beta (publication pending; newest published release: `0.8.32`).**
+> **Release 0.8.34, pre-1.0 beta.**
 > Wheels cover Linux x86_64/glibc, Linux AArch64/glibc, macOS x64/arm64, and
 > Windows x64. Other hosts must use the from-source path below. FathomDB is
 > pre-1.0 and the surface is **beta**.
@@ -35,8 +35,7 @@ required on supported platforms).
 ## Install the wheel
 
 Use the exact-version install below in a virtual environment for your
-application once `0.8.34` publication completes (newest published release:
-`0.8.32`):
+application for `0.8.34`:
 
 ```bash
 pip install fathomdb==0.8.34
