@@ -3,7 +3,7 @@ title: FathomDB 0.8.34 Slice 60 Status — Public Docs Lockstep, Full Qualificat
 status: PREP_COMPLETE_PUBLISH_HELD
 target_release: 0.8.34
 slice: 60
-date: 2026-12-02
+date: 2026-12-04
 ---
 
 # Slice 60 Status — `DOCS-AND-PUBLICATION` (`PREP_COMPLETE_PUBLISH_HELD`)
@@ -22,6 +22,11 @@ no external registries or GPU runners have been touched.
 - `d68e30166` — `fix(0.8.34): resolve Slice 60 adversarial review FIX-1 doc accuracy findings and Python mock open signatures`
 - `580b348ab`..`f8ee0f4a9` — Slice 54 (`INSPECTOR-BACKUP-EXPORT`, `da82e9e99`) and Slice 55 (`PRETAG-HARNESS-AND-TESTPLAN`, `d4265f905`) landed after Slice 60 pre-publish qualification
 - `55a2060a9` — `fix(0.8.34): allow VACUUM INTO vacuum_<hex> schema under Inspector cached-cpu confinement & silence logical-export-v2 dead_code` (resolving all 5 findings from fresh adversarial review of Slices 54–55; re-audited `APPROVE`)
+- `05ca07578` — `chore(0.8.34): wire postgres parity offline self-test into agent-test and refresh Slice 60 gate`
+- `20ed61374` — `fix(0.8.34): drain PRAGMA incremental_vacuum rows in compact and use PRIMARY KEY row-value seek in DPI` (local ~387 MiB multi-index corpus soak: `10.1x` faster `compact`, `34.9x` faster unbounded DPI; adversarial review `APPROVE`)
+- `53aef3b74` — `docs(0.8.34): align READMEs, contributor docs, and user/Inspector docs with Schema 40 and 0.8.34 surfaces` (`32` markdown files; adversarial review `APPROVE`)
+- `1573cd81b` — `fix(0.8.34): fix Windows staged-db fsync and Tegra clippy dead_code, wire Inspector backup-export into CI` (local Windows 11 VM `WINDOWS_CLI_SDK_ALL_PASS` + Jetson Orin Tegra `TEGRA_0_8_34_ALL_PASS`)
+- `779b107e1`, `557151e3f`, `af3329ccf` — Slice 56 (`CI-SCALING-AND-EFFICIENCY`): Tier C roadmap placement, Tier A + Tier B CI scaling (`cargo-nextest` archive sharding, `sccache`, `pytest-xdist`, build-once native test artifacts, phased `TC-74`), plus post-review CI observability (`AGENT_CI_LIVE`), Linux `manylinux` `target/` ownership restoration, and `inspector` Python-routing parity hardening (`[F-1]`–`[F-4]`)
 
 ## Completed Pre-Publication Deliverables
 
@@ -60,6 +65,12 @@ no external registries or GPU runners have been touched.
 - `./scripts/agent-verify.sh` (`55a2060a9`, heavy tier `10/10` passed: `test-rust`, `test-check-low-core-concurrency`, `test-heavy-engine-slice-suites`, `test-heavy-sdk-slice-suites`, `test-slice30-g-cli`, `test-python`, `test-python-native-receipt`, `test-ts`, `test-napi-build-hermetic-executable`, `test-tegra-node-early-cuinit`) + `NPM_CONFIG_CACHE=/tmp/fathomdb-npm-cache ./scripts/agent-verify.sh --tier=fast` (`55/55` fast suites passed, `skipped=0`, `excluded=0`, `agent-security: 0 violation(s), 0 blocker(s), 1 downgrade(s)`): **PASS (`65/65`)**.
 - `bash scripts/check-release-state-views.sh`, `bash scripts/check-board-currency.sh --tip HEAD`, `python3 scripts/check-public-doc-truth.py`, `python3 scripts/check-release-contract-truth.py`, `python3 scripts/check-traceability-contracts.py --root .`, `./scripts/agent-lint-md.sh`, `./scripts/agent-lint-docs.sh`, `mkdocs build --strict`: **PASS**.
 - Independent read-only adversarial diff review of Slices 54–55 (`Model: pro`): **`APPROVE`** (`0` remaining findings).
+
+### Post-Slice-56 Refresh (Soak, Docs Audit, Windows/Tegra, & CI Scaling)
+
+- Local ~387 MiB corpus soak (`20ed61374`): `compact` `4.97s -> 0.49s` (`10.1x`), unbounded DPI `846.71s -> 24.27s` (`34.9x`); `65/65` suites green.
+- Local Windows 11 VM (`runner@192.168.122.51`) & Jetson Orin Tegra (`10.83.10.13`, `aarch64` + CUDA 12.6) qualification (`1573cd81b`): `WINDOWS_CLI_SDK_ALL_PASS`, `TEGRA_0_8_34_ALL_PASS`.
+- Slice 56 (`557151e3f` + `[F-1..F-4]` hardening): 10x `cargo nextest` soak (`10/10`, `3,294 passed, 0 failed` in `226s–245s`), 4-shard archive (`51s–168s`), clean-worktree `pytest -n auto` + native hook receipt (`2/2`), `actionlint` `0`, `test_ci_verify_observability.sh` + `test_ci_proportional_routing.py` `PASS`, and `./scripts/agent-verify.sh --tier=fast` (`55/55` fast suites passed, `agent-security: 0 violation(s), 0 blocker(s), 1 downgrade(s)`).
 
 ## HITL Publication Gate Checklist (Phase D — Awaiting Owner Sign-Off)
 

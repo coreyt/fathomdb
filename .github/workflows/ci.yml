@@ -467,6 +467,7 @@ jobs:
       - name: Archive Rust workspace test binaries
         env:
           AGENT_VERBOSE: "1"
+          AGENT_CI_LIVE: "1"
         run: |
           set -euo pipefail
           . scripts/lib/agent-output.sh
@@ -548,6 +549,7 @@ jobs:
       - name: Run Rust workspace nextest shard ${{ matrix.shard }}/4
         env:
           AGENT_VERBOSE: "1"
+          AGENT_CI_LIVE: "1"
         run: |
           set -euo pipefail
           . scripts/lib/agent-output.sh
@@ -624,6 +626,7 @@ jobs:
       - name: Run Rust workspace doc-tests, cargo-spawning tests, and low-core guard
         env:
           AGENT_VERBOSE: "1"
+          AGENT_CI_LIVE: "1"
         run: |
           set -euo pipefail
           . scripts/lib/agent-output.sh
@@ -675,6 +678,7 @@ jobs:
           needs.changes.outputs.rust == 'true' ||
           needs.changes.outputs.python == 'true' ||
           needs.changes.outputs.typescript == 'true' ||
+          needs.changes.outputs.inspector == 'true' ||
           needs.changes.outputs.verify_harness == 'true'
         ) &&
         needs.changes.outputs.ci_mode != 'lite'
@@ -737,6 +741,7 @@ jobs:
       - name: Build candidate Python wheel, debug N-API addon, and SHA-256 manifest
         env:
           AGENT_VERBOSE: "1"
+          AGENT_CI_LIVE: "1"
         run: |
           set -euo pipefail
           . scripts/lib/agent-output.sh
@@ -835,6 +840,7 @@ jobs:
         (
           needs.changes.outputs.rust == 'true' ||
           needs.changes.outputs.python == 'true' ||
+          needs.changes.outputs.inspector == 'true' ||
           needs.changes.outputs.verify_harness == 'true'
         ) &&
         needs.changes.outputs.ci_mode != 'lite'
@@ -873,6 +879,7 @@ jobs:
       - name: Provision checkout .venv and install verified prebuilt candidate wheel
         env:
           AGENT_VERBOSE: "1"
+          AGENT_CI_LIVE: "1"
         run: |
           set -euo pipefail
           . scripts/lib/agent-output.sh
@@ -925,6 +932,7 @@ jobs:
       - name: agent-test heavy Python suite (pytest-xdist + candidate receipt)
         env:
           AGENT_VERBOSE: "1"
+          AGENT_CI_LIVE: "1"
         run: bash scripts/agent-test.sh --tier=heavy --group=python
       - name: Collect redacted verify-python spill logs
         if: failure()
@@ -1004,6 +1012,7 @@ jobs:
       - name: Verify prebuilt debug N-API artifact, stage into src/ts, and install TS deps
         env:
           AGENT_VERBOSE: "1"
+          AGENT_CI_LIVE: "1"
         run: |
           set -euo pipefail
           . scripts/lib/agent-output.sh
@@ -1032,6 +1041,7 @@ jobs:
       - name: agent-test heavy TypeScript suite (test:prebuilt + hermetic release check)
         env:
           AGENT_VERBOSE: "1"
+          AGENT_CI_LIVE: "1"
         run: bash scripts/agent-test.sh --tier=heavy --group=ts
       - name: Show sccache statistics
         if: always()
@@ -1127,6 +1137,7 @@ jobs:
       - name: agent-test heavy-slices group
         env:
           AGENT_VERBOSE: "1"
+          AGENT_CI_LIVE: "1"
         run: bash scripts/agent-test.sh --tier=heavy --group=heavy-slices
       - name: Show sccache statistics
         if: always()
@@ -1232,10 +1243,10 @@ jobs:
             if [ "$OUT_RUST" = "true" ] || [ "$OUT_INSPECTOR" = "true" ] || [ "$OUT_VERIFY_HARNESS" = "true" ] || [ "$OUT_RUST_TEST_HARNESS" = "true" ]; then
               expect_rust=true
             fi
-            if [ "$OUT_RUST" = "true" ] || [ "$OUT_PYTHON" = "true" ] || [ "$OUT_TYPESCRIPT" = "true" ] || [ "$OUT_VERIFY_HARNESS" = "true" ]; then
+            if [ "$OUT_RUST" = "true" ] || [ "$OUT_PYTHON" = "true" ] || [ "$OUT_TYPESCRIPT" = "true" ] || [ "$OUT_INSPECTOR" = "true" ] || [ "$OUT_VERIFY_HARNESS" = "true" ]; then
               expect_builder=true
             fi
-            if [ "$OUT_RUST" = "true" ] || [ "$OUT_PYTHON" = "true" ] || [ "$OUT_VERIFY_HARNESS" = "true" ]; then
+            if [ "$OUT_RUST" = "true" ] || [ "$OUT_PYTHON" = "true" ] || [ "$OUT_INSPECTOR" = "true" ] || [ "$OUT_VERIFY_HARNESS" = "true" ]; then
               expect_python=true
             fi
             if [ "$OUT_RUST" = "true" ] || [ "$OUT_TYPESCRIPT" = "true" ] || [ "$OUT_VERIFY_HARNESS" = "true" ]; then
@@ -2128,6 +2139,11 @@ jobs:
           args: --release --out dist-nofeature -i python3.11 --features pyo3/extension-module
           manylinux: ${{ matrix.manylinux }}
           working-directory: src/python
+      - name: Restore Linux Cargo target ownership after manylinux Python builds
+        if: ${{ runner.os == 'Linux' && always() }}
+        shell: bash
+        run: |
+          if [ -d target ]; then sudo chown -R "$(id -u):$(id -g)" target; fi
       - name: Assert wheel-size gate
         shell: bash
         working-directory: src/python
@@ -2267,6 +2283,11 @@ jobs:
           args: --release --out dist --locked
           manylinux: ${{ matrix.manylinux }}
           working-directory: src/python-cli
+      - name: Restore Linux Cargo target ownership after manylinux CLI build
+        if: ${{ runner.os == 'Linux' && always() }}
+        shell: bash
+        run: |
+          if [ -d target ]; then sudo chown -R "$(id -u):$(id -g)" target; fi
       - name: Verify local CLI wheel contents
         shell: bash
         run: python3 scripts/check_python_wheel_contents.py --kind cli src/python-cli/dist/*.whl

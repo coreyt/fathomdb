@@ -60,9 +60,20 @@ function verifierContract(jobName, expectedCommandNeedle, spillDir) {
   const collectStep = steps.find((step) => step.run && step.run.includes("collect-agent-spill-logs.sh"));
   const uploadStep = steps.find((step) => (step.uses || "").startsWith("actions/upload-artifact@")
     && step.with && String(step.with.name || "").startsWith("fathomdb-agent-spill-logs-"));
+  const runCappedOrTestSteps = steps.filter((step) => step.run
+    && (step.run.includes("run_capped ") || step.run.includes("scripts/agent-test.sh")));
   return {
     tier: Boolean(verifyStep),
     verbose: Boolean(verifyStep && verifyStep.env && String(verifyStep.env.AGENT_VERBOSE) === "1"),
+    ci_live: jobName === "verify-fast"
+      ? true
+      : Boolean(
+          verifyStep
+          && verifyStep.env
+          && String(verifyStep.env.AGENT_CI_LIVE) === "1"
+          && runCappedOrTestSteps.length > 0
+          && runCappedOrTestSteps.every((step) => step.env && String(step.env.AGENT_CI_LIVE) === "1")
+        ),
     collect_on_failure: Boolean(collectStep && collectStep.if === "failure()"),
     collect_uses_runner_temp: Boolean(collectStep && collectStep.run.includes(`\${RUNNER_TEMP}/${spillDir}`)),
     collect_invocation_only: Boolean(collectStep && collectStep.run.includes('--source-dir "$AGENT_LOG_DIR"')),
@@ -111,6 +122,7 @@ for verifier_tier in fast rust_build rust_shard rust_doctests test_artifacts pyt
   assert_true "$verifier_tier" collect_invocation_only "$verifier_tier collector is restricted to the invocation spill directory"
   assert_true "$verifier_tier" fresh_spill_directory "$verifier_tier creates a fresh producer spill directory"
   assert_true "$verifier_tier" verbose "$verifier_tier verifier enables per-suite status/timing on a green run"
+  assert_true "$verifier_tier" ci_live "$verifier_tier verifier enables AGENT_CI_LIVE redaction and stop-commands on hosted CI"
   assert_true "$verifier_tier" collect_on_failure "$verifier_tier spill collection runs only after a verifier failure"
   assert_true "$verifier_tier" collect_uses_runner_temp "$verifier_tier spill collection uses runner-owned temporary storage"
   assert_true "$verifier_tier" upload_on_failure "$verifier_tier spill artifact upload runs after a verifier failure"

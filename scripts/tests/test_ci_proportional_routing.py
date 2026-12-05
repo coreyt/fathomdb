@@ -32,8 +32,8 @@ SCOPED_DRIVERS = {
     "verify-rust-build": ("rust", "inspector", "verify_harness", "rust_test_harness"),
     "verify-rust-shard": ("rust", "inspector", "verify_harness", "rust_test_harness"),
     "verify-rust-doctests": ("rust", "inspector", "verify_harness", "rust_test_harness"),
-    "build-linux-test-artifacts": ("rust", "python", "typescript", "verify_harness"),
-    "verify-python": ("rust", "python", "verify_harness"),
+    "build-linux-test-artifacts": ("rust", "python", "typescript", "inspector", "verify_harness"),
+    "verify-python": ("rust", "python", "inspector", "verify_harness"),
     "verify-ts": ("rust", "typescript", "verify_harness"),
     "verify-heavy-slices": ("rust", "verify_harness", "rust_test_harness"),
     "inspector-browser-smoke": ("inspector",),
@@ -589,6 +589,8 @@ def main() -> int:
         "verify-rust-build",
         "verify-rust-shard",
         "verify-rust-doctests",
+        "build-linux-test-artifacts",
+        "verify-python",
         "inspector-browser-smoke",
     }
     scenarios = (
