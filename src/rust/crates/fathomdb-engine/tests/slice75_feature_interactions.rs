@@ -214,6 +214,7 @@ fn deferred_hybrid_search_matches_full_sort_and_frozen_eligibility_hides_inactiv
             properties: None,
         }])
         .expect("write inactive row");
+    opened.engine.drain(10_000).expect("drain inactive row");
     let context =
         ReadContextV1::new(ReadView::default(), SearchFilter::default()).expect("context");
     let frozen = opened.engine.freeze_read_context(&context).expect("freeze");

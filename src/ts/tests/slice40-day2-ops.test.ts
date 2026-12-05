@@ -26,7 +26,9 @@ test("Engine.backup creates verified hot snapshot and sha256 sidecar", async () 
     );
 
     const report: BackupReport = await engine.backup(outPath);
-    assert.equal(report.path, realpathSync(outPath));
+    const normalizePath = (value: string): string =>
+      process.platform === "win32" ? value.replace(/^\\\\\?\\/, "") : value;
+    assert.equal(normalizePath(report.path), normalizePath(realpathSync(outPath)));
     assert.equal(report.bytes, statSync(outPath).size);
     assert.ok(report.bytes > 0);
     assert.ok(report.schemaVersion >= 40);

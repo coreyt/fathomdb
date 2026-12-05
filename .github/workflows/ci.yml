@@ -750,7 +750,7 @@ jobs:
             artifact_dir="$RUNNER_TEMP/fathomdb-test-artifacts"
             mkdir -p "$artifact_dir"
             (cd src/python && "$OLDPWD/.venv/bin/python" -m maturin build --locked --release --out "$artifact_dir" --features pyo3/extension-module,test-hooks,default-embedder,default-reranker)
-            (cd src/ts && npm ci && npm run build:native:debug)
+            (cd src/ts && npm ci && npx napi build --platform --release --cargo-cwd ../rust/crates/fathomdb-napi --features test-hooks,default-embedder --js false)
             cargo build --locked -p fathomdb-cli --bin fathomdb
             cargo build --locked -p fathomdb-inspector --bin fathomdb-inspector
             cp src/ts/fathomdb.linux-x64-gnu.node src/ts/index.d.ts target/debug/fathomdb target/debug/fathomdb-inspector "$artifact_dir/"

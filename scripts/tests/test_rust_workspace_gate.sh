@@ -172,7 +172,7 @@ else
   fail "--run-archive returned $RUN_RC: $(cat "$RUN_OUTPUT")"
 fi
 assert_calls --run-archive \
-  "nextest run --no-pager --profile ci --archive-file $ARCHIVE_FILE --workspace-remap $REPO_ROOT --partition hash:2/4 -E not (binary(compile_fail_provenance) | test(slice55_explanation_hook_surface) | test(ac32_fuzz_01_shipping_crates_have_zero_fuzz_dependencies))"
+  "nextest run --no-pager --profile ci --archive-file $ARCHIVE_FILE --extract-to $REPO_ROOT --extract-overwrite --workspace-remap $REPO_ROOT --partition hash:2/4 -E not (binary(compile_fail_provenance) | test(slice55_explanation_hook_surface) | test(ac32_fuzz_01_shipping_crates_have_zero_fuzz_dependencies))"
 
 run_runner run-archive-remap --run-archive "$ARCHIVE_FILE" --partition hash:3/4 --workspace-remap /tmp/custom-ws
 if [ "$RUN_RC" -eq 0 ]; then
@@ -181,7 +181,7 @@ else
   fail "--run-archive custom remap returned $RUN_RC: $(cat "$RUN_OUTPUT")"
 fi
 assert_calls --run-archive-remap \
-  "nextest run --no-pager --profile ci --archive-file $ARCHIVE_FILE --workspace-remap /tmp/custom-ws --partition hash:3/4 -E not (binary(compile_fail_provenance) | test(slice55_explanation_hook_surface) | test(ac32_fuzz_01_shipping_crates_have_zero_fuzz_dependencies))"
+  "nextest run --no-pager --profile ci --archive-file $ARCHIVE_FILE --extract-to /tmp/custom-ws --extract-overwrite --workspace-remap /tmp/custom-ws --partition hash:3/4 -E not (binary(compile_fail_provenance) | test(slice55_explanation_hook_surface) | test(ac32_fuzz_01_shipping_crates_have_zero_fuzz_dependencies))"
 
 for invalid_case in missing repeated unknown run-archive-no-partition partition-with-serial remap-with-archive empty-archive; do
   label="invalid-$invalid_case"

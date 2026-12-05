@@ -132,6 +132,8 @@ case "$mode" in
     [ -n "$workspace_remap" ] || workspace_remap="$REPO_ROOT"
     exec cargo nextest run --no-pager --profile ci \
       --archive-file "$archive_path" \
+      --extract-to "$workspace_remap" \
+      --extract-overwrite \
       --workspace-remap "$workspace_remap" \
       --partition "$partition" \
       -E 'not (binary(compile_fail_provenance) | test(slice55_explanation_hook_surface) | test(ac32_fuzz_01_shipping_crates_have_zero_fuzz_dependencies))'
