@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -19,6 +20,7 @@ class EngineTestSeamBoundary(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="fathomdb-slice140-consumer-") as directory:
             consumer = Path(directory)
             (consumer / "src").mkdir()
+            shutil.copyfile(ROOT / "Cargo.lock", consumer / "Cargo.lock")
             (consumer / "Cargo.toml").write_text(
                 '[package]\nname = "slice140-seam-consumer"\nversion = "0.0.0"\nedition = "2021"\n'
                 '[workspace]\n[features]\nhooks = ["fathomdb-engine/test-hooks"]\n'

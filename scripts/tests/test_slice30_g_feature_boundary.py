@@ -4,6 +4,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -15,6 +16,7 @@ class GFeatureBoundaryTests(unittest.TestCase):
     def test_default_consumers_reject_and_explicit_feature_consumers_accept_both_surfaces(self):
         consumer = Path(tempfile.mkdtemp(prefix="fathomdb-slice30-g-consumer-"))
         (consumer / "src").mkdir()
+        shutil.copyfile(ROOT / "Cargo.lock", consumer / "Cargo.lock")
         (consumer / "Cargo.toml").write_text(
             '[package]\nname="slice30-g-boundary-consumer"\nversion="0.0.0"\nedition="2021"\n'
             '[workspace]\n[features]\nobserve=["fathomdb-engine/slice30-observer","fathomdb-sdk/slice30-observer"]\n'

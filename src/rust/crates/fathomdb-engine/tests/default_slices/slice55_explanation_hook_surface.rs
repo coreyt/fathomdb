@@ -1,6 +1,7 @@
 //! Default-build compile-surface proof for Slice 55 explanation test hooks.
 
 use std::fs;
+use std::path::Path;
 use std::process::Command;
 
 use tempfile::TempDir;
@@ -9,7 +10,13 @@ use tempfile::TempDir;
 fn slice55_explanation_hooks_do_not_compile_for_default_consumers() {
     let dir = TempDir::new().unwrap();
     let manifest_dir = env!("CARGO_MANIFEST_DIR").replace('\\', "\\\\");
+    let workspace_lock = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(4)
+        .expect("workspace root")
+        .join("Cargo.lock");
     fs::create_dir(dir.path().join("src")).unwrap();
+    fs::copy(&workspace_lock, dir.path().join("Cargo.lock")).unwrap();
     fs::write(
         dir.path().join("Cargo.toml"),
         format!(
